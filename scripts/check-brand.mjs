@@ -83,7 +83,7 @@ const TM_MARK = /[\p{L}\p{N}][®™]/u;
 const COMPANY_CN = /[\p{Script=Han}]{2,}(?:有限责任公司|股份有限公司|有限公司|股份公司)/u;
 const COMPANY_EN = /\b(?:Inc|Corp|Ltd)\.\s/g;
 // 本机绝对路径链接。
-// 必须带**真实的用户名段**才算命中：`file:///Volumes/hasskit/...` 是坏链接；
+// 必须带**真实的用户名段**才算命中：`file:///Volumes/<用户名>/...` 是坏链接；
 // 而 AGENTS.md / CHANGELOG 里为了说明「别这么写」而出现的 `file:///Volumes/...`
 // 与 `file:///Volumes/<本机用户名>/...` 是反例，不该被当成坏链接。
 const LOCAL_FILE_URL = /file:\/\/\/(?:Volumes|Users)\/[A-Za-z0-9._-]+\//g;
