@@ -2489,6 +2489,58 @@ async function main(): Promise<void> {
     step1.body.status === 'qualified' && step2.body.status === 'proposed' && step3.body.status === 'quoted' && step4.body.status === 'won',
   );
 
+  // ---------- 1.2.2 八段交付旅程（与销售漏斗两条线）----------
+  {
+    // 非法跳段：接单不能直达方案，必须相邻推进
+    const jump = await request<{ code?: string }>(base, `/api/orders/${orderId}/journey`, {
+      ...authA, method: 'PATCH', body: JSON.stringify({ stage: 'design' }),
+    });
+    check('交付旅程非法跳段被拒（intake→design 400）', jump.status === 400 && jump.body.code === 'ILLEGAL_JOURNEY_STEP');
+
+    // 相邻推进 + 留痕（订单此时 status=won，不会触发自动对齐）
+    const j1 = await request<{ journeyStage: string; journeyHistory: unknown[] }>(base, `/api/orders/${orderId}/journey`, {
+      ...authA, method: 'PATCH', body: JSON.stringify({ stage: 'invite', note: '电话约到店' }),
+    });
+    check(
+      '交付旅程相邻推进成功并写入留痕',
+      j1.status === 200 && j1.body.journeyStage === 'invite' && Array.isArray(j1.body.journeyHistory) && j1.body.journeyHistory.length === 1,
+    );
+
+    // 跨租户：乙的账号推甲的订单应 404
+    const crossTenant = await request(base, `/api/orders/${orderId}/journey`, {
+      ...authB, method: 'PATCH', body: JSON.stringify({ stage: 'visit' }),
+    });
+    check('跨租户推进交付旅程被拒', crossTenant.status === 404);
+
+    // 回退一段（不回退销售漏斗 status）
+    const back = await request<{ journeyStage: string; journeyHistory: unknown[]; status: string }>(base, `/api/orders/${orderId}/journey`, {
+      ...authA, method: 'PATCH', body: JSON.stringify({ stage: 'intake' }),
+    });
+    check(
+      '交付旅程可回退一段且不影响销售漏斗',
+      back.status === 200 && back.body.journeyStage === 'intake' && back.body.status === 'won' && back.body.journeyHistory.length === 2,
+    );
+
+    // 成交段与销售漏斗对齐：另建一单推到 quoted，再走旅程到 deal 应自动置 won
+    const alignCreate = await request<{ id: string }>(base, '/api/orders', {
+      ...authA, method: 'POST', body: JSON.stringify({ customer: '旅程对齐测试' }),
+    });
+    const alignId = alignCreate.body.id;
+    await request(base, `/api/orders/${alignId}/status`, { ...authA, method: 'PATCH', body: JSON.stringify({ status: 'qualified' }) });
+    await request(base, `/api/orders/${alignId}/status`, { ...authA, method: 'PATCH', body: JSON.stringify({ status: 'proposed' }) });
+    await request(base, `/api/orders/${alignId}/status`, { ...authA, method: 'PATCH', body: JSON.stringify({ status: 'quoted' }) });
+    for (const stage of ['invite', 'visit', 'design', 'deal']) {
+      await request(base, `/api/orders/${alignId}/journey`, { ...authA, method: 'PATCH', body: JSON.stringify({ stage }) });
+    }
+    const aligned = await request<{ status: string; journeyStage: string }>(base, `/api/orders/${alignId}`, authA);
+    check(
+      '交付旅程推进到成交段时销售漏斗自动对齐 won',
+      aligned.body.journeyStage === 'deal' && aligned.body.status === 'won',
+      JSON.stringify(aligned.body).slice(0, 100),
+    );
+    await request(base, `/api/orders/${alignId}`, { ...authA, method: 'DELETE' });
+  }
+
   const noteAdd = await request<{ id: string }>(base, `/api/orders/${orderId}/notes`, { ...authA, method: 'POST', body: JSON.stringify({ content: '电话沟通，客户周末到店' }) });
   const orderDetail = await request<{ notes: unknown[] }>(base, `/api/orders/${orderId}`, authA);
   check('跟进记录写入并可查', noteAdd.status === 201 && Array.isArray(orderDetail.body.notes) && orderDetail.body.notes.length === 1);

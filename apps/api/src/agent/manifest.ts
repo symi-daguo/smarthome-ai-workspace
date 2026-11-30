@@ -116,6 +116,7 @@ export const OP_PERMISSIONS: Record<string, string[]> = {
   // AI 接待解析：不是纯解析 —— 写幂等记录与额度流水并扣额度，属写动作
   'POST /api/orders/intake': ['order:write'],
   'PATCH /api/orders/{id}/status': ['order:write'],
+  'PATCH /api/orders/{id}/journey': ['order:write'],
   'POST /api/orders/{id}/notes': ['order:write'],
   'POST /api/orders/{id}/followup': ['order:write'],
 
@@ -403,6 +404,7 @@ export const MANIFEST: ManifestGroup[] = [
       { m: 'DELETE', p: '/api/orders/{id}', d: '删接单（含其跟进记录）', risk: D },
       { m: 'POST', p: '/api/orders/intake', d: '★ AI 解析建档：喂客户原始描述，出结构化需求。会真实调用模型并扣额度', risk: W, q: { text: '客户原话', '会消耗额度': 'true' } },
       { m: 'PATCH', p: '/api/orders/{id}/status', d: '推进/回退接单状态', risk: W },
+      { m: 'PATCH', p: '/api/orders/{id}/journey', d: '推进八段交付旅程（接单→邀约→到店→方案→成交→工程→验收→售后，只能相邻推进）', risk: W, q: { stage: 'intake|invite|visit|design|deal|engineering|acceptance|aftercare', note: '选填，写入留痕' } },
       { m: 'POST', p: '/api/orders/{id}/notes', d: '加跟进记录', risk: W },
       { m: 'POST', p: '/api/orders/{id}/followup', d: '生成下一步跟进建议（调模型，扣额度）', risk: W },
     ],

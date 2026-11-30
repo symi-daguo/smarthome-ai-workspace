@@ -71,6 +71,17 @@ const STATUS_COLORS: Record<string, string> = {
   lost: 'red',
 };
 
+/**
+ * 八段交付旅程（1.2.2）：与上面的销售漏斗是两条线，不合并。
+ * 销售漏斗管到成交为止；交付旅程从接单一路管到售后，
+ * 失单客户仍留在接单段。推进只能相邻一段，后端会再校验一次。
+ */
+const JOURNEY_FLOW = ['intake', 'invite', 'visit', 'design', 'deal', 'engineering', 'acceptance', 'aftercare'] as const;
+const JOURNEY_LABELS: Record<string, string> = {
+  intake: '接单', invite: '邀约', visit: '到店', design: '方案',
+  deal: '成交', engineering: '工程', acceptance: '验收', aftercare: '售后',
+};
+
 interface OrderNote {
   id: string;
   content: string;
@@ -109,6 +120,9 @@ interface Order {
   budgetMax: number;
   budgetScope: string;
   status: string;
+  /** 八段交付旅程；后端 1.2.2 新增，旧数据默认 intake */
+  journeyStage?: string;
+  journeyHistory?: unknown[];
   planId: string | null;
   lostReason: string;
   createdAt: string;
@@ -324,6 +338,22 @@ export function OrderStudio(): ReactNode {
     }
   };
 
+  /** 八段交付旅程推进/回退：只允许相邻一段，后端会再校验 */
+  const moveJourney = async (stage: string): Promise<void> => {
+    if (!current) return;
+    try {
+      const updated = await api<Partial<Order>>(`/api/orders/${current.id}/journey`, {
+        method: 'PATCH',
+        body: JSON.stringify({ stage }),
+      });
+      setCurrent({ ...current, ...updated });
+      await reload();
+      message.success(`交付进度：${JOURNEY_LABELS[stage]}`);
+    } catch (e) {
+      message.error((e as Error).message);
+    }
+  };
+
   const markLost = (): void => {
     if (!current) return;
     let reason = '';
@@ -497,6 +527,39 @@ export function OrderStudio(): ReactNode {
                   style={{ marginTop: 16 }}
                   items={STATUS_FLOW.map((s) => ({ title: STATUS_LABELS[s] }))}
                 />
+                {/* 八段交付旅程：与销售漏斗两条线。只显示已走过的段数与当前段，不在窄屏塞 8 个节点 */}
+                {(() => {
+                  const stage = current.journeyStage && (JOURNEY_FLOW as readonly string[]).includes(current.journeyStage)
+                    ? current.journeyStage : 'intake';
+                  const idx = JOURNEY_FLOW.indexOf(stage as (typeof JOURNEY_FLOW)[number]);
+                  const prev = idx > 0 ? JOURNEY_FLOW[idx - 1] : null;
+                  const next = idx < JOURNEY_FLOW.length - 1 ? JOURNEY_FLOW[idx + 1] : null;
+                  const disabled = current.status === 'lost';
+                  return (
+                    <div style={{ marginTop: 14, padding: '10px 12px', borderRadius: 8, background: token.colorFillQuaternary, border: `1px solid ${token.colorBorderSecondary}` }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <Text strong style={{ fontSize: 12 }}>交付进度 · {idx + 1}/8</Text>
+                        <Space size={4}>
+                          {prev ? <Button size="small" type="text" disabled={disabled} onClick={() => void moveJourney(prev)}>退回「{JOURNEY_LABELS[prev]}」</Button> : null}
+                          <Tag color="processing">{JOURNEY_LABELS[stage]}</Tag>
+                          {next ? <Button size="small" type="primary" ghost disabled={disabled} onClick={() => void moveJourney(next)}>推进到「{JOURNEY_LABELS[next]}」</Button> : null}
+                        </Space>
+                      </div>
+                      <div style={{ marginTop: 8, display: 'flex', gap: 3 }}>
+                        {JOURNEY_FLOW.map((s, i) => (
+                          <div
+                            key={s}
+                            title={JOURNEY_LABELS[s]}
+                            style={{
+                              flex: 1, height: 4, borderRadius: 2,
+                              background: i <= idx ? token.colorPrimary : token.colorBorder,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
                 {current.status === 'lost' ? <Alert type="error" showIcon style={{ marginTop: 12 }} message={`已失单${current.lostReason ? `：${current.lostReason}` : ''}（可重新激活回「了解客户」）`} /> : null}
               </Card>
 

@@ -12,12 +12,14 @@ import {
   createOrderSchema,
   followupSchema,
   intakeSchema,
+  journeySchema,
   orderStatusSchema,
   updateOrderSchema,
   type AddNoteDto,
   type CreateOrderDto,
   type FollowupDto,
   type IntakeDto,
+  type JourneyDto,
   type OrderStatusDto,
   type UpdateOrderDto,
 } from './orders.schemas.js';
@@ -78,6 +80,17 @@ export class OrdersController {
   @Patch(':id/status')
   changeStatus(@CurrentUser() user: AuthProfile & { activeTenantId?: string }, @Param('id') id: string, @Body(new ZodValidationPipe(orderStatusSchema)) dto: OrderStatusDto) {
     return this.orders.changeStatus(user.activeTenantId as string, id, dto.status, { lostReason: dto.lostReason, planId: dto.planId });
+  }
+
+  /** 八段交付旅程推进：写操作，order:write。销售漏斗 status 由 changeStatus 管，两者不混。 */
+  @RequirePermissions('order:write')
+  @Patch(':id/journey')
+  advanceJourney(
+    @CurrentUser() user: AuthProfile & { activeTenantId?: string },
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(journeySchema)) dto: JourneyDto,
+  ) {
+    return this.orders.advanceJourney(user.activeTenantId as string, user.id, id, dto);
   }
 
   @RequirePermissions('order:write')

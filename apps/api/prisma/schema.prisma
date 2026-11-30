@@ -737,7 +737,15 @@ model OrderRequest {
   // 生态偏好（米家/HomeKit 等）
   ecosystem   String   @default("")
   // 状态机：new 了解客户 -> qualified 需求确认 -> proposed 方案匹配 -> quoted 报价 -> won 成单 / lost 失单
+  // 这是**销售漏斗**，只管成交前；成交后的工程/验收/售后由下面的八段交付旅程管。
   status      String   @default("new")
+  // 八段交付旅程：intake 接单 / invite 邀约 / visit 到店 / design 方案 /
+  // deal 成交 / engineering 工程 / acceptance 验收 / aftercare 售后。
+  // 与 status 两类状态不合并：销售漏斗会失单重开，交付旅程只前进或回退一段。
+  journeyStage String  @default("intake")
+  // 旅程推进留痕：[{ stage, at, userId, note }]。
+  // 用 JSON 列而不是新建表——表数不变，备份/恢复清单（36 张）就无需跟着改。
+  journeyHistory Json  @default("[]")
   // 关联方案（生成方案后挂接）
   planId      String?
   // 失单原因

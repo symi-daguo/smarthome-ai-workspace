@@ -6,8 +6,9 @@ import { DEFAULT_CHAT_MODEL } from '../llm/llm.constants.js';
 import { TokenService } from '../billing/token.service.js';
 import {
   RENO_STAGES, SCENE_KEYS, SYSTEM_KEYS,
-  type CreateOrderDto, type UpdateOrderDto,
-  type RenoStage, type SceneKey, type SystemKey, type SystemsMap,
+  JOURNEY_STAGES, JOURNEY_LABELS,
+  type CreateOrderDto, type UpdateOrderDto, type JourneyDto,
+  type RenoStage, type SceneKey, type SystemKey, type SystemsMap, type JourneyStage,
 } from './orders.schemas.js';
 
 /**
@@ -152,6 +153,75 @@ export class OrdersService {
         status,
         ...(status === 'lost' ? { lostReason: opts.lostReason?.trim() ?? '' } : {}),
         ...(status === 'proposed' && opts.planId ? { planId: opts.planId } : {}),
+      },
+    });
+  }
+
+  /**
+   * 八段交付旅程：接单 → 邀约 → 到店 → 方案 → 成交 → 工程 → 验收 → 售后。
+   *
+   * 与销售漏斗 status 的关系：
+   * - 推进到「成交」段时，若销售漏斗还停在 quoted，顺带置为 won —— 避免同一单
+   *   出现「交付已在工程段、销售还显示报价中」这种自相矛盾的看板。
+   * - 后退只改旅程段，不回退销售漏斗：合同签了就是签了，退回方案段不代表解约。
+   * - 失单（lost）不允许推进旅程，失单客户留在接单段继续跟进即可。
+   *
+   * 只允许相邻推进或回退一段，跨段跳会导致「没量房就直接验收」。
+   * 留痕写在订单自身的 JSON 列里，不新建表（备份清单 36 张表保持不变）。
+   */
+  async advanceJourney(tenantId: string, userId: string, id: string, dto: JourneyDto) {
+    const owned = await this.assertOwned(tenantId, id);
+    // 单独再查一次拿旅程字段：assertOwned 只 select id，避免为了写一次多拉整行
+    const order = await this.prisma.orderRequest.findFirst({
+      where: { id: owned.id, tenantId },
+      select: { journeyStage: true, journeyHistory: true, status: true },
+    });
+    if (!order) throw new NotFoundException('ORDER_NOT_FOUND');
+
+    const from = (JOURNEY_STAGES as readonly string[]).includes(order.journeyStage)
+      ? order.journeyStage as JourneyStage
+      : 'intake';
+    const fromIndex = JOURNEY_STAGES.indexOf(from);
+    const toIndex = JOURNEY_STAGES.indexOf(dto.stage);
+    if (Math.abs(toIndex - fromIndex) !== 1) {
+      throw new BadRequestException({
+        code: 'ILLEGAL_JOURNEY_STEP',
+        message: `交付旅程只能前进或回退一段，不能从「${JOURNEY_LABELS[from]}」直接到「${JOURNEY_LABELS[dto.stage]}」`,
+      });
+    }
+    if (order.status === 'lost') {
+      throw new BadRequestException({ code: 'ORDER_LOST', message: '失单不能推进交付旅程' });
+    }
+
+    // 历史是 JSONB，读出来是 Prisma 的 JsonValue；只认数组、且只认对象元素，
+    // 其余（脏数据 / 人为改库）按空数组处理，绝不把不可信结构回写。
+    // 只追加服务端自己生成的一条，不接收前端传来的整段历史。
+    const raw: unknown = order.journeyHistory;
+    const history: Record<string, unknown>[] = Array.isArray(raw)
+      ? raw.filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x))
+      : [];
+    history.push({
+      from,
+      to: dto.stage,
+      at: new Date().toISOString(),
+      userId,
+      ...(dto.note?.trim() ? { note: dto.note.trim() } : {}),
+    });
+
+    return this.prisma.orderRequest.update({
+      where: { id: owned.id },
+      data: {
+        journeyStage: dto.stage,
+        // 上面已逐项校验为普通对象/字符串，Prisma 的 InputJsonValue 比 JsonValue 窄，
+        // 这里显式断言（而不是 any）：数据来源与形状都在上面几行固定住了。
+        journeyHistory: history as Parameters<typeof this.prisma.orderRequest.update>[0]['data']['journeyHistory'],
+        ...(dto.stage === 'deal' && order.status === 'quoted' ? { status: 'won' } : {}),
+      },
+      select: {
+        id: true,
+        status: true,
+        journeyStage: true,
+        journeyHistory: true,
       },
     });
   }

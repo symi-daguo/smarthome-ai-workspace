@@ -128,6 +128,40 @@ export const followupSchema = z.object({
 });
 export type FollowupDto = z.infer<typeof followupSchema>;
 
+/**
+ * 八段交付旅程（2026-11-30，小版本 1.2.2）。
+ *
+ * 与上面的销售漏斗 status 是两条独立的线：
+ * - status 管成交前（new→...→won/lost），会失单重开；
+ * - journeyStage 管成交后的交付（接单→售后），只前进或回退一段。
+ *
+ * 不合并的原因：失单客户仍要留在「接单」段做跟进，销售漏斗却已经 lost；
+ * 两者语义不同，强行合一会让「失单」把交付记录一起抹掉。
+ */
+export const JOURNEY_STAGES = [
+  'intake', 'invite', 'visit', 'design',
+  'deal', 'engineering', 'acceptance', 'aftercare',
+] as const;
+export type JourneyStage = (typeof JOURNEY_STAGES)[number];
+
+export const JOURNEY_LABELS: Record<JourneyStage, string> = {
+  intake: '接单',
+  invite: '邀约',
+  visit: '到店',
+  design: '方案',
+  deal: '成交',
+  engineering: '工程',
+  acceptance: '验收',
+  aftercare: '售后',
+};
+
+export const journeySchema = z.object({
+  stage: z.enum(JOURNEY_STAGES),
+  /** 推进备注（选填），会连同操作人与时间写入 journeyHistory */
+  note: z.string().max(240).optional(),
+});
+export type JourneyDto = z.infer<typeof journeySchema>;
+
 export type CreateOrderDto = z.infer<typeof createOrderSchema>;
 export type UpdateOrderDto = z.infer<typeof updateOrderSchema>;
 export type OrderStatusDto = z.infer<typeof orderStatusSchema>;
