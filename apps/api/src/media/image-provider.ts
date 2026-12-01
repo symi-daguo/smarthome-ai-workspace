@@ -164,6 +164,66 @@ function comfyHeaders(apiKey: string | undefined): Record<string, string> {
   return apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
 }
 
+/** 工作流里 CheckpointLoaderSimple 引用的模型文件名（模板依赖的就是它） */
+function checkpointNames(graph: Record<string, { class_type?: string; inputs?: Record<string, unknown> }>): string[] {
+  return Object.values(graph)
+    .filter((node) => node?.class_type === 'CheckpointLoaderSimple')
+    .map((node) => node.inputs?.ckpt_name)
+    .filter((name): name is string => typeof name === 'string' && name.trim().length > 0);
+}
+
+/**
+ * 模型预检：**提交之前**问一次 ComfyUI 有哪些 checkpoint 可用。
+ *
+ * 为什么必须有这一步：模型没装时 `/prompt` 照样返回 200（任务被受理），
+ * 真正失败发生在执行阶段，而本模块只看 `/history` 里有没有产物 ——
+ * 于是用户等满 3 分钟拿到的是「生成超时」，完全看不到「缺 v1-5-pruned-emaonly.safetensors」
+ * 这种真正的原因。宁可提前 1 秒失败，也要把缺哪个文件、该放哪儿写进消息里。
+ *
+ * 拿不到可用清单时（旧版本没有该端点、云端反代挡了 /object_info、网络抖动）
+ * **放行并记一条 warn**：预检是帮忙定位问题的，不该自己变成新的故障点。
+ */
+async function assertCheckpointsInstalled(
+  baseUrl: string,
+  apiKey: string | undefined,
+  graph: Record<string, { class_type?: string; inputs?: Record<string, unknown> }>,
+): Promise<void> {
+  const wanted = checkpointNames(graph);
+  if (wanted.length === 0) return;
+  const res = await fetchUpstream(
+    `${baseUrl}/object_info/CheckpointLoaderSimple`,
+    { headers: comfyHeaders(apiKey) },
+    UPSTREAM_TIMEOUT_MS.poll,
+    'IMAGE',
+    'ComfyUI 模型清单',
+  ).catch(() => null);
+  if (!res?.ok) {
+    logger.warn('ComfyUI 模型预检跳过：取不到 /object_info/CheckpointLoaderSimple');
+    return;
+  }
+  const info = (await res.json().catch(() => null)) as
+    | Record<string, { input?: { required?: { ckpt_name?: [string[]] } } }>
+    | null;
+  const available = info?.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0];
+  if (!Array.isArray(available)) {
+    logger.warn('ComfyUI 模型预检跳过：/object_info 返回里没有 ckpt_name 清单');
+    return;
+  }
+  const missing = wanted.filter((name) => !available.includes(name));
+  if (missing.length === 0) return;
+  const installed = available.length === 0
+    ? '（一个都没有）'
+    : `${available.slice(0, 5).join('、')}${available.length > 5 ? ` 等 ${available.length} 个` : ''}`;
+  throw new ServiceUnavailableException({
+    code: 'COMFYUI_MODEL_MISSING',
+    message:
+      `ComfyUI 缺少模型文件：${missing.join('、')}。`
+      + '请把该文件放进 ComfyUI 的 models/checkpoints/ 目录（在 ComfyUI 里点「Load」看得到即为装好），'
+      + '或把工作流里的 CheckpointLoaderSimple 换成已装好的模型，然后重试。'
+      + `当前已装：${installed}`,
+  });
+}
+
 /**
  * ComfyUI workflow 生图（官方 Server API：POST /prompt -> 轮询 GET /history/{id} -> GET /view 下载）。
  * 同时支持**本机直连**（apiKey 留空）与**云端实例**（apiKey 作 Bearer token 三步全带）；
@@ -193,6 +253,9 @@ export async function generateViaComfyui(opts: {
   setNode(opts.negativeNode, { text: 'lowres, bad anatomy, watermark' });
   setNode(opts.latentNode, { width: opts.width, height: opts.height, batch_size: 1 });
   setNode(opts.seedNode, { seed: Math.floor(Math.random() * 2 ** 31) });
+
+  // 先确认模型装着再提交：否则任务会在队列里失败，用户只看到「超时」
+  await assertCheckpointsInstalled(opts.baseUrl, opts.apiKey, graph);
 
   const clientId = randomUUID();
   const promptId = randomUUID();

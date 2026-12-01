@@ -126,8 +126,11 @@ services:
       RATE_LIMIT_AUTH: ${RATE_LIMIT_AUTH:-10}
     volumes:
       - api-uploads:/repo/uploads
-      # ComfyUI 工作流文件（宿主机导出后挂载进容器；文件不存在也不报错，用到时再校验）
-      - ${COMFYUI_WORKFLOW_HOST_FILE:-./comfyui-workflow.json}:/repo/comfyui-workflow.json:ro
+      # ComfyUI 工作流：默认挂仓库里**唯一一份**模板（apps/api/comfyui-workflow.json），
+      # 容器内路径仍是 /repo/comfyui-workflow.json —— 也就是 COMFYUI_WORKFLOW_PATH 的默认值，
+      # 两条默认值路径由此保持对得上。要在 ComfyUI 里导出自己的工作流，就把文件放到任意位置
+      # 并设 COMFYUI_WORKFLOW_HOST_FILE=<该文件路径>，不要往仓库里再放第二份副本。
+      - ${COMFYUI_WORKFLOW_HOST_FILE:-./apps/api/comfyui-workflow.json}:/repo/comfyui-workflow.json:ro
     # 容器内访问宿主机服务（ComfyUI / WeKnora / Obsidian Local REST API）
     extra_hosts:
       - 'host.docker.internal:host-gateway'

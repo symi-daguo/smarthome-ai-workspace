@@ -25,6 +25,8 @@
   本地副本移到仓库外（`../aisaas-本地材料/`）保留，**未销毁**。
 - `.ref-site/`（对方站点原文）与 `replica/`（拆解记录）本就未跟踪，本版确认状态并补进
   `.dockerignore`，避免它们作为构建上下文被送进 daemon。
+- `.dockerignore` 补排 `apps/desktop/release/`（本机 447MB 安装包）与 `backups/`（17MB 库快照）：
+  两者构建时一个字节都用不到，漏排等于每次 build 都把几百 MB 重新送进 daemon。
 - 实测构建上下文（`FROM scratch` + `COPY . /ctx` 探针镜像）：527 个条目中，
   `.ref-site` / `replica` / 该文档 / `.workbuddy` / `.claude` 命中 **0 条**；
   `docs/` 只剩「百宝箱工具与工程关联」一份。
@@ -40,8 +42,14 @@
   `.env` 删掉 5 个已失效的键（`REDIS_URL`、`LITELLM_BASE_URL`、`LITELLM_API_KEY`、
   `STORAGE_DRIVER`、`LOCAL_STORAGE_PATH`），补上代码真正读取的 `UPLOAD_DIR`，两边键名对齐。
 - 根 `comfyui-workflow.json` 原来是个**空目录**，却被 compose 挂成只读文件 ——
-  容器里必然读到目录而不是 JSON。改为最小可用的 SD1.5 工作流模板，
-  节点 id（3/5/6/7）与 `COMFYUI_*_NODE` 默认值一致，挂载即可用。
+  容器里必然读到目录而不是 JSON。现在只保留 `apps/api/comfyui-workflow.json` **一份**（删掉根部的重复副本），
+  compose 的挂载改指向它，容器内路径仍是 `/repo/comfyui-workflow.json`（`COMFYUI_WORKFLOW_PATH` 默认值），
+  两条默认值路径仍然对得上；节点 id（3/5/6/7）与 `COMFYUI_*_NODE` 默认值一致。
+- **ComfyUI 模型预检**：模板依赖 `v1-5-pruned-emaonly.safetensors`。此前模型没装时 `/prompt` 照常受理、
+  任务在队列里失败，用户等满 3 分钟只看到「生成超时」，看不出真正原因。现在提交前先查
+  `/object_info/CheckpointLoaderSimple`，缺失时直接报 `COMFYUI_MODEL_MISSING`：
+  写明缺哪个文件、该放进 ComfyUI 的 `models/checkpoints/`、以及当前已装了哪些。
+  取不到清单时放行并记 warn —— 预检不该自己变成新的故障点。
 - Swagger 版本不再写死 `0.1.0`，改为读 `apps/api/package.json`：版本号只留一个事实源。
   实测解析链路 `dist/src/main.js` → `apps/api/package.json` → `1.2.4`。
 - 注释里「预置 24 类」按实际口径改为 39 类（`category-defs.ts` 实际 39 条），
