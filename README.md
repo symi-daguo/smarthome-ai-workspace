@@ -72,7 +72,7 @@ Markdown 渲染检查、品牌与合规检查，全绿才允许提交。
 
 ### 一、桌面版（最省事，macOS Apple Silicon）
 
-1. 到 [Releases 页面](https://github.com/smarthome-ai-workspace/smarthome-ai-workspace/releases) 下载
+1. 到 [Releases 页面](https://github.com/symi-daguo/smarthome-ai-workspace/releases) 下载
    `smarthome-ai-workspace-<版本>-arm64.dmg`（约 224MB，Apple 公证已通过）
 2. 双击挂载，把「智能家居AI工作台」拖进「应用程序」
 3. 打开它，用默认账号登录：`13800000000` / `Admin@123456`
@@ -85,7 +85,7 @@ Markdown 渲染检查、品牌与合规检查，全绿才允许提交。
 ### 二、Docker 部署（自己的服务器）
 
 ```bash
-git clone https://github.com/smarthome-ai-workspace/smarthome-ai-workspace.git
+git clone https://github.com/symi-daguo/smarthome-ai-workspace.git
 cd smarthome-ai-workspace
 cp .env.example .env      # 至少改三处，见下
 docker compose up -d --build

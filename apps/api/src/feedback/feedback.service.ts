@@ -36,7 +36,7 @@ const CATEGORY_LABEL: Record<string, string> = {
  * 用环境变量留口子：fork 或二次开发时指向自己的仓库，缺省指向本项目公开仓库。
  * 写成 owner/repo 形式，也接受完整 URL（会剥掉 https://github.com/ 前缀与 .git 后缀）。
  */
-const AUTHOR_REPO = (process.env.AUTHOR_REPO ?? 'smarthome-ai-workspace/smarthome-ai-workspace')
+const AUTHOR_REPO = (process.env.AUTHOR_REPO ?? 'symi-daguo/smarthome-ai-workspace')
   .trim()
   .replace(/^https?:\/\/github\.com\//i, '')
   .replace(/\.git$/i, '')
