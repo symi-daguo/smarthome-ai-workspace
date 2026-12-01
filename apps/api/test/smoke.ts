@@ -2947,13 +2947,15 @@ async function main(): Promise<void> {
     check('被拒的提交没有改动任何数据（行还在、版本号不变）',
       afterStale.body.items.length === 2 && afterStale.body.revision === 1);
 
-    // 抬头单独改：不动行与费用
+    // 抬头单独改：不动行与费用，但**版本号要 +1**（1.3.12：抬头是冻结版本的一部分，
+    // 不 +1 会导致「定稿→撤回→改标题→再定稿」复用同一 revision 的旧版本行）
     const patched = await request<{ title: string; items: unknown[]; revision: number }>(base, `/api/quotes/${quoteId}`, {
       ...authA, method: 'PATCH', body: JSON.stringify({ title: '140㎡三室两厅（改）' }),
     });
-    check('只改抬头：标题生效、行与版本号不受影响',
+    check('只改抬头：标题生效、行不变、revision +1（抬头参与版本判定）',
       patched.status === 200 && patched.body.title === '140㎡三室两厅（改）'
-        && patched.body.items.length === 2 && patched.body.revision === 1);
+        && patched.body.items.length === 2 && patched.body.revision === 2,
+      `revision=${patched.body.revision}`);
 
     // 历史查询：按订单、按客户都能查到这一张
     const byOrder = await request<{ count: number; rows: { id: string; grandTotalCents: number }[] }>(
@@ -3030,7 +3032,7 @@ async function main(): Promise<void> {
     );
     const afterPatchMode = await request<{ priceMode: string; revision: number }>(base, `/api/quotes/${quoteId}`, authA);
     check('H1 被拒的口径修改没有落库（仍是 retail、revision 不变）',
-      afterPatchMode.body.priceMode === 'retail' && afterPatchMode.body.revision === 1);
+      afterPatchMode.body.priceMode === 'retail' && afterPatchMode.body.revision === 2);
 
     // 整单替换里改口径：行标准价与合计在同一次提交里一起换成工程价
     const toProject = await request<{
@@ -3041,7 +3043,7 @@ async function main(): Promise<void> {
       ...authA,
       method: 'PUT',
       body: JSON.stringify({
-        revision: 1,
+        revision: 2,
         priceMode: 'project',
         items: [
           { productId: pA.body.id, qty: 3, unitPriceCents: 9000, room: '客厅' },
@@ -3053,7 +3055,7 @@ async function main(): Promise<void> {
     });
     check(
       'H1 整单替换改口径：标准价按工程价重算（100/500 → 80/450），合计同步',
-      toProject.status === 200 && toProject.body.priceMode === 'project' && toProject.body.revision === 2
+      toProject.status === 200 && toProject.body.priceMode === 'project' && toProject.body.revision === 3
         && toProject.body.items[0]?.listUnitPriceCents === 8_000 && toProject.body.items[0]?.unitPriceCents === 9_000
         && toProject.body.items[1]?.listUnitPriceCents === 45_000
         && toProject.body.totals.deviceSubtotalCents === 72_000 && toProject.body.totals.grandTotalCents === 74_520,
@@ -3075,7 +3077,7 @@ async function main(): Promise<void> {
       base, `/api/quotes/${quoteId}/content`, {
         ...authA,
         method: 'PUT',
-        body: JSON.stringify({ revision: 2, items: [{ productId: pA.body.id, qty: 1, unitPriceCents: 8_000, room: '客厅' }] }),
+        body: JSON.stringify({ revision: 3, items: [{ productId: pA.body.id, qty: 1, unitPriceCents: 8_000, room: '客厅' }] }),
       },
     );
     check(
@@ -3087,17 +3089,17 @@ async function main(): Promise<void> {
 
     // H2：金额入参上限收敛 + 总额溢出返回 400（不许 500，也不改列类型）
     const overSchema = await request<{ code?: string }>(base, `/api/quotes/${quoteId}/content`, {
-      ...authA, method: 'PUT', body: JSON.stringify({ revision: 3, items: [{ name: '天价面板', qty: 1, unitPriceCents: 200_000_000 }] }),
+      ...authA, method: 'PUT', body: JSON.stringify({ revision: 4, items: [{ name: '天价面板', qty: 1, unitPriceCents: 200_000_000 }] }),
     });
     check('H2 单个金额入参超上限在 schema 就 400（不是写库 500）',
       overSchema.status === 400 && overSchema.body.code === 'VALIDATION_FAILED', `status=${overSchema.status} body=${JSON.stringify(overSchema.body)}`);
     const overQty = await request<{ code?: string }>(base, `/api/quotes/${quoteId}/content`, {
-      ...authA, method: 'PUT', body: JSON.stringify({ revision: 3, items: [{ name: '超量面板', qty: 100_000, unitPriceCents: 100 }] }),
+      ...authA, method: 'PUT', body: JSON.stringify({ revision: 4, items: [{ name: '超量面板', qty: 100_000, unitPriceCents: 100 }] }),
     });
     check('H2 数量超上限在 schema 就 400', overQty.status === 400 && !!overQty.body.code, `status=${overQty.status}`);
     const overTotal = await request<{ code?: string }>(base, `/api/quotes/${quoteId}/content`, {
       ...authA, method: 'PUT', body: JSON.stringify({
-        revision: 3, items: [{ name: '超总额面板', qty: 9_999, unitPriceCents: 100_000_000 }],
+        revision: 4, items: [{ name: '超总额面板', qty: 9_999, unitPriceCents: 100_000_000 }],
       }),
     });
     check('H2 行小计 / 合计超 int4 返回 400 QUOTE_AMOUNT_OVERFLOW',
@@ -3105,13 +3107,13 @@ async function main(): Promise<void> {
       `status=${overTotal.status} body=${JSON.stringify(overTotal.body)}`);
     const afterOverflow = await request<{ revision: number; items: unknown[] }>(base, `/api/quotes/${quoteId}`, authA);
     check('H2 溢出请求没有改动数据（revision 与行数不变）',
-      afterOverflow.body.revision === 3 && afterOverflow.body.items.length === 1);
+      afterOverflow.body.revision === 4 && afterOverflow.body.items.length === 1);
 
     // planImageAssetId：必须存在、未删除、属于本租户
     const badPlan = await request<{ code?: string }>(base, `/api/quotes/${quoteId}/content`, {
       ...authA,
       method: 'PUT',
-      body: JSON.stringify({ revision: 3, items: [{ productId: pA.body.id, qty: 1 }], planImageAssetId: randomUUID() }),
+      body: JSON.stringify({ revision: 4, items: [{ productId: pA.body.id, qty: 1 }], planImageAssetId: randomUUID() }),
     });
     check('户型底图必须存在且属于本租户（否则 400 PLAN_IMAGE_NOT_FOUND）',
       badPlan.status === 400 && badPlan.body.code === 'PLAN_IMAGE_NOT_FOUND', `status=${badPlan.status}`);
@@ -3270,6 +3272,33 @@ async function main(): Promise<void> {
           && (v1rows[0].snapshot as { totals?: { grandTotalCents?: number } }).totals?.grandTotalCents === 22_000,
         `status=${issue1.status} versions=${v1rows.map((v) => v.revision).join(',')}`);
 
+      // M2（1.3.12 补回）：定稿冻结的快照要逐字段校验 —— 上一版只比了一个合计，
+      // 「冻了个空快照但合计对」这种情况照样能过。
+      const v1snap = (v1rows[0].snapshot ?? {}) as {
+        title?: string; customerName?: string; customerPhone?: string;
+        priceMode?: string; currency?: string; revision?: number;
+        items?: { name?: string; qty?: number; unitPriceCents?: number; subtotalCents?: number; room?: string }[];
+        fees?: { name?: string; mode?: string; amountCents?: number }[];
+        planLabels?: unknown[]; roomOrder?: string[];
+      };
+      check(
+        'M2 定稿快照字段级校验：createdById 是定稿人，抬头/行/费用/标签逐字段冻结',
+        v1rows[0].createdById === memberA.userId
+          && v1rows[0].priceMode === 'retail' && v1rows[0].currency === 'CNY'
+          && v1snap.revision === 1 && v1snap.priceMode === 'retail' && v1snap.currency === 'CNY'
+          && v1snap.title === '定稿分享验证'
+          && v1snap.customerName === '分享客户' && v1snap.customerPhone === ''
+          && v1snap.items?.length === 1
+          && v1snap.items[0]?.name === '冒烟报价灯带' && v1snap.items[0]?.qty === 2
+          && v1snap.items[0]?.unitPriceCents === 10_000 && v1snap.items[0]?.subtotalCents === 20_000
+          && v1snap.items[0]?.room === '客厅'
+          && v1snap.fees?.length === 1 && v1snap.fees[0]?.name === '上门安装费'
+          && v1snap.fees[0]?.mode === 'fixed' && v1snap.fees[0]?.amountCents === 2_000
+          && Array.isArray(v1snap.planLabels) && v1snap.planLabels.length === 0
+          && Array.isArray(v1snap.roomOrder) && v1snap.roomOrder.length === 0,
+        `createdById=${v1rows[0].createdById}/${memberA.userId} snap=${JSON.stringify(v1snap).slice(0, 220)}`,
+      );
+
       const issueAgain = await request<{ code?: string }>(base, `/api/quotes/${q2.body.id}/issue`, {
         ...authA, method: 'POST', body: JSON.stringify({}),
       });
@@ -3397,6 +3426,127 @@ async function main(): Promise<void> {
           && (await request(base, `/api/public/quotes/${ttlToken}`)).status === 404
           && (await request(base, `/api/public/quotes/${newTtlToken}`)).status === 200);
 
+      // ---------- 1.3.12：H1 / H2 / L1 / L3 回归（含真并发复现） ----------
+
+      // H2：抬头参与版本判定 —— 定稿→分享→撤回→改标题→再定稿，
+      // 新链接必须显示新标题（旧链接仍显示它当时冻结的那一版）。
+      const q5 = await mkQuote('H2 抬头冻结旧版');
+      await saveQuote(q5.body.id, 0, [{ productId: pA.body.id, qty: 1, room: '客厅' }]);
+      await request(base, `/api/quotes/${q5.body.id}/issue`, { ...authA, method: 'POST', body: '{}' });
+      const h2share1 = await request<{ versions: { revision: number; shareToken: string | null }[] }>(
+        base, `/api/quotes/${q5.body.id}/share`, { ...authA, method: 'POST', body: '{}' });
+      const h2token1 = h2share1.body.versions.find((v) => v.revision === 1)?.shareToken as string;
+      const reopenedH2 = await request(base, `/api/quotes/${q5.body.id}/reopen`, { ...authA, method: 'POST', body: '{}' });
+      const patchH2 = await request<{ title: string; revision: number }>(base, `/api/quotes/${q5.body.id}`, {
+        ...authA, method: 'PATCH', body: JSON.stringify({ title: 'H2 抬头冻结新版' }),
+      });
+      const issueH2 = await request(base, `/api/quotes/${q5.body.id}/issue`, { ...authA, method: 'POST', body: '{}' });
+      const h2rows = await prisma.quoteVersion.findMany({ where: { quoteId: q5.body.id }, orderBy: { revision: 'asc' } });
+      const h2share2 = await request<{ versions: { revision: number; shareToken: string | null }[] }>(
+        base, `/api/quotes/${q5.body.id}/share`, { ...authA, method: 'POST', body: '{}' });
+      const h2token2 = h2share2.body.versions.find((v) => v.revision === 2)?.shareToken as string;
+      const h2pubOld = await request<{ title: string }>(base, `/api/public/quotes/${h2token1}`);
+      const h2pubNew = await request<{ title: string }>(base, `/api/public/quotes/${h2token2}`);
+      check('H2 改抬头也 +1 revision，再定稿冻结新版本（不复用旧版本行）',
+        reopenedH2.status === 201 && patchH2.status === 200 && patchH2.body.revision === 2
+          && issueH2.status === 201
+          && h2rows.length === 2 && h2rows[1]?.revision === 2
+          && (h2rows[1]?.snapshot as { title?: string }).title === 'H2 抬头冻结新版'
+          && !!h2token2 && h2token2 !== h2token1,
+        `patchRev=${patchH2.body.revision} issue=${issueH2.status} rows=${h2rows.map((v) => v.revision).join(',')}`);
+      check('H2 新链接显示新标题，旧链接仍显示当时冻结的那一版',
+        h2pubNew.status === 200 && h2pubNew.body.title === 'H2 抬头冻结新版'
+          && h2pubOld.status === 200 && h2pubOld.body.title === 'H2 抬头冻结旧版',
+        `new=${h2pubNew.body.title} old=${h2pubOld.body.title}`);
+
+      // H1：定稿与改内容的**真并发**。测试侧事务先锁住那一行、改完内容再提交，
+      // 让定稿请求恰好卡在「读过数据 → 抢占」之间 —— 正是 1.3.11 冻结旧数据的窗口。
+      // 判据：定稿要么 409（本次没定稿、也没残留版本行），要么成功且冻结版本与当前内容逐项一致。
+      let h1conflict = 0;
+      let h1ok = 0;
+      let h1bad = 0;
+      let h1mismatch = 0;
+      for (let round = 0; round < 3; round += 1) {
+        const qr = await mkQuote(`H1 定稿并发放验证-${round}`);
+        await saveQuote(qr.body.id, 0, [{ productId: pA.body.id, qty: 1, room: '客厅' }]); // revision 1 / 100 元
+        const holder = prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT 1 FROM "Quote" WHERE id = ${qr.body.id} FOR UPDATE`;
+          await new Promise<void>((r) => setTimeout(r, 500)); // 让定稿请求读完并卡在行锁上
+          await tx.quoteItem.updateMany({ where: { quoteId: qr.body.id }, data: { qty: 3, subtotalCents: 30_000 } });
+          await tx.quote.update({
+            where: { id: qr.body.id },
+            data: { revision: { increment: 1 }, deviceSubtotalCents: 30_000, grandTotalCents: 30_000, deviceCount: 3 },
+          });
+        }, { timeout: 15_000 });
+        await new Promise<void>((r) => setTimeout(r, 120)); // 行锁就位后再发起定稿
+        const issueRace = await request<{ code?: string; currentRevision?: number }>(
+          base, `/api/quotes/${qr.body.id}/issue`, { ...authA, method: 'POST', body: '{}' });
+        await holder;
+        const afterRace = await request<{ status: string; revision: number; items: unknown[]; totals: { grandTotalCents: number } }>(
+          base, `/api/quotes/${qr.body.id}`, authA);
+        if (issueRace.status === 409) {
+          h1conflict += 1;
+          if (issueRace.body.code !== 'QUOTE_REVISION_CONFLICT' || issueRace.body.currentRevision !== 2
+            || afterRace.body.status !== 'draft') h1bad += 1;
+        } else if (issueRace.status === 201) {
+          h1ok += 1;
+        } else {
+          h1bad += 1;
+        }
+        if (afterRace.body.status === 'issued') {
+          const vs = await prisma.quoteVersion.findMany({ where: { quoteId: qr.body.id }, orderBy: { revision: 'desc' } });
+          const snap = (vs[0]?.snapshot ?? {}) as { revision?: number; items?: unknown[]; totals?: { grandTotalCents?: number } };
+          const consistent = vs.length === 1 && vs[0].revision === afterRace.body.revision
+            && vs[0].grandTotalCents === afterRace.body.totals.grandTotalCents
+            && snap.revision === afterRace.body.revision
+            && snap.totals?.grandTotalCents === afterRace.body.totals.grandTotalCents
+            && (snap.items?.length ?? -1) === afterRace.body.items.length;
+          if (!consistent) h1mismatch += 1;
+        } else if ((await prisma.quoteVersion.count({ where: { quoteId: qr.body.id } })) !== 0) {
+          h1mismatch += 1; // 没定稿却留下版本行，同样是抢占判定失守
+        }
+        await prisma.quote.deleteMany({ where: { id: qr.body.id } });
+      }
+      check('H1 定稿与改内容真并发：冲突方 409 + 当前 revision，没有 500 也没静默冻结',
+        h1bad === 0 && h1conflict === 3 && h1ok === 0, `conflict=${h1conflict} ok=${h1ok} bad=${h1bad}`);
+      check('H1 冻结版本与报价单当前内容逐项一致（revision/合计/行数），不再永久错位',
+        h1mismatch === 0, `mismatch=${h1mismatch}`);
+
+      // L1：closed 报的是**实际清空**的链接数，不是「匹配到的版本行数」
+      const q6 = await mkQuote('L1 关闭分享计数');
+      await saveQuote(q6.body.id, 0, [{ productId: pA.body.id, qty: 1 }]);
+      await request(base, `/api/quotes/${q6.body.id}/issue`, { ...authA, method: 'POST', body: '{}' });
+      await request(base, `/api/quotes/${q6.body.id}/reopen`, { ...authA, method: 'POST', body: '{}' });
+      await saveQuote(q6.body.id, 1, [{ productId: pA.body.id, qty: 2 }]);
+      await request(base, `/api/quotes/${q6.body.id}/issue`, { ...authA, method: 'POST', body: '{}' });
+      await request(base, `/api/quotes/${q6.body.id}/share`, { ...authA, method: 'POST', body: '{}' }); // 只有 v2 带 token
+      const unshareL1 = await request<{ closed: number }>(base, `/api/quotes/${q6.body.id}/share`, { ...authA, method: 'DELETE' });
+      const unshareAgainL1 = await request<{ closed: number }>(base, `/api/quotes/${q6.body.id}/share`, { ...authA, method: 'DELETE' });
+      check('L1 closed 只数真正有链接的版本（v1 从未分享 → 1，再关一次 → 0）',
+        unshareL1.status === 200 && unshareL1.body.closed === 1 && unshareAgainL1.body.closed === 0,
+        `first=${unshareL1.body.closed} second=${unshareAgainL1.body.closed}`);
+
+      // L3：公开只读端点有自己的限流桶（smoke 脚本把 RATE_LIMIT_SHARE 收到 40，
+      // 默认是 60；改这个数只为让这条断言在几十次请求内就能撞到线）
+      let publicHit429 = 0;
+      let publicRetryAfter: string | null = null;
+      let publicUnexpected = 0;
+      for (let i = 0; i < 80; i += 1) {
+        const r = await request(base, `/api/public/quotes/${h2token2}`);
+        if (r.status === 429) {
+          publicHit429 += 1;
+          publicRetryAfter = publicRetryAfter ?? r.headers.get('retry-after');
+        } else if (r.status !== 200) {
+          publicUnexpected += 1;
+        }
+        if (publicHit429 >= 3) break;
+      }
+      // 公开端点被刷爆之后，其它接口的额度不受影响（桶是按控制器+handler 分的）
+      const internalAfterThrottle = await request(base, `/api/quotes/${q3.body.id}`, authA);
+      check('L3 公开端点有专用限流桶：连刷 429 + Retry-After，且不占用其它接口额度',
+        publicHit429 >= 3 && !!publicRetryAfter && publicUnexpected === 0 && internalAfterThrottle.status === 200,
+        `hit429=${publicHit429} retry-after=${publicRetryAfter} unexpected=${publicUnexpected} internal=${internalAfterThrottle.status}`);
+
       // 跨租户：拿别人的 id 做任何动作都必须 404（不返回 403，不泄漏资源是否存在）
       const phoneB = randomPhone();
       const regB = await request<{ token: string }>(base, '/api/auth/register', {
@@ -3432,6 +3582,23 @@ async function main(): Promise<void> {
             ...finAuth, method: 'DELETE', body: JSON.stringify({ confirm: 'x' }),
           })).status === 403);
 
+      // L2：分享凭证按写权限投影 —— 只读岗位拿到的详情里不能有客户只读链接
+      const finDetail = await request<{ versions: { revision: number; shareToken: string | null; sharePath: string | null; shareExpiresAt: string | null }[] }>(
+        base, `/api/quotes/${q3.body.id}`, finAuth);
+      check('L2 财务只读详情：shareToken / sharePath / shareExpiresAt 一律不下发',
+        finDetail.status === 200 && finDetail.body.versions.length > 0
+          && finDetail.body.versions.every((v) => v.shareToken === null && v.sharePath === null && v.shareExpiresAt === null),
+        JSON.stringify(finDetail.body.versions));
+      await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: originalRoleId } });
+      // 反向证明：同一张单，有 quote:write 的账号仍拿得到 token（不是把字段一律抹掉）
+      const adminDetail = await request<{ versions: { shareToken: string | null; sharePath: string | null }[] }>(
+        base, `/api/quotes/${q3.body.id}`, authA);
+      check('L2 反向证明：有 quote:write 的账号仍能拿到 shareToken 与 sharePath',
+        adminDetail.status === 200
+          && adminDetail.body.versions.some((v) => !!v.shareToken && v.sharePath === `/share/quote/${v.shareToken}`),
+        JSON.stringify(adminDetail.body.versions));
+      await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: financeId } });
+
       const salesId = (await prisma.role.findUniqueOrThrow({ where: { key: 'sales' } })).id;
       await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: salesId } });
       const salesAuth = { headers: { Authorization: `Bearer ${relogin.body.token}` } };
@@ -3446,6 +3613,9 @@ async function main(): Promise<void> {
       await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: originalRoleId } });
 
       // 删除：确认串必须是单号；删后主表与子表全部清空；动作进审计（含自动快照）
+      // M3（1.3.12）：自动快照只在**成功**时落库 —— 失败的删除不该在库里留整租户副本
+      const autoSnapLabel = `自动兜底：DELETE /api/quotes/${q4.body.id}`;
+      const snapsBefore = await prisma.changeSnapshot.count({ where: { tenantId: tenantA, label: autoSnapLabel } });
       const wrongConfirm = await request<{ message?: string }>(base, `/api/quotes/${q4.body.id}`, {
         ...authA, method: 'DELETE', body: JSON.stringify({ confirm: 'Q000000000000' }),
       });
@@ -3453,9 +3623,19 @@ async function main(): Promise<void> {
         wrongConfirm.status === 400
           && (wrongConfirm.body.message ?? '').includes('CONFIRM_MISMATCH')
           && (wrongConfirm.body.message ?? '').includes(q4.body.quoteNo));
+      await new Promise<void>((r) => setTimeout(r, 300)); // 审计是异步写的，等它落库
+      const snapsAfterFail = await prisma.changeSnapshot.count({ where: { tenantId: tenantA, label: autoSnapLabel } });
+      const failAudit = await prisma.auditLog.findFirst({
+        where: { tenantId: tenantA, method: 'DELETE', path: `/api/quotes/${q4.body.id}`, ok: false },
+        orderBy: { createdAt: 'desc' },
+      });
+      check('M3 删除失败（400）不落整租户自动快照，但审计照记（ok=false、无 snapshotId）',
+        snapsAfterFail === snapsBefore && !!failAudit && failAudit.statusCode === 400 && failAudit.snapshotId === null,
+        `before=${snapsBefore} after=${snapsAfterFail} audit=${JSON.stringify(failAudit && { ok: failAudit.ok, status: failAudit.statusCode, snap: failAudit.snapshotId })}`);
       const delOk = await request<{ ok: boolean; irreversible: boolean }>(base, `/api/quotes/${q4.body.id}`, {
         ...authA, method: 'DELETE', body: JSON.stringify({ confirm: q4.body.quoteNo }),
       });
+      const snapsAfterOk = await prisma.changeSnapshot.count({ where: { tenantId: tenantA, label: autoSnapLabel } });
       const gone = await prisma.quote.findUnique({ where: { id: q4.body.id } });
       const orphanItems = await prisma.quoteItem.count({ where: { quoteId: q4.body.id } });
       const orphanVersions = await prisma.quoteVersion.count({ where: { quoteId: q4.body.id } });
@@ -3470,8 +3650,10 @@ async function main(): Promise<void> {
       check('删除动作进审计（成功状态码 + 自动快照 id）',
         !!auditRow && auditRow.ok === true && auditRow.statusCode === 200 && !!auditRow.snapshotId,
         `audit=${JSON.stringify(auditRow && { ok: auditRow.ok, status: auditRow.statusCode, snap: auditRow.snapshotId })}`);
+      check('M3 成功的删除恰好落一份自动快照（不是每点一次都留一份）',
+        snapsAfterOk === snapsBefore + 1, `before=${snapsBefore} after=${snapsAfterOk}`);
 
-      await prisma.quote.deleteMany({ where: { id: { in: [q2.body.id, q3.body.id] } } });
+      await prisma.quote.deleteMany({ where: { id: { in: [q2.body.id, q3.body.id, q5.body.id, q6.body.id] } } });
       await prisma.auditLog.deleteMany({ where: { tenantId: tenantA, path: `/api/quotes/${q4.body.id}` } });
     }
 

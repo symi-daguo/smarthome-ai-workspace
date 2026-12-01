@@ -198,6 +198,16 @@ const CAPABILITY_NOTE = [
   '破坏性操作前系统会自动打 auto 快照，误删可以用 POST /api/agent/snapshots/{id}/restore 还原到操作前。',
 ].join('\n');
 
+/**
+ * 「已读到内存、但还没落库」的一份整租户快照（1.3.12，见 collectSnapshot）。
+ * 存在的意义：破坏性请求要先读数据、后判成败，失败就不该在库里留副本。
+ */
+export interface SnapshotPayload {
+  data: Record<string, unknown[]>;
+  counts: Record<string, number>;
+  sizeBytes: number;
+}
+
 @Injectable()
 export class AgentService {
   private readonly logger = new Logger(AgentService.name);
@@ -392,6 +402,17 @@ export class AgentService {
     label: string,
     trigger: 'MANUAL' | 'AUTO',
   ): Promise<{ id: string; label: string; counts: Record<string, number>; sizeBytes: number; createdAt: string; capabilityNote: string }> {
+    return this.saveSnapshot(tenantId, actorId, label, trigger, await this.collectSnapshot(tenantId));
+  }
+
+  /**
+   * 只**读取**整租户数据，不落库（1.3.12）。
+   *
+   * 拆出来是为了审计拦截器的自动快照：破坏性请求必须在**执行前**把数据读到手
+   * （删完就读不到了），但请求可能被 400/409 挡回来 —— 那时什么都不该写进库。
+   * 于是「先收集、成功后再落库」，失败请求不再凭空留下一份 14KB 的整租户副本。
+   */
+  async collectSnapshot(tenantId: string): Promise<SnapshotPayload> {
     const data: Record<string, unknown[]> = {};
     const counts: Record<string, number> = {};
     const db = this.prisma as unknown as Record<string, { findMany: (a?: unknown) => Promise<unknown[]> }>;
@@ -423,9 +444,22 @@ export class AgentService {
       counts[spec.table] = rows.length;
     }
 
-    const json = JSON.stringify(data);
+    return { data, counts, sizeBytes: JSON.stringify(data).length };
+  }
+
+  /** 把 collectSnapshot 收集到的那一份落库（并清理超窗口的 AUTO 快照） */
+  async saveSnapshot(
+    tenantId: string,
+    actorId: string,
+    label: string,
+    trigger: 'MANUAL' | 'AUTO',
+    payload: SnapshotPayload,
+  ): Promise<{ id: string; label: string; counts: Record<string, number>; sizeBytes: number; createdAt: string; capabilityNote: string }> {
     const row = await this.prisma.changeSnapshot.create({
-      data: { tenantId, actorId, label, trigger, data: data as never, counts: counts as never, sizeBytes: json.length },
+      data: {
+        tenantId, actorId, label, trigger,
+        data: payload.data as never, counts: payload.counts as never, sizeBytes: payload.sizeBytes,
+      },
       select: { id: true, label: true, counts: true, sizeBytes: true, createdAt: true },
     });
     // 建完再清：窗口才始终有界。反过来（先删后加）会在某次创建前把窗口删光，

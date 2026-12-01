@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import type { AuthProfile } from '../auth/auth.service.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
@@ -7,7 +8,7 @@ import { ZodValidationPipe } from '../common/zod.pipe.js';
 import { PermissionsGuard } from '../rbac/permissions.guard.js';
 import { RequirePermissions } from '../rbac/require-permissions.decorator.js';
 import { TenantGuard } from '../tenants/tenant.guard.js';
-import { QuotesService, QuoteCreateInFlightException } from './quotes.service.js';
+import { QuotesService, QuoteCreateInFlightException, canWriteQuotes } from './quotes.service.js';
 import {
   quoteContentSchema,
   quoteCreateSchema,
@@ -93,10 +94,15 @@ export class QuotesController {
     res.end(buf);
   }
 
+  /**
+   * 详情。分享凭证按**写权限**投影（1.3.12）：只读岗位（财务 quote:read）拿到的
+   * `shareToken` / `sharePath` / `shareExpiresAt` 一律 null —— 那是客户只读链接的凭证，
+   * 只读账号不该凭它把整单内容抄到租户之外。
+   */
   @RequirePermissions('quote:read')
   @Get(':id')
   detail(@CurrentUser() user: AuthProfile & { activeTenantId?: string }, @Param('id') id: string) {
-    return this.quotes.detail(user.activeTenantId as string, id);
+    return this.quotes.detail(user.activeTenantId as string, id, canWriteQuotes(user));
   }
 
   /**
@@ -158,7 +164,12 @@ export class QuotesController {
     return this.quotes.voidQuote(user.activeTenantId as string, user.id, id, dto.reason);
   }
 
-  /** 为最新定稿版本开通/复用客户只读链接（可带 ttlDays，默认 30 天） */
+  /**
+   * 为最新定稿版本开通/复用客户只读链接（可带 ttlDays，默认 30 天）。
+   *
+   * 返回的 `sharePath`（`/share/quote/{token}`）是**阶段 3 的客户页面路由**，前端尚无该路由；
+   * 当前真正可读的是公开 JSON 端点 `GET /api/public/quotes/{token}`（1.3.12 文档更正）。
+   */
   @RequirePermissions('quote:write')
   @Post(':id/share')
   share(
@@ -199,7 +210,14 @@ export class QuotesController {
  *
  * 只返回冻结版本 + 白名单字段；作废/过期/未知 token 一律 404，
  * 且 `no-store` —— 价格与作废状态会变，缓存会让客户看到过期价。
+ *
+ * **专用限流桶**（1.3.12）：这是全站唯一免鉴权的业务读端点，任何人拿一条 token
+ * 就能一直刷。共用全局 300 次/分/IP 时，攻击者用一条链接就能把同一出口 IP 下
+ * 所有店员和管理端一起挤掉（同一个 IP 分到同一个额度池）。这里单独给一条更紧的
+ * `RATE_LIMIT_SHARE`（默认 60 次/分/IP）—— ThrottlerGuard 的 key 带控制器与 handler 名，
+ * 所以这条额度**不占用**其它接口的 300 次/分。
  */
+@Throttle({ default: { limit: Number(process.env.RATE_LIMIT_SHARE ?? 60), ttl: 60_000 } })
 @Controller('public/quotes')
 export class PublicQuotesController {
   constructor(private readonly quotes: QuotesService) {}

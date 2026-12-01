@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import type { AuthProfile } from '../auth/auth.service.js';
 import { IdempotencyService } from '../common/idempotency.service.js';
 import { isUniqueViolation } from '../common/prisma-error.js';
 import { PrismaService } from '../prisma/prisma.module.js';
@@ -39,13 +40,30 @@ function quoteCreateKey(clientRequestId?: string): string | undefined {
 }
 
 /**
- * 客户只读分享页路径。
+ * 客户只读分享页路径 —— **前端页面属阶段 3，当前不可点开**（1.3.12 更正）。
+ *
+ * 返回的是**将来**前端的路由形状；本版 `apps/web` 没有 `/share/quote/:token` 这条路由，
+ * 直接在浏览器里点开会被 SPA 兜底到登录页。当前真正可用的是
+ * `GET /api/public/quotes/{token}` 返回的 JSON（Agent、可自行渲染的调用方用这个）。
  *
  * 只给相对路径，不猜部署域名：同一个后端可能挂在局域网、公网、反代子路径下，
  * 由调用方（前端或 Agent）自己拼基地址才不会拼出一台客户打不开的域名。
  */
 function sharePathOf(token: string): string {
   return `/share/quote/${token}`;
+}
+
+/**
+ * 详情里是否下发分享凭证。
+ *
+ * `shareToken` 本身就是「拿到就能看这一版」的凭证，只读岗位（财务）不该拿到 ——
+ * 否则只读账号可以把整单内容抄出去，等于绕过了「只能看自家单」之外的任何限制。
+ * 依据是**当前租户的成员权限**（与 PermissionsGuard 同一份 memberships）。
+ */
+export function canWriteQuotes(user: AuthProfile & { activeTenantId?: string }): boolean {
+  const membership =
+    user.memberships.find((m) => m.tenantId === user.activeTenantId) ?? user.memberships[0];
+  return (membership?.permissions ?? []).includes('quote:write');
 }
 
 /**
@@ -171,8 +189,14 @@ export class QuotesService {
     private readonly idem: IdempotencyService,
   ) {}
 
-  private async mustGet(tenantId: string, id: string) {
-    const quote = await this.prisma.quote.findFirst({
+  /**
+   * 按 id 取整单（行 + 费用 + 版本摘要）。
+   *
+   * `db` 允许传事务客户端：定稿必须在**事务内**重读一次，
+   * 用抢占成功后的那一份数据冻结（见 issue）。
+   */
+  private async mustGet(tenantId: string, id: string, db: PrismaService | Prisma.TransactionClient = this.prisma) {
+    const quote = await db.quote.findFirst({
       where: { id, tenantId },
       include: {
         items: { orderBy: { sortOrder: 'asc' } },
@@ -191,8 +215,13 @@ export class QuotesService {
     return quote;
   }
 
-  /** 转成对外返回结构：金额全为 *Cents + 一份 display */
-  private toDetail(quote: Awaited<ReturnType<QuotesService['mustGet']>>) {
+  /**
+   * 转成对外返回结构：金额全为 *Cents + 一份 display。
+   *
+   * `revealShare` 为 false 时不带 `shareToken` / `sharePath` / `shareExpiresAt`（1.3.12）：
+   * 分享凭证只发给**能改这张单的人**，只读岗位拿到的详情里这三个字段一律 null。
+   */
+  private toDetail(quote: Awaited<ReturnType<QuotesService['mustGet']>>, revealShare: boolean) {
     return {
       id: quote.id,
       quoteNo: quote.quoteNo,
@@ -253,10 +282,10 @@ export class QuotesService {
         grandTotalCents: v.grandTotalCents,
         createdAt: v.createdAt,
         sharedAt: v.sharedAt,
-        // 分享 token 只在内网鉴权接口返回；公开接口按白名单投影，见 publicView
-        shareToken: v.shareToken,
-        sharePath: v.shareToken ? sharePathOf(v.shareToken) : null,
-        shareExpiresAt: v.shareExpiresAt,
+        // 分享 token 只在「有写权限」的鉴权接口返回；公开接口按白名单投影，见 publicView
+        shareToken: revealShare ? v.shareToken : null,
+        sharePath: revealShare && v.shareToken ? sharePathOf(v.shareToken) : null,
+        shareExpiresAt: revealShare ? v.shareExpiresAt : null,
       })),
     };
   }
@@ -335,8 +364,12 @@ export class QuotesService {
     });
   }
 
-  detail(tenantId: string, id: string) {
-    return this.mustGet(tenantId, id).then((q) => this.toDetail(q));
+  /**
+   * 详情。`revealShare` 由 controller 按**当前租户的写权限**传入（1.3.12）：
+   * 只读岗位（财务）拿到的版本摘要里 shareToken 一律 null —— 不再凭空多一个可转发的客户链接。
+   */
+  detail(tenantId: string, id: string, revealShare = true) {
+    return this.mustGet(tenantId, id).then((q) => this.toDetail(q, revealShare));
   }
 
   /** 人可读单号：Q + yyyyMMdd + 4 位租户内当日序号 */
@@ -435,7 +468,11 @@ export class QuotesService {
   }
 
   /**
-   * 只改抬头（项目名 / 客户），不动行与费用。
+   * 只改抬头（项目名 / 客户 / 电话），不动行与费用。
+   *
+   * **抬头变更也 +1 revision**（1.3.12）：抬头是冻结版本的一部分，而版本按 revision 复用。
+   * 不 +1 的话「定稿 → 分享 → 撤回 → 改标题 → 再定稿」会命中同一 revision 的旧版本行，
+   * 客户链接里恒为旧标题（改动在库里、在客户眼里没发生）。
    *
    * **不接 priceMode**（1.3.10）：口径决定每一行的标准单价与合计，单改口径不重算
    * 就会写出「抬头写工程价、金额还是指导价」的自相矛盾单。换口径走 replaceContent，
@@ -450,6 +487,7 @@ export class QuotesService {
         ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
         ...(dto.customerName !== undefined ? { customerName: dto.customerName.trim() } : {}),
         ...(dto.customerPhone !== undefined ? { customerPhone: dto.customerPhone.trim() } : {}),
+        revision: { increment: 1 },
         updatedById: userId,
       },
     });
@@ -692,8 +730,16 @@ export class QuotesService {
    * 冻结放在**事务里**：状态与版本必须同时成立。只改状态不建版本，客户链接就没有可重放的内容；
    * 只建版本不改状态，草稿还能继续改，版本与当前内容立刻脱节。
    *
+   * 抢占条件是 `status='draft' AND revision=<读到的那一份>`（1.3.12）：
+   * 不带 revision 时，「读 → 抢占」之间插进来的整单替换会让 revision +1、内容已变，
+   * 而冻结用的仍是前一次读到的旧数据 —— 已定稿单的内容与冻结版本永久错位，
+   * 且此后任何改稿都要先 reopen，这条错位再也修不回来。冲突方一律 409 + 当前 revision。
+   *
+   * 冻结数据在**抢占成功之后**于同一事务内重读，保证「冻结的那一份」就是「抢占到的那一份」。
+   *
    * 同一 revision 的版本只冻结一次：`reopen` 后没改内容又定稿时复用原版本行 ——
    * 那一行的 token 可能已经发给客户，重建会让旧链接失效。
+   * 抬头变更也会 +1 revision（见 updateHeader），所以「改了标题再定稿」不会复用旧版本。
    */
   async issue(tenantId: string, userId: string, id: string) {
     const quote = await this.mustGet(tenantId, id);
@@ -703,18 +749,32 @@ export class QuotesService {
         message: `只有草稿可以定稿（当前 status=${quote.status}）`,
       });
     }
+    const claimRevision = quote.revision;
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
-      // 条件更新做原子抢占：并发两次定稿只有一次生效
+      // 条件更新做原子抢占：status + revision 双条件，并发定稿只有一次生效，
+      // 且「抢占前有人改过内容/抬头」时本次定稿直接落败（不会冻结一份已经过期的数据）
       const claimed = await tx.quote.updateMany({
-        where: { id, tenantId, status: 'draft' },
+        where: { id, tenantId, status: 'draft', revision: claimRevision },
         data: { status: 'issued', issuedAt: now, updatedById: userId },
       });
       if (claimed.count === 0) {
-        throw new ConflictException({ code: 'QUOTE_NOT_DRAFT', message: '报价单已被定稿或状态已变化，请重新读取' });
+        const now2 = await tx.quote.findFirst({ where: { id, tenantId }, select: { revision: true, status: true } });
+        if (!now2) throw new NotFoundException('QUOTE_NOT_FOUND');
+        // 状态变了优先报状态：此时提示「revision 冲突、请重试」会把调用方带进死循环
+        if (now2.status !== 'draft') {
+          throw new ConflictException({ code: 'QUOTE_NOT_DRAFT', message: '报价单已被定稿或状态已变化，请重新读取' });
+        }
+        throw new ConflictException({
+          code: 'QUOTE_REVISION_CONFLICT',
+          message: `报价单在定稿前刚被修改（当前 revision=${now2.revision}），请重新读取后再定稿`,
+          currentRevision: now2.revision,
+        });
       }
+      // 抢占成功后重读：快照、版本号、合计都取自「抢占到的那一份」
+      const frozen = await this.mustGet(tenantId, id, tx);
       const exists = await tx.quoteVersion.findUnique({
-        where: { quoteId_revision: { quoteId: id, revision: quote.revision } },
+        where: { quoteId_revision: { quoteId: id, revision: frozen.revision } },
         select: { id: true },
       });
       if (!exists) {
@@ -722,12 +782,12 @@ export class QuotesService {
           data: {
             tenantId,
             quoteId: id,
-            revision: quote.revision,
-            priceMode: quote.priceMode,
-            currency: quote.currency,
-            grandTotalCents: quote.grandTotalCents,
+            revision: frozen.revision,
+            priceMode: frozen.priceMode,
+            currency: frozen.currency,
+            grandTotalCents: frozen.grandTotalCents,
             createdById: userId,
-            snapshot: this.freezeSnapshot(quote),
+            snapshot: this.freezeSnapshot(frozen),
           },
         });
       }
@@ -822,6 +882,9 @@ export class QuotesService {
    *
    * 已存在且未过期时返回同一 token（幂等）：界面重复点「分享」不该让客户手里的链接失效。
    * 要作废旧链接请先 DELETE /share，再重新开通（轮换）。
+   *
+   * `sharePath` 只有 `GET /api/public/quotes/{token}` 是当下可用的形态；
+   * `/share/quote/{token}` 是阶段 3 的客户页面路由，前端还没有（见 sharePathOf）。
    */
   async share(tenantId: string, userId: string, id: string, dto: QuoteShareDto) {
     const quote = await this.mustGet(tenantId, id);
@@ -850,11 +913,17 @@ export class QuotesService {
     return this.detail(tenantId, id);
   }
 
-  /** 关闭该单全部分享链接：旧链接立即 404（token 置空，不复用） */
+  /**
+   * 关闭该单全部分享链接：旧链接立即 404（token 置空，不复用）。
+   *
+   * `closed` 报的是**实际清空的链接数**（1.3.12）：只统计本来带 token 的版本行。
+   * 直接回 updateMany 的 count 会把「本来就没有链接」的版本也数进去 ——
+   * 一张从未分享过的单会回「关掉了 2 条链接」，调用方据此认为轮换成功。
+   */
   async unshare(tenantId: string, id: string) {
     await this.mustGet(tenantId, id);
     const r = await this.prisma.quoteVersion.updateMany({
-      where: { quoteId: id, tenantId },
+      where: { quoteId: id, tenantId, shareToken: { not: null } },
       data: { shareToken: null, sharedAt: null, shareExpiresAt: null },
     });
     return { ...(await this.detail(tenantId, id)), closed: r.count };

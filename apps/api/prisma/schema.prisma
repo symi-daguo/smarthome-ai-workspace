@@ -812,7 +812,7 @@ model Quote {
   // retail 官方指导价 / project 工程价
   priceMode  String  @default("retail")
   currency   String  @default("CNY")
-  // 内容版本号：每次内容变更 +1，用于乐观锁与版本快照对齐
+  // 版本号：内容或抬头每次变更 +1，用于乐观锁与版本快照对齐（1.3.12 起抬头也计入）
   revision   Int     @default(0)
   // 合计缓存列（服务端 computeTotals 唯一实现后写入，读接口不必重算）
   deviceSubtotalCents  Int @default(0)

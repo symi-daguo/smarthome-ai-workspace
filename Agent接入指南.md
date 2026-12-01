@@ -101,8 +101,8 @@ POST /api/agent/snapshots {label}          → 拿 snapshotId
 出问题：POST /api/agent/snapshots/{id}/restore {confirm:"<id 前 8 位>"}
 ```
 
-清单里 `risk=destructive` 的操作若未带 `X-Snapshot-Id`，系统会**自动打一份快照**并放行，
-事后去 `/api/agent/snapshots` 能找到。
+清单里 `risk=destructive` 的操作若未带 `X-Snapshot-Id`，系统会**先读出该租户的数据、
+操作成功后再落库**成一份快照（请求本身失败则不留副本），事后去 `/api/agent/snapshots` 能找到。
 
 **撤不回的**：已花掉的模型调用费、已由外部 API 生成的图片/视频、已发出的通知。快照只还原数据库行。
 

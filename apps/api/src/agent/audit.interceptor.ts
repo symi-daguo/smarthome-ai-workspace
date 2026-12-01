@@ -2,7 +2,7 @@ import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } fr
 import { createHash, randomUUID } from 'node:crypto';
 import { from, lastValueFrom, type Observable } from 'rxjs';
 import { PrismaService } from '../prisma/prisma.module.js';
-import { AgentService } from './agent.service.js';
+import { AgentService, type SnapshotPayload } from './agent.service.js';
 import { destructivePatterns } from './manifest.js';
 import type { AuthProfile } from '../auth/auth.service.js';
 
@@ -106,18 +106,37 @@ export class AuditInterceptor implements NestInterceptor {
     const actorKind = actorId ? (req.user?.isServiceAccount ? 'AGENT' : 'USER') : 'SYSTEM';
 
     // —— 操作前自动留底 ——
-    // 破坏性操作且调用方没自带 X-Snapshot-Id 时，先给该租户打一份 auto 快照再放行。
-    // 这样即使 Agent 忘了主动打点，误删也能还原；主动打了快照的请求直接跳过，
-    // 免得同一串操作里反复生成整租户快照把库撑爆。
+    // 破坏性操作且调用方没自带 X-Snapshot-Id 时，先把该租户的数据**读进内存**，
+    // 等请求成功后再落库（见下方 run）。
+    // 为什么不在请求前就写库（1.3.12 修）：被 400/409 挡回来的删除请求也会留下一份
+    // 整租户快照（十几 KB），连点三次错误确认串就是三份无用副本，把保留窗口里
+    // 真正有用的那份挤出窗口。读数据必须早于删除（删完读不到），落库必须晚于成功。
     let autoSnapshotId: string | null = null;
+    let pendingSnapshot: { label: string; payload: SnapshotPayload } | null = null;
     const givenSnapshotId = (req.headers['x-snapshot-id'] as string | undefined)?.slice(0, 64);
     const needAuto = Boolean(tenantId) && this.isDestructive(method, path) && !givenSnapshotId;
 
-    const run = async (): Promise<unknown> =>
-      lastValueFrom(from(next.handle())).then(
-        (v) => { finish(res.statusCode ?? 200, true); return v; },
-        (e) => { finish(statusOf(e), false); throw e; },
-      );
+    const run = async (): Promise<unknown> => {
+      try {
+        const value = await lastValueFrom(from(next.handle()));
+        // 只有成功才落快照：失败请求的审计行照写，但没有可还原的底（本来也没发生删除）
+        if (pendingSnapshot) {
+          await this.agent
+            .saveSnapshot(tenantId as string, actorId ?? '', pendingSnapshot.label, 'AUTO', pendingSnapshot.payload)
+            .then((s) => {
+              autoSnapshotId = s.id;
+              this.logger.warn(`破坏性操作已自动打点 snapshot=${s.id} ${method} ${path}`);
+            })
+            // 快照失败**不阻断**业务：请求已经成功了，不能因为备份机制故障再回一个 500
+            .catch((e: unknown) => this.logger.error(`自动快照落库失败（业务已成功）${method} ${path}: ${String(e)}`));
+        }
+        finish(res.statusCode ?? 200, true);
+        return value;
+      } catch (e) {
+        finish(statusOf(e), false);
+        throw e;
+      }
+    };
 
     const finish = (statusCode: number, ok: boolean): void => {
       const durationMs = Date.now() - startedAt;
@@ -142,15 +161,14 @@ export class AuditInterceptor implements NestInterceptor {
     if (!needAuto) {
       return from(run());
     }
-    // 快照失败**不阻断**业务：宁可放行并把风险写进审计，也不能因为备份机制本身故障把系统锁死
+    // 收集失败**不阻断**业务：宁可放行并把风险写进审计，也不能因为备份机制本身故障把系统锁死
     return from(
       this.agent
-        .createSnapshot(tenantId as string, actorId ?? '', `自动兜底：${method} ${path}`, 'AUTO')
-        .then((s) => {
-          autoSnapshotId = s.id;
-          this.logger.warn(`破坏性操作已自动打点 snapshot=${s.id} ${method} ${path}`);
+        .collectSnapshot(tenantId as string)
+        .then((payload) => {
+          pendingSnapshot = { label: `自动兜底：${method} ${path}`, payload };
         })
-        .catch((e: unknown) => this.logger.error(`自动快照失败，仍放行 ${method} ${path}: ${String(e)}`))
+        .catch((e: unknown) => this.logger.error(`自动快照收集失败，仍放行 ${method} ${path}: ${String(e)}`))
         .then(run),
     );
   }
