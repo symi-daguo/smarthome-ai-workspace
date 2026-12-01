@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { readFileSync } from 'node:fs';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -7,6 +8,20 @@ import { AppModule } from './app.module.js';
 import { brandName } from './branding/branding.module.js';
 
 const IS_PROD = process.env.NODE_ENV === 'production';
+
+/**
+ * 应用版本（Swagger 标题右侧显示的那一个）。
+ *
+ * 从 package.json 读，**不写死**：版本号只允许有一个事实源，
+ * 写死的结果是发版时四处版本号里唯独 Swagger 停在旧号上（本版修的就是这个）。
+ *
+ * 路径按**运行时**布局算：跑的是编译产物 `dist/src/main.js`，
+ * 到 `apps/api/package.json` 正好上两级。源码 `src/main.ts` 虽然只差一级，
+ * 但它不会被执行，不必为它迁就。
+ */
+const APP_VERSION = (
+  JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }
+).version;
 
 /**
  * 桌面单机模式（Electron 全内嵌版）。
@@ -83,7 +98,7 @@ async function bootstrap(): Promise<void> {
   if (!IS_PROD) {
     const config = new DocumentBuilder()
       .setTitle(`${brandName()} API`)
-      .setVersion('0.1.0')
+      .setVersion(APP_VERSION)
       .addBearerAuth()
       .build();
     SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, config));

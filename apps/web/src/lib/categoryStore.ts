@@ -1,6 +1,6 @@
 /**
  * 品类字典 store（模块级单例）：
- * 预置 24 类兜底（与后端 category-defs.ts 同口径），启动/进页时经 GET /api/categories
+ * 预置 39 类兜底（与后端 category-defs.ts 同口径），启动/进页时经 GET /api/categories
  * 合并租户自定义分类。catMeta/categoryOptions 同步读取，供点位合成、表单选项、表格徽章共用。
  */
 import { api } from './api';

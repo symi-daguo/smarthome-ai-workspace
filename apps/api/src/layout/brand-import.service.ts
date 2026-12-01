@@ -76,7 +76,7 @@ const LLM_CONCURRENCY = 4;
 /**
  * 批量抽取用的高频模型。
  *
- * **为什么不是默认的推理模型**（实测 2026-10-21，真实 SYMI 产品名单、4 批 × 15 个并发）：
+ * **为什么不是默认的推理模型**（实测 2026-10-21，真实品牌产品名单、4 批 × 15 个并发）：
  * | 模型 | 4 批总耗时 | 输出 |
  * |---|---|---|
  * | MiniMax-M3 | 34.9s | 4/4 成功 |
@@ -287,7 +287,7 @@ export class BrandImportService {
       const extra = fieldMap.get(i);
       const model = (extra?.model ?? '').trim() || guessModel(p.name);
       if (!extra?.model?.trim()) stats.modelFallback += 1;
-      // 规格兜底用**官网产品名**：官网页面普遍不提供规格参数（实测 SYMI 官网详情页为空），
+      // 规格兜底用**官网产品名**：官网页面普遍不提供规格参数（实测这类品牌官网详情页为空），
       // 产品名是唯一拿得到的事实。用它兜底至少不是编造的数据。
       const spec = (extra?.spec ?? '').trim() || p.name;
       if (!extra?.spec?.trim()) stats.specFallback += 1;

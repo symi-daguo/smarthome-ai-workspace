@@ -12,6 +12,15 @@
 **/uploads
 uploads
 .trae
+# 内部过程材料：对方站点原文、拆解记录与同行产品规划文档。
+# 它们含第三方品牌内容，只在本机留存：既不进镜像，也不进构建上下文
+#（不进上下文的另一个好处是 build 不必把这些文件逐个传给 daemon）。
+.ref-site
+replica
+docs/同行产品拆解*
+# 内部工作记忆与 agent skill：与产品交付无关
+.workbuddy
+.claude
 # 本地环境文件不进入镜像，运行时变量由 compose 注入
 .env
 .DS_Store

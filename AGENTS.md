@@ -236,7 +236,7 @@ pnpm --filter @app/desktop verify:runtime    # 运行时自证：起库→迁移
 pnpm --filter @app/desktop verify:signature  # 签名闸门：每个 Mach-O 的签名 + bundle 封印
 pnpm --filter @app/desktop verify:zip        # zip 闸门：非 ASCII 文件名的 UTF-8 标志
 pnpm --filter @app/desktop dist:mac          # 出 .app / .dmg / .zip（已签名）
-source ~/.symi/notary.env && npm run notarize   # 公证 + 装订
+source ~/.smarthome-ai/notary.env && npm run notarize   # 公证 + 装订
 ```
 
 `verify:runtime` 是**必须**跑的：裁剪动作（去方言 wasm、去 sourcemap、摘孤儿依赖）

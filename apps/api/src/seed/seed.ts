@@ -196,7 +196,7 @@ export async function main(deps: SeedDeps): Promise<void> {
     create: { userId: admin.id, tenantId: platformTenant.id, roleId: superAdminRole.id },
   });
 
-  // 品类字典种子（预置 24 类，覆盖市面主流智能家居品类；tenantId=null 公共）
+  // 品类字典种子（预置 39 类，覆盖市面主流智能家居品类；tenantId=null 公共）
   for (const c of PRESET_CATEGORIES) {
     const existing = await prisma.categoryDef.findFirst({ where: { tenantId: null, key: c.key } });
     if (existing) {

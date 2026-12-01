@@ -3,7 +3,7 @@
  * macOS 公证脚本（签名已完成，这里只做「提交 → 装订」）。
  *
  * 用法（两行出公证包）：
- *   source ~/.symi/notary.env && npm run notarize
+ *   source ~/.smarthome-ai/notary.env && npm run notarize
  *
  * 关键前提（踩过的坑）：
  *   - `notarytool submit` **不接受 .app**，只接受 zip / dmg / pkg。
@@ -25,9 +25,9 @@
  *
  * 代理：脚本继承环境变量。跨境链路上行慢时，先 export 代理再跑：
  *   export HTTPS_PROXY=http://127.0.0.1:7890
- *   source ~/.symi/notary.env && npm run notarize
+ *   source ~/.smarthome-ai/notary.env && npm run notarize
  *
- * 凭据来源：~/.symi/notary.env（APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD /
+ * 凭据来源：~/.smarthome-ai/notary.env（APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD /
  * APPLE_TEAM_ID / NOTARY_PROFILE），由调用方 source 进来。
  * 本脚本只把凭据写进本机钥匙串的 notarytool profile，不打印、不落盘。
  */
@@ -53,7 +53,7 @@ const OUT_DIR = outputDir();
 const APPLE_ID = process.env.APPLE_ID;
 const APPLE_PASSWORD = process.env.APPLE_APP_SPECIFIC_PASSWORD;
 const TEAM_ID = process.env.APPLE_TEAM_ID;
-const PROFILE = process.env.NOTARY_PROFILE || 'symi-notarize';
+const PROFILE = process.env.NOTARY_PROFILE || 'smarthome-ai-notarize';
 
 /**
  * 专用钥匙串文件（不依赖登录钥匙串）。
@@ -67,7 +67,7 @@ const PROFILE = process.env.NOTARY_PROFILE || 'symi-notarize';
  * 也不会把凭据混进用户的日常钥匙串。
  * 代价是要自己解锁一次（用同一个 app-specific password 当钥匙串口令）。
  */
-const KEYCHAIN_PATH = process.env.NOTARY_KEYCHAIN || join(homedir(), '.symi', 'notary.keychain');
+const KEYCHAIN_PATH = process.env.NOTARY_KEYCHAIN || join(homedir(), '.smarthome-ai', 'notary.keychain');
 
 function log(msg) {
   console.log(`[notarize] ${msg}`);
@@ -527,7 +527,7 @@ async function pollUntilFinal(fileName, label) {
 
 for (const [name, value] of Object.entries({ APPLE_ID: APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD: APPLE_PASSWORD, APPLE_TEAM_ID: TEAM_ID })) {
   if (!value) {
-    fail(`缺少环境变量 ${name}。请先执行：source ~/.symi/notary.env`);
+    fail(`缺少环境变量 ${name}。请先执行：source ~/.smarthome-ai/notary.env`);
   }
 }
 

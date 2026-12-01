@@ -122,7 +122,7 @@ const plan = {
   title: '140㎡ 三室两厅全屋智能方案',
   customer: '王先生',
   area: '140㎡',
-  store: 'SYMI 智能家居门店',
+  store: '某某智能家居门店',
   style: 'warm',
   edition: '标准版',
   versionNo: 1,

@@ -1,12 +1,12 @@
 {
   "name": "@app/desktop",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "license": "MIT",
   "private": true,
   "productName": "智能家居AI工作台",
   "description": "智能家居 AI 工作台桌面端：Electron 壳 + 内嵌 PostgreSQL + 本地 API，双击即用",
   "main": "dist/main.js",
-  "author": "SYMI Tech",
+  "author": "smarthome-ai-workspace contributors",
   "packageManager": "pnpm@11.28.6",
   "scripts": {
     "build": "tsc -p tsconfig.json",

@@ -99,7 +99,7 @@ export interface ProductFieldSpec {
 export const PRODUCT_FIELD_SPECS: ProductFieldSpec[] = [
   { name: 'name', required: true, type: 'string', desc: '产品名称', range: '不超过 60 字', example: '智能开关 Z7 二键' },
   { name: 'category', required: true, type: 'string', desc: '品类 key（取 categories 列表里的值，不能自己编）', example: 'switch' },
-  { name: 'brand', required: false, type: 'string', desc: '品牌名', default: '', example: 'SYMI亖米' },
+  { name: 'brand', required: false, type: 'string', desc: '品牌名', default: '', example: '某某智能家居' },
   { name: 'model', required: false, type: 'string', desc: '型号 / 规格代号', default: '', range: '超过 40 字会被截断', example: 'Z7' },
   { name: 'unit', required: false, type: 'string', desc: '计量单位', default: '台', range: '超过 10 字会被截断', example: '台' },
   { name: 'sku', required: false, type: 'string', desc: '内部编码', default: '', example: 'SW-Z7-2K' },
@@ -273,7 +273,7 @@ export class ProductTransferService {
     const example: ProductRow = {
       name: '智能开关 Z7 二键',
       category: cats[0]?.key ?? 'switch',
-      brand: 'SYMI亖米',
+      brand: '某某智能家居',
       model: 'Z7',
       unit: '台',
       spec: '单火｜86 型底盒｜每路 1000W',

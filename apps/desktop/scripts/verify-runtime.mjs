@@ -35,7 +35,7 @@ const DATABASE_URL = `postgresql://smarthome:smarthome@127.0.0.1:${PG_PORT}/smar
 const ADMIN_PHONE = '13800000000';
 const ADMIN_PASSWORD = 'Admin@123456';
 
-const work = mkdtempSync(join(tmpdir(), 'symi-verify-'));
+const work = mkdtempSync(join(tmpdir(), 'smarthome-ai-verify-'));
 const pgdata = join(work, 'pgdata');
 const pgLog = join(work, 'postgres.log');
 const apiLog = join(work, 'api.log');
@@ -51,7 +51,7 @@ const apiLog = join(work, 'api.log');
  *
  * 文件放在临时目录**外面**：postgres 会一直持有它，放在 work 里会导致 work 删不掉。
  */
-const pgCtlLog = join(tmpdir(), `symi-pgctl-${process.pid}.log`);
+const pgCtlLog = join(tmpdir(), `smarthome-ai-pgctl-${process.pid}.log`);
 const pgCtlFd = openSync(pgCtlLog, 'a');
 
 function pgCtlOutput() {

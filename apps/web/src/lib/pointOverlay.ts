@@ -20,7 +20,7 @@ export interface PointLike {
   y: number;
 }
 
-/** 品类元数据统一走 categoryStore（预置 24 类 + 自定义分类，字典加载失败自动兜底预置） */
+/** 品类元数据统一走 categoryStore（预置 39 类 + 自定义分类，字典加载失败自动兜底预置） */
 export const catMeta = (c: string): { label: string; color: string } => {
   const { label, color } = catMetaDict(c);
   return { label, color };
@@ -161,7 +161,7 @@ export async function compositePoints(
      * **不在图上画名称标签**（2026-10-22 实测后改）。
      *
      * 改前每个点位后面都挂一块深色名称牌，24 个点位在 140㎡ 户型上直接糊成一片：
-     * 「亖米双色温灯带控制器mesh版」和「亖米Mesh二键开关Ultra-X30」互相压叠，
+     * 「某某双色温灯带控制器mesh版」和「某某Mesh二键开关Ultra-X30」互相压叠，
      * 客户根本读不出哪个标记是哪台设备 —— 图反而成了障碍。
      *
      * 现在图上只留**编号**（或品类图标），名称与编号的对应关系由右侧点位清单承担：

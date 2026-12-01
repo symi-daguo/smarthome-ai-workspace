@@ -1142,10 +1142,10 @@ async function main(): Promise<void> {
 
     // 标准配置选型：同样的房间 + 同样的产品库，必须得到同一套结果
     const lib = [
-      { id: 'gw', name: '亖米智能中枢网关', category: 'gateway', perRoom: '', own: true, price: 999 },
-      { id: 'ld', name: '亖米磁吸灯mesh版', category: 'light', perRoom: '', own: true, price: 499 },
-      { id: 'sw', name: '亖米一键开关', category: 'switch', perRoom: '', own: true, price: 129 },
-      { id: 'cu', name: '亖米智能窗帘电机', category: 'curtain', perRoom: '', own: true, price: 699 },
+      { id: 'gw', name: '某某智能中枢网关', category: 'gateway', perRoom: '', own: true, price: 999 },
+      { id: 'ld', name: '某某磁吸灯mesh版', category: 'light', perRoom: '', own: true, price: 499 },
+      { id: 'sw', name: '某某一键开关', category: 'switch', perRoom: '', own: true, price: 129 },
+      { id: 'cu', name: '某某智能窗帘电机', category: 'curtain', perRoom: '', own: true, price: 699 },
     ];
     const planRooms: { name: string; box: [number, number, number, number] }[] = [
       { name: '客厅', box: [0.02, 0.02, 0.31, 0.36] },

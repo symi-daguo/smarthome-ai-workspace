@@ -7,9 +7,9 @@
 # 运行时资源由 scripts/prepare-runtime.mjs 产出到 apps/desktop/runtime/，
 # 不在本文件里做裁剪 —— 裁剪逻辑集中在一处，便于对照与回归。
 
-appId: com.symitech.workbench
+appId: com.smarthomeai.workbench
 productName: 智能家居AI工作台
-copyright: Copyright © 2026 SYMI Tech
+copyright: Copyright © 2026 smarthome-ai-workspace contributors
 
 directories:
   # 不能用 dist：那是 tsc 的编译产物目录（main.js 等），
@@ -106,7 +106,7 @@ mac:
     - '/Electron Framework\.framework/.*Resources/'
     - '/Squirrel\.framework/.*\.lproj/.*'
     - '/Squirrel\.framework/.*\.pak$'
-  # 公证由 scripts/notarize.mjs 单独执行（source ~/.symi/notary.env && npm run notarize），
+  # 公证由 scripts/notarize.mjs 单独执行（source ~/.smarthome-ai/notary.env && npm run notarize），
   # 这里关闭内置流程，避免签名后立刻提交、把「未装订」的中间产物发出去
   notarize: false
 

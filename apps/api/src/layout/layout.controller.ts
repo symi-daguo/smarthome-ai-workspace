@@ -63,7 +63,7 @@ export class LayoutController {
     return this.layout.products(user.activeTenantId);
   }
 
-  /** 品类字典（预置 24 类 + 本租户自定义） */
+  /** 品类字典（预置 39 类 + 本租户自定义） */
   @RequirePermissions('quote:read')
   @Get('categories')
   categories(@CurrentUser() user: AuthProfile & { activeTenantId?: string }) {

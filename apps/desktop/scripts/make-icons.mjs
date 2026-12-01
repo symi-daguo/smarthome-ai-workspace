@@ -46,7 +46,7 @@ const ICONSET = [
   ['icon_512x512@2x.png', 1024],
 ];
 
-const work = mkdtempSync(join(tmpdir(), 'symi-icon-'));
+const work = mkdtempSync(join(tmpdir(), 'smarthome-ai-icon-'));
 try {
   // qlmanage 只能「一个尺寸一次」，所以按需渲染再复用
   const rendered = new Map();

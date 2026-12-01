@@ -7,7 +7,7 @@ import type { PrismaClient } from '@prisma/client';
  * 失败由调用方捕获降级，绝不阻塞提取入库主链路。
  */
 
-/** 品类关键词推断（按预置 24 类；命中顺序即优先级） */
+/** 品类关键词推断（按预置 39 类；命中顺序即优先级） */
 const CATEGORY_KEYWORDS: [string, string[]][] = [
   ['gateway', ['网关', '中枢', '中控主机']],
   ['network', ['路由', 'AP', 'Mesh', '交换机', '全屋WiFi', 'Wi-Fi']],

@@ -4,7 +4,7 @@
  * 门锁/家电/影音/暖通/晾衣/扫地机/灌溉…），风格统一、可任意缩放。
  * 用途：① React DOM 渲染（categoryIconSvg）；② canvas 合成点位图标（categoryIconDataUrl，
  * 预览/PNG/PPTX/分享四端共用同一合成，像素一致）。
- * 图标 key 来自品类字典（categoryStore：预置 24 类 + 自定义分类复用预置图标），未知 key 回退 radar。
+ * 图标 key 来自品类字典（categoryStore：预置 39 类 + 自定义分类复用预置图标），未知 key 回退 radar。
  */
 import {
   Accessibility,

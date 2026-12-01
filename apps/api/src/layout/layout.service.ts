@@ -28,7 +28,7 @@ export class LayoutService {
     });
   }
 
-  /** 品类字典：预置 24 类 + 本租户自定义（前端分类筛选/表单选项数据源） */
+  /** 品类字典：预置 39 类 + 本租户自定义（前端分类筛选/表单选项数据源） */
   categories(tenantId?: string) {
     return this.prisma.categoryDef.findMany({
       where: { active: true, OR: [{ tenantId: null }, ...(tenantId ? [{ tenantId }] : [])] },
