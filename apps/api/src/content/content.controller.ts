@@ -103,6 +103,8 @@ export class ContentController {
     return this.content.detail(user.activeTenantId as string, id);
   }
 
+  /** 删文档及字段：提取档 + 删除档都要有（handler 覆盖类级声明，两项必须显式写全） */
+  @RequirePermissions('content:extract', 'content:delete')
   @Delete('documents/:id')
   removeDocument(
     @CurrentUser() user: AuthProfile & { activeTenantId?: string },

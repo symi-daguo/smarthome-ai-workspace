@@ -39,7 +39,8 @@ export class KnowledgeController {
     return { ok: true };
   }
 
-  @RequirePermissions('knowledge:manage')
+  /** 断开外部源：配置写在部署级，删除档与「能改配置」分开 */
+  @RequirePermissions('knowledge:manage', 'knowledge:delete')
   @Delete()
   async reset(): Promise<{ ok: true }> {
     await this.knowledge.reset();
@@ -52,7 +53,16 @@ export class KnowledgeController {
     return this.knowledge.test();
   }
 
-  @RequirePermissions('knowledge:manage')
+  /**
+   * 检索统一用 knowledge:read。
+   *
+   * 1.3.2 之前这里是 knowledge:manage，而本地资料检索（POST /knowledge/docs/search）
+   * 只要 knowledge:read —— 同样是「查一下」，一个能查一个不能，
+   * 于是只有读权限的角色（财务、只读成员）用不了外部源。
+   * 选 read 的理由：检索不改变任何配置与数据（配置改走 PUT，连通性测试走 test，两者仍要 manage），
+   * 口径应当与本地检索一致 —— 「能看资料库」就应该「能查资料库」。
+   */
+  @RequirePermissions('knowledge:read')
   @Post('search')
   async search(
     @Body(new ZodValidationPipe(searchSchema)) dto: { query: string },

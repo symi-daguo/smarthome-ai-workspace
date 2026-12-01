@@ -52,7 +52,7 @@ export class PlanPageImagesService {
    * 导出方案时就把别家的图放进自己的 PPT 里（既是版权问题，也是数据泄露）。
    */
   async set(tenantId: string, pageType: string, mediaAssetId: string): Promise<PageImageEntry> {
-    const asset = await this.prisma.mediaAsset.findFirst({ where: { id: mediaAssetId, tenantId } });
+    const asset = await this.prisma.mediaAsset.findFirst({ where: { id: mediaAssetId, tenantId, deletedAt: null } });
     if (!asset) throw new NotFoundException('PAGE_IMAGE_ASSET_NOT_FOUND');
 
     await this.prisma.planPageImage.upsert({

@@ -50,9 +50,12 @@ API Key **本身就是一枚 JWT**，不需要再换 token。
 
 ## 3. 权限模型
 
-- 19 个 permission action，**读与写分离**（`content:read` / `content:generate`…）
+- 25 个 permission action，**读 / 写 / 删三档分离**（`content:read` / `content:generate` / `content:delete`…）。
+  1.3.2 起破坏性删除单独要 `:delete`：只有 `write` 的 Key 删不动东西，避免「能改就能删干净」。
+  写与删都隐含读（能改/能删必然能看列表），不必额外申请 `:read`。
 - 清单支持 `?effective=1`：**按调用者权限过滤**，只返回这把 Key 真的能调的操作。
-  - 只读 Key 拿到的清单里不会出现"删除产品"，Agent 不会照着错的能力反复撞 403
+  - 只读 Key 拿到的清单里不会出现"删除产品"，只有 `write` 的 Key 也不会出现删除类操作，
+    Agent 不会照着错的能力反复撞 403
 - 任务中心、团队等高危域对普通成员隐藏，与角色模板承诺一致
 
 ---
@@ -101,7 +104,17 @@ POST /api/agent/snapshots {label}          → 拿 snapshotId
 清单里 `risk=destructive` 的操作若未带 `X-Snapshot-Id`，系统会**自动打一份快照**并放行，
 事后去 `/api/agent/snapshots` 能找到。
 
-**撤不回的**：已花掉的模型调用费、已生成的图片/视频、已发出的通知。快照只还原数据库行。
+**撤不回的**：已花掉的模型调用费、已由外部 API 生成的图片/视频、已发出的通知。快照只还原数据库行。
+
+两个清理端点额外要求**显式确认串**（与备份恢复同一口径），缺了直接 400：
+
+| 接口 | 必填 body |
+|---|---|
+| `POST /api/benchmark/prune` | `{"confirmToken":"PRUNE"}` |
+| `POST /api/admin/storage/cleanup` | `{"confirmToken":"CLEANUP"}` |
+
+产物单条删除已改**软删**（行打标、物理文件保留），快照还原能连文件一起恢复；
+`storage/cleanup` 是唯一真正 unlink 文件的地方，响应里带 `irreversible: true`，**不可回滚**。
 
 ---
 

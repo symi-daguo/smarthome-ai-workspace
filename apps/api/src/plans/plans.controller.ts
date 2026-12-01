@@ -207,7 +207,7 @@ export class PlansController {
     return this.plans.review(user.activeTenantId as string, id);
   }
 
-  @RequirePermissions('content:generate')
+  @RequirePermissions('content:delete')
   @Delete(':id')
   async remove(
     @CurrentUser() user: AuthProfile & { activeTenantId?: string },

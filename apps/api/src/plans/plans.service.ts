@@ -395,7 +395,7 @@ export class PlansService {
     await this.detail(tenantId, id);
     const ids = [...new Set(videoAssetIds)].slice(0, 2);
     for (const vid of ids) {
-      const asset = await this.prisma.mediaAsset.findFirst({ where: { id: vid, tenantId } });
+      const asset = await this.prisma.mediaAsset.findFirst({ where: { id: vid, tenantId, deletedAt: null } });
       if (!asset) throw new BadRequestException('VIDEO_ASSET_NOT_FOUND');
       if (asset.kind !== 'video') throw new BadRequestException('VIDEO_ASSET_KIND_INVALID');
       if (asset.status !== 'ready') throw new BadRequestException('VIDEO_ASSET_NOT_READY');
@@ -429,7 +429,7 @@ export class PlansService {
     dto: { assetId: string; slot: 'render' | 'video' | 'floorplan'; layoutPoints?: unknown[] | null; room?: string },
   ): Promise<{ slot: string; assetId: string }> {
     const plan = await this.detail(tenantId, id);
-    const asset = await this.prisma.mediaAsset.findFirst({ where: { id: dto.assetId, tenantId } });
+    const asset = await this.prisma.mediaAsset.findFirst({ where: { id: dto.assetId, tenantId, deletedAt: null } });
     if (!asset) throw new NotFoundException('ASSET_NOT_FOUND');
     if (asset.status !== 'ready') throw new BadRequestException('ASSET_NOT_READY');
 
@@ -494,7 +494,7 @@ export class PlansService {
   ): Promise<void> {
     const all = [mainId, ...extraIds].filter((x): x is string => !!x);
     const assets = await this.prisma.mediaAsset.findMany({
-      where: { id: { in: all }, tenantId },
+      where: { id: { in: all }, tenantId, deletedAt: null },
       select: { id: true, sizeBytes: true },
     });
     const byId = new Map(assets.map((a) => [a.id, a.sizeBytes]));
@@ -510,7 +510,7 @@ export class PlansService {
     const all = [...new Set(ids)].filter(Boolean);
     if (!all.length) return;
     const found = await this.prisma.mediaAsset.findMany({
-      where: { id: { in: all }, tenantId },
+      where: { id: { in: all }, tenantId, deletedAt: null },
       select: { id: true },
     });
     if (found.length !== all.length) throw new NotFoundException('ASSET_NOT_FOUND');
@@ -592,7 +592,7 @@ export class PlansService {
   }> {
     const plan = await this.detail(tenantId, id);
     if (!plan.floorplanAssetId) throw new BadRequestException('PLAN_FLOORPLAN_REQUIRED');
-    const original = await this.prisma.mediaAsset.findFirst({ where: { id: plan.floorplanAssetId, tenantId } });
+    const original = await this.prisma.mediaAsset.findFirst({ where: { id: plan.floorplanAssetId, tenantId, deletedAt: null } });
     if (!original) throw new NotFoundException('FLOORPLAN_ASSET_NOT_FOUND');
 
     // 在扣费前校验：image-01 key 缺失直接拒绝，不白扣额度

@@ -421,10 +421,17 @@ model MediaAsset {
   // 不重复出图、不重复扣额度。DB 唯一约束才是真防线，前端那层只为体验。
   // 可空且允许多个 NULL——不带该键的老调用方行为不变。
   clientRequestId String? @unique
+  /**
+   * 软删标记（1.3.2）：删除只打标、保留物理文件。
+   * 快照还原能把行恢复，但恢复不了一个已经 unlink 的文件 ——
+   * 保留文件后「删产物」才真正可回滚；物理回收由 storage/cleanup 按阈值真正删文件。
+   */
+  deletedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([tenantId, createdAt])
+  @@index([deletedAt])
 }
 
 // ---------- S3 智能方案（LLM 生成多页方案+分享链接） ----------

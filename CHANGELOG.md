@@ -2,6 +2,62 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.3.2] - 2026-12-01
+
+**收掉权限与破坏性操作上的六个缺口。** 只有两处对外行为变化（两个清理端点新增必填确认串），
+其余是权限档位与快照覆盖的收紧；没有改路由、没有改响应字段（只加不改）。
+
+### 1. 清理类端点补确认串（行为变化）
+
+`POST /api/admin/storage/cleanup` 与 `POST /api/benchmark/prune` 原来不带任何确认就能执行，
+而同文件的备份还原要求 `confirmToken: "RESTORE"` —— 同样会删数据，一个要确认一个不用，说不通。
+现在分别要求 body 里显式传 `{"confirmToken":"CLEANUP"}` / `{"confirmToken":"PRUNE"}`，
+缺失直接 400（`CLEANUP_CONFIRM_REQUIRED` / `PRUNE_CONFIRM_REQUIRED`）。前端「个人中心」的清理按钮已同步。
+
+### 2. 删除与写入分档
+
+26 条 destructive 操作里，22 条只要 write 级权限就能执行：能改方案的人顺手就能把方案删干净。
+新增六个删除档 action（`PERMISSIONS` 19 → 25）：`quote:delete`、`order:delete`、`content:delete`、
+`knowledge:delete`、`benchmark:delete`、`cs:delete`，对应删除端点改为要求 `:delete`（团队与平台运维本来就只要
+`*:manage` 档，不重复再叠一层）。删除档同样隐含读权限，避免「能删却看不到列表」。
+
+存量租户不会因为升级自动获得新 action，因此迁移里给 `super_admin` / `tenant_admin` 回填了这六个 action
+（只回填管理员；普通岗位角色按最小权限保持不给，需要时由管理员在「团队与接入」里显式授予）。
+
+### 3. 快照覆盖补齐 + 产物删除改软删
+
+`SNAPSHOT_TABLES` 补齐 `planPageImage`、`role`、`rolePermission`、`modelProfile`、`modelSetting`
+五张表（24 → 29）——它们的删除都标了 destructive，却不在快照里，删了没有任何还原手段。
+新增 `scope: "global"`：部署级表还原时只 upsert 快照里的行，**不删快照之后新增的全局行**（那会波及别的租户）。
+`rolePermission` 是复合主键，还原时按 `roleId + permissionId` upsert。
+
+`MediaAsset` 增加 `deletedAt`：删除产物不再 unlink 文件 + 删行，改为打软删标记（文件留在原路径）。
+快照还原能把行和文件一起恢复，「删错了」不再等于裂图。物理文件回收只发生在 `storage/cleanup`
+（对软删超过阈值的行才真正 unlink + 删行），该接口在响应里明确返回 `irreversible: true` 与说明文案，
+界面对应弹窗也写明不可恢复。配额按未删除的产物计算，磁盘真实占用仍按全量文件统计。
+
+### 4. 菜单按真实权限点过滤
+
+原来只有「团队与接入」「模型配置」两项做了权限判断，只读成员登录后满屏入口，点一个 403、点一个 403。
+现在每个侧栏入口声明自己的权限点（与后端守卫同一份 action），没有权限直接不出现；分组内一个不剩时整组隐藏。
+写/删隐含读的规则在菜单侧镜像了一份（只影响显隐，判定仍在服务端）。
+
+### 5. 客服角色「能删不能回」的不对称
+
+反馈 `PATCH`（回复 / 推进状态）原来要 `platform:billing:manage`，而 `DELETE` 只要 `cs:write` ——
+客服能删掉一条反馈却回复不了它，正好反了。回复是客服本职，降到 `cs:write`；删除单独收紧到 `cs:delete` 且仍限提交者本人。
+
+### 6. 知识库检索权限口径统一
+
+外部源检索（`POST /api/knowledge/external/search`）原来要 `knowledge:manage`，本地检索只要 `knowledge:read` ——
+同样是「查一下」，只有读权限的角色（财务、只读成员）用不了外部源。统一为 `knowledge:read`：
+检索是只读动作，改配置（`PUT`）与连通性测试（`test`）仍要 `manage`。
+
+### 验证
+
+`typecheck`（root / api / web）、`build`、`smoke`、五道 `check` 全跑；smoke 新增了确认串缺失 400、
+软删后可还原、快照覆盖五张表、客服可回复且无 `cs:write` 被拒、CHANGELOG 与 package.json 版本一致等断言。
+
 ## [1.3.1] - 2026-12-01
 
 **本版只改 `pnpm-workspace.yaml` 的 `overrides`：把审计报出的间接依赖顶到已修复版本，

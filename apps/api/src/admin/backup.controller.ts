@@ -77,7 +77,7 @@ const BACKUP_TABLE_SPECS: BackupTableSpec[] = [
   { table: 'user', scope: 'member', clear: false, write: 'upsert', note: '账号可能被多个租户共享，删用户会连带删掉别的租户的成员关系 → 只更新不删' },
   // 角色目录：只含本租户自定义角色；系统模板（tenantId=null）是部署级种子，不动
   { table: 'role', scope: 'own', clear: true, write: 'create' },
-  { table: 'permission', scope: 'global', clear: false, write: 'skip', note: '动作目录是静态契约（19 个 action 由种子生成）：从上传文件写回等于允许注入新动作，不写' },
+  { table: 'permission', scope: 'global', clear: false, write: 'skip', note: '动作目录是静态契约（由 PERMISSIONS 与种子生成）：从上传文件写回等于允许注入新动作，不写' },
   { table: 'rolePermission', scope: 'child', parent: 'role', fk: 'roleId', clear: true, write: 'create', note: '只含本租户自定义角色的权限授予' },
   { table: 'membership', scope: 'own', clear: true, write: 'create' },
   { table: 'tokenLedger', scope: 'own', clear: true, write: 'create' },
@@ -606,7 +606,8 @@ export class BackupController {
     // 与同一张卡里的 tenantUsedBytes 自相矛盾。
     // usedBytes / trackedBytes 仍然保持全库口径 —— 那是"磁盘会不会满"，不是"我用了多少"。
     const agg = await this.prisma.mediaAsset.aggregate({
-      where: { tenantId },
+      // assets / oldest 是「我的产物库」口径：软删的不算（用户已经删了，界面不该还说有 N 件）
+      where: { tenantId, deletedAt: null },
       _sum: { sizeBytes: true },
       _count: true,
       _min: { createdAt: true },
@@ -638,22 +639,37 @@ export class BackupController {
    *
    * 引用集合来自 MediaService.referencedAssetIds()（唯一真源）：
    * 少收一个字段 = 删掉仍在用的图 —— 方案户型图裂了、交付包缺图、头像变空白。
+   *
+   * **这是全系统唯一会真正 unlink 产物文件的地方**（单条删除已改软删），
+   * 因此它不可回滚，必须带确认串；响应里也明确标注。
+   * 两类会被物理回收：
+   *   ① 已软删、但软删时间也超过阈值的行（用户点了删除，文件先保留、这里才真删）
+   *   ② 创建超过阈值且无人引用的活行（与从前一致）
    */
   @RequirePermissions('platform:billing:manage')
   @Post('storage/cleanup')
   async cleanup(
     @CurrentUser() user: AuthProfile & { activeTenantId?: string },
     @Query('beforeDays') beforeDaysRaw?: string,
-  ): Promise<{ deleted: number; freedBytes: number }> {
+    @Body() body?: { confirmToken?: string },
+  ): Promise<{ deleted: number; freedBytes: number; irreversible: true; note: string }> {
+    // 与 backup/restore 同一口径：破坏性操作必须显式确认，缺了就是 400
+    if (body?.confirmToken !== 'CLEANUP') throw new BadRequestException('CLEANUP_CONFIRM_REQUIRED');
     const tenantId = user.activeTenantId as string;
     const beforeDays = Math.max(0, Number(beforeDaysRaw ?? 30) || 30);
     const cutoff = new Date(Date.now() - beforeDays * 86_400_000);
+    const select = { id: true, filePath: true, sizeBytes: true } as const;
+    const softDeleted = await this.prisma.mediaAsset.findMany({
+      // 软删的行已经不可见，物理回收不再需要看引用（删除时就校验过）
+      where: { tenantId, deletedAt: { lt: cutoff } },
+      select,
+    });
     const candidates = await this.prisma.mediaAsset.findMany({
       // 必须按租户过滤：以前这里只按时间筛，租户管理员点一次「清理」
       // 会把**别的租户**的产物行与文件一起删掉（跨租户数据删除）。
       // 与备份/恢复同一口径：本租户。
-      where: { createdAt: { lt: cutoff }, tenantId },
-      select: { id: true, filePath: true, sizeBytes: true },
+      where: { createdAt: { lt: cutoff }, tenantId, deletedAt: null },
+      select,
     });
     // 引用集合在这里查、规则只有一处定义（MediaService.collectReferencedAssetIds）：
     // 方案户型图/附加户型图/渲染图/视频、布局点位图、产品主图、灯光场景源图与视频、用户头像
@@ -661,8 +677,8 @@ export class BackupController {
 
     let deleted = 0;
     let freedBytes = 0;
-    for (const c of candidates) {
-      if (referenced.has(c.id)) continue;
+    const purge = async (c: { id: string; filePath: string; sizeBytes: number }, skipReferenced: boolean): Promise<void> => {
+      if (skipReferenced && referenced.has(c.id)) return;
       try {
         await stat(this.media.resolveSafe(c.filePath));
         await unlink(this.media.resolveSafe(c.filePath));
@@ -672,7 +688,14 @@ export class BackupController {
       await this.prisma.mediaAsset.delete({ where: { id: c.id } });
       deleted += 1;
       freedBytes += c.sizeBytes;
-    }
-    return { deleted, freedBytes };
+    };
+    for (const c of softDeleted) await purge(c, false);
+    for (const c of candidates) await purge(c, true);
+    return {
+      deleted,
+      freedBytes,
+      irreversible: true,
+      note: '已物理删除文件，不可回滚：快照只能还原数据库行，文件本体无法由此接口恢复',
+    };
   }
 }

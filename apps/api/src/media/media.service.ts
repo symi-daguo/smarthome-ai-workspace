@@ -235,7 +235,12 @@ export class MediaService {
    * 不给任何绕过口子 —— 否则单租户自部署等于没有上限。
    */
   async tenantUsedBytes(tenantId: string): Promise<number> {
-    const agg = await this.prisma.mediaAsset.aggregate({ where: { tenantId }, _sum: { sizeBytes: true } });
+    // 软删的行不再算进配额：用户点了删除，配额就该退回来。
+    // 物理文件仍占盘（等清理端点回收），磁盘真实占用看 volumeUsage，两者口径不同是有意的。
+    const agg = await this.prisma.mediaAsset.aggregate({
+      where: { tenantId, deletedAt: null },
+      _sum: { sizeBytes: true },
+    });
     return agg._sum.sizeBytes ?? 0;
   }
 
@@ -778,17 +783,17 @@ export class MediaService {
     return { id: asset.id, url: `/api/media/assets/${asset.id}/file` };
   }
 
-  /** 产物列表（按租户） */
+  /** 产物列表（按租户，不含已软删的） */
   list(tenantId: string) {
     return this.prisma.mediaAsset.findMany({
-      where: { tenantId },
+      where: { tenantId, deletedAt: null },
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
   }
 
   async get(tenantId: string, id: string) {
-    const asset = await this.prisma.mediaAsset.findFirst({ where: { id, tenantId } });
+    const asset = await this.prisma.mediaAsset.findFirst({ where: { id, tenantId, deletedAt: null } });
     if (!asset) throw new NotFoundException('ASSET_NOT_FOUND');
     return asset;
   }
@@ -798,16 +803,16 @@ export class MediaService {
    * 公共产品图（被任一启用产品 imageUrl 引用）跨租户可读——公共库对所有租户展示，其产品图天然是公开资产
    */
   async resolveReadable(tenantId: string, id: string) {
-    const asset = await this.prisma.mediaAsset.findFirst({ where: { id, tenantId } });
+    const asset = await this.prisma.mediaAsset.findFirst({ where: { id, tenantId, deletedAt: null } });
     if (asset) return asset;
     const referenced = await this.prisma.product.findFirst({ where: { active: true, imageUrl: { contains: id } } });
     if (referenced) return this.byId(id);
     throw new NotFoundException('ASSET_NOT_FOUND');
   }
 
-  /** 按 id 直查（公开分享页文件流用，无租户上下文） */
+  /** 按 id 直查（公开分享页文件流用，无租户上下文）：已软删的一律当不存在 */
   async byId(id: string) {
-    const asset = await this.prisma.mediaAsset.findUnique({ where: { id } });
+    const asset = await this.prisma.mediaAsset.findFirst({ where: { id, deletedAt: null } });
     if (!asset) throw new NotFoundException('ASSET_NOT_FOUND');
     return asset;
   }
@@ -918,7 +923,7 @@ export class MediaService {
    * 这里抛 400 ASSET_REFUSED 让前端给出明确提示。
    */
   async renameAsset(tenantId: string, id: string, title: string) {
-    const asset = await this.prisma.mediaAsset.findFirst({ where: { id, tenantId } });
+    const asset = await this.prisma.mediaAsset.findFirst({ where: { id, tenantId, deletedAt: null } });
     if (!asset) throw new NotFoundException('ASSET_NOT_FOUND');
     const referenced = await this.prisma.product.findFirst({ where: { active: true, imageUrl: { contains: id } } });
     if (referenced) throw new BadRequestException('ASSET_REFUSED_BY_PRODUCT');
@@ -927,14 +932,23 @@ export class MediaService {
   }
 
   /**
-   * 删除本租户产物：DB 行 + 本地文件一并清。
+   * 删除本租户产物：**软删**（行打 deletedAt 标记，物理文件保留）。
+   *
+   * 为什么不再直接 unlink + 删行：删除是破坏性操作，系统在它之前会自动打快照，
+   * 但快照只能还原数据库里的行 —— 文件已经 unlink 了，还原回来的行指向一个不存在的文件，
+   * 界面上就是一张裂图。「不可回滚」不该是产物删除的默认语义。
+   * 现在删的是**可见性**：列表/详情/文件流都按 deletedAt=null 过滤，用户看到的就是删掉了；
+   * 快照还原把 deletedAt 写回 null，文件还在原路径，立刻恢复。
+   *
+   * 物理回收交给 storage/cleanup：那里对「软删超过阈值的行」才真正 unlink + 删行，
+   * 那一步是不可回滚的（界面与接口都会明确标注）。
    *
    * 引用保护必须用唯一真源（referencedAssetIds）：原来这里只查「启用产品 imageUrl」，
    * 漏掉方案户型图、渲染图、交付包、灯光场景源图、用户头像 ——
    * 删掉其中任何一个，方案当场裂图，而接口当时还返回成功，用户以为删干净了。
    */
-  async deleteAsset(tenantId: string, id: string): Promise<{ id: string }> {
-    const asset = await this.prisma.mediaAsset.findFirst({ where: { id, tenantId } });
+  async deleteAsset(tenantId: string, id: string): Promise<{ id: string; softDeleted: true; fileKept: boolean }> {
+    const asset = await this.prisma.mediaAsset.findFirst({ where: { id, tenantId, deletedAt: null } });
     if (!asset) throw new NotFoundException('ASSET_NOT_FOUND');
     const referenced = await this.referencedAssetIds();
     if (referenced.has(id)) {
@@ -945,13 +959,10 @@ export class MediaService {
           + '删除会让引用处当场裂图，请先解除引用再删。',
       });
     }
-    try {
-      await unlink(this.resolveSafe(asset.filePath));
-    } catch {
-      // 文件已不存在，照常删行
-    }
-    await this.prisma.mediaAsset.delete({ where: { id } });
-    return { id };
+    // clientRequestId 是唯一键：不清掉的话，同一个幂等键重放会命中一条已删的行，
+    // 调用方拿到一个「成功但看不见」的产物。
+    await this.prisma.mediaAsset.update({ where: { id }, data: { deletedAt: new Date(), clientRequestId: null } });
+    return { id, softDeleted: true, fileKept: true };
   }
 
   /** 视频素材上传（与图片上传分离，体积与类型各自独立） */

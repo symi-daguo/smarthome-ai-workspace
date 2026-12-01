@@ -1065,10 +1065,18 @@ async function main(): Promise<void> {
   fdImg2.append('title', '待删除图');
   const upRes2 = await fetch(`${base}/api/media/uploads`, { method: 'POST', headers: { Authorization: `Bearer ${regA.body.token}` }, body: fdImg2 });
   const upAsset2 = (await upRes2.json()) as { id: string };
-  const delOk = await request<{ id: string }>(base, `/api/media/assets/${upAsset2.id}`, { ...auth0, method: 'DELETE' });
-  check('我的资料 DELETE 删除 200', delOk.status === 200 && delOk.body.id === upAsset2.id);
+  const delOk = await request<{ id: string; softDeleted?: boolean; fileKept?: boolean }>(base, `/api/media/assets/${upAsset2.id}`, { ...auth0, method: 'DELETE' });
+  check('我的资料 DELETE 删除 200（响应标明软删、文件保留）', delOk.status === 200 && delOk.body.id === upAsset2.id
+    && delOk.body.softDeleted === true && delOk.body.fileKept === true);
   const delAgain = await request(base, `/api/media/assets/${upAsset2.id}`, { ...auth0, method: 'DELETE' });
   check('已删资产再删 404', delAgain.status === 404);
+  // 软删的证明必须落在库里：行还在（deletedAt 有值），文件路径没变，快照还原才救得回来。
+  // 同时 clientRequestId 必须释放，否则同一个幂等键重放会命中一条看不见的行。
+  const softRow = await app.get(PrismaService).mediaAsset.findUnique({ where: { id: upAsset2.id } });
+  check(
+    '产物删除是软删（行保留 + deletedAt 打标 + 幂等键释放，快照可还原）',
+    Boolean(softRow?.deletedAt) && softRow?.clientRequestId === null && Boolean(softRow?.filePath),
+  );
 
   const layoutBadAsset = await request<{ message?: unknown }>(base, '/api/layouts', {
     method: 'POST',
@@ -1861,9 +1869,20 @@ async function main(): Promise<void> {
     benchMany.body.accepted === 20 && benchMany.body.skippedOverLimit === 5,
   );
 
+  // 破坏性操作：缺确认串必须 400，且真的不删（先不带，再带）
+  const benchPruneNoConfirm = await request(base, '/api/benchmark/prune?days=0', {
+    ...authA,
+    method: 'POST',
+  });
+  check(
+    '清理采集内容缺确认串被拒（400，破坏性操作必须显式确认）',
+    benchPruneNoConfirm.status === 400
+      && (benchPruneNoConfirm.body as { message?: string })?.message === 'PRUNE_CONFIRM_REQUIRED',
+  );
   const benchPrune = await request<{ removed: number }>(base, '/api/benchmark/prune?days=0', {
     ...authA,
     method: 'POST',
+    body: JSON.stringify({ confirmToken: 'PRUNE' }),
   });
   check('可清理超保留期的采集内容', benchPrune.status === 201 && benchPrune.body.removed >= 20);
 
@@ -2317,8 +2336,21 @@ async function main(): Promise<void> {
     `removed=${removed.length} afterTrim=${afterTrim.length}`,
   );
 
-  const cleanupRes = await request<{ deleted: number; freedBytes: number }>(base, '/api/admin/storage/cleanup?beforeDays=3650', { ...authA, method: 'POST' });
-  check('产物清理端点可用（0 天阈值不误删）', [200, 201].includes(cleanupRes.status) && typeof cleanupRes.body?.deleted === 'number');
+  const cleanupNoConfirm = await request(base, '/api/admin/storage/cleanup?beforeDays=3650', { ...authA, method: 'POST' });
+  check(
+    '产物清理缺确认串被拒（400，物理删文件不可回滚）',
+    cleanupNoConfirm.status === 400
+      && (cleanupNoConfirm.body as { message?: string })?.message === 'CLEANUP_CONFIRM_REQUIRED',
+  );
+  const cleanupRes = await request<{ deleted: number; freedBytes: number; irreversible: boolean; note: string }>(
+    base, '/api/admin/storage/cleanup?beforeDays=3650',
+    { ...authA, method: 'POST', body: JSON.stringify({ confirmToken: 'CLEANUP' }) },
+  );
+  check(
+    '产物清理端点可用（0 天阈值不误删），且明确标注物理删除不可回滚',
+    [200, 201].includes(cleanupRes.status) && typeof cleanupRes.body?.deleted === 'number'
+      && cleanupRes.body.irreversible === true && /不可回滚/.test(cleanupRes.body.note ?? ''),
+  );
 
   // ---------- 前端种子数据护栏：智能体封面必须真实存在 ----------
   // 背景（2026-10-14）：新增「本地推流大师」时封面文件漏建，界面上是一块纯色空白 +
@@ -2703,12 +2735,31 @@ async function main(): Promise<void> {
   const fb404 = await request(base, '/api/feedback/00000000-0000-0000-0000-000000000000', authA);
   check('反馈工单不存在返回 404', fb404.status === 404);
 
-  const fbForbidden = await request(base, `/api/feedback/${fbId}`, {
+  // 1.3.2：回复/推进状态降到 cs:write（客服本职），删除才收紧到 cs:delete。
+// 以前是「有 cs:write 能删、却要 platform:billing:manage 才能回」，正好反了。
+  const fbDesignerReply = await request<{ status: string; reply: string }>(base, `/api/feedback/${fbId}`, {
     ...authDesigner,
     method: 'PATCH',
-    body: JSON.stringify({ status: 'resolved' }),
+    body: JSON.stringify({ status: 'processing', reply: '客服已收到，正在排查' }),
   });
-  check('同租户非管理员（designer）推进状态被拒（403）', fbForbidden.status === 403);
+  check(
+    '同租户客服/成员（designer，持 cs:write）可回复并推进状态（修掉「能删却不能回」的不对称）',
+    fbDesignerReply.status === 200 && fbDesignerReply.body.reply === '客服已收到，正在排查',
+  );
+
+  // 反向证明：真的没有 cs:write 的角色必须被拒（否则「降权」只是换了个说法）
+  const noCsRole = await prisma.role.create({
+    data: { key: `smoke_no_cs_${randomUUID().slice(0, 8)}`, name: '无反馈权限', scope: 'TENANT', tenantId: tenantA, isSystem: false },
+  });
+  await prisma.membership.update({ where: { id: membershipB.id }, data: { roleId: noCsRole.id } });
+  const fbNoPerm = await request(base, `/api/feedback/${fbId}`, {
+    ...authDesigner,
+    method: 'PATCH',
+    body: JSON.stringify({ reply: '没有权限也该被挡住' }),
+  });
+  check('无 cs:write 的角色回复反馈被拒（403）', fbNoPerm.status === 403);
+  await prisma.membership.update({ where: { id: membershipB.id }, data: { roleId: designerRole.id } });
+  await prisma.role.delete({ where: { id: noCsRole.id } });
 
   const fbResolved = await request<{ status: string; reply: string; repliedBy: string | null }>(base, `/api/feedback/${fbId}`, {
     ...authA,
@@ -4569,6 +4620,13 @@ async function main(): Promise<void> {
       '可打操作前快照',
       snap.status === 201 && snap.body.id.length > 0 && typeof snap.body.counts.product === 'number',
     );
+    // 1.3.2 补齐：这五张表都有 destructive 删除，却不在快照里 —— 删了就真没了。
+    // 断言 counts 里有这些键（行数为 0 也算覆盖），防止以后把清单删回去。
+    check(
+      '快照覆盖新增的五张表（页型配图/角色/角色授权/模型配置档/模型设置）',
+      ['planPageImage', 'role', 'rolePermission', 'modelProfile', 'modelSetting']
+        .every((t) => typeof snap.body.counts[t] === 'number'),
+    );
     check(
       '快照明确声明撤不回已花额度与已生成媒体（不做万能后悔药暗示）',
       /撤不回/.test(snap.body.capabilityNote) && /额度/.test(snap.body.capabilityNote),
@@ -5280,6 +5338,13 @@ async function main(): Promise<void> {
     check(
       `版本号三处一致（root=${rootPkg.version} api=${apiPkg.version} web=${webPkg.version}）`,
       rootPkg.version === apiPkg.version && apiPkg.version === webPkg.version,
+    );
+    // 光三处一致还不够：版本号还必须真的在 CHANGELOG 里有对应条目，
+    // 否则「三处一致地停在某一版」也能过，报障时依旧查不到改了什么。
+    const changelog = readFileSync(join(process.cwd(), '../../CHANGELOG.md'), 'utf8');
+    check(
+      `CHANGELOG 有 ${rootPkg.version} 的条目（版本号不能只改 package.json）`,
+      changelog.includes(`## [${rootPkg.version}]`),
     );
     const vc = readFileSync(join(process.cwd(), '../web/src/lib/errorContext.ts'), 'utf8');
     check(

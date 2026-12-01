@@ -229,7 +229,7 @@ export class CanvasService implements OnModuleInit {
     let refAsset: { id: string } | null = null;
     if (dto.refAssetId) {
       refAsset = await this.prisma.mediaAsset.findFirst({
-        where: { id: dto.refAssetId, tenantId, kind: 'image' },
+        where: { id: dto.refAssetId, tenantId, kind: 'image', deletedAt: null },
         select: { id: true },
       });
       if (!refAsset) throw new BadRequestException('REF_ASSET_INVALID');

@@ -49,7 +49,7 @@ export class FloorplanDetectService {
   ) {}
 
   async detect(tenantId: string, userId: string, floorplanAssetId: string): Promise<FloorplanDetectResult> {
-    const asset = await this.prisma.mediaAsset.findFirst({ where: { id: floorplanAssetId, tenantId } });
+    const asset = await this.prisma.mediaAsset.findFirst({ where: { id: floorplanAssetId, tenantId, deletedAt: null } });
     if (!asset) throw new NotFoundException('FLOORPLAN_ASSET_NOT_FOUND');
     if (asset.kind !== 'image') throw new BadRequestException('FLOORPLAN_ASSET_NOT_IMAGE');
     if (asset.status !== 'ready') throw new BadRequestException('FLOORPLAN_ASSET_NOT_READY');

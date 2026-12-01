@@ -47,8 +47,8 @@ export class PlanPageImagesController {
     return this.pageImages.set(user.activeTenantId as string, pageType, dto.mediaAssetId);
   }
 
-  /** 清除某页型的配图（回到写死的兜底图） */
-  @RequirePermissions('content:generate')
+  /** 清除某页型的配图（回到写死的兜底图）：删除档 */
+  @RequirePermissions('content:delete')
   @Delete(':pageType')
   async clear(
     @CurrentUser() user: AuthProfile & { activeTenantId?: string },

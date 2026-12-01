@@ -263,12 +263,40 @@ export function MainLayout(): ReactNode {
     });
   };
 
+  /**
+   * 当前租户的**有效权限**集合。
+   *
+   * 菜单必须按真实权限点过滤（1.3.2）：以前只有「团队」与「模型配置」两项做了判断，
+   * 只读成员登录后满屏入口 —— 点一个 403、点一个 403，看起来像系统坏了。
+   * 没有权限的入口直接不出现，比留在那里等人点更诚实。
+   *
+   * 写 / 删隐含读：后端 ability.factory 有这条规则，菜单这里镜像一份（只影响显隐，
+   * 真正的判定在服务端）。少了它会出现「能生成方案却看不到方案菜单」。
+   */
+  const IMPLIED_BY_WRITE: Record<string, string> = {
+    'quote:write': 'quote:read', 'quote:delete': 'quote:read',
+    'order:write': 'order:read', 'order:delete': 'order:read',
+    'content:generate': 'content:read', 'content:delete': 'content:read',
+    'benchmark:write': 'benchmark:read', 'benchmark:delete': 'benchmark:read',
+    'cs:write': 'cs:read', 'cs:delete': 'cs:read',
+    'knowledge:manage': 'knowledge:read', 'knowledge:delete': 'knowledge:read',
+    'content:extract': 'content:read',
+  };
+  const granted = useMemo<Set<string>>(() => {
+    const membership = user?.memberships.find((m) => m.tenantId === user.activeTenantId) ?? user?.memberships[0];
+    const set = new Set(membership?.permissions ?? []);
+    for (const [write, read] of Object.entries(IMPLIED_BY_WRITE)) if (set.has(write)) set.add(read);
+    return set;
+  }, [user]);
+  /** 无 perm 的入口人人可见（工作台、个人中心） */
+  const may = (perm?: string): boolean => !perm || granted.has(perm);
+
   // 命名说明：这里判的是 platform:billing:manage 权限（seed 里 tenant_admin 与 super_admin 都有），
   // 不是 super_admin 角色本身。叫 isSuperAdmin 会让后来者误以为只有超管可见，与 ModelConfig.tsx 的 canManageModels 也对不上。
-  const canManageModels = user?.memberships.some((m) => m.permissions.includes('platform:billing:manage')) ?? false;
+  const canManageModels = may('platform:billing:manage');
   // 团队与接入的每个端点都要求 tenant:member:manage。菜单原来对所有人可见：
   // 销售/设计师点进去，四个请求全被 403，页面一片空白，只闪一条 toast。
-  const canManageTeam = user?.memberships.some((m) => m.permissions.includes('tenant:member:manage')) ?? false;
+  const canManageTeam = may('tenant:member:manage');
 
   /**
    * 侧栏入口的显示由「设置 → 侧栏功能」逐项控制，默认全部显示。
@@ -280,62 +308,54 @@ export function MainLayout(): ReactNode {
 
   const menuItems: MenuProps['items'] = useMemo(() => {
     const visible = (key: string): boolean => !hiddenSidebarKeys.has(key);
-    const creation: NonNullable<MenuProps['items']>[number] = {
+    /** 侧栏入口：perm = 进入该页所需的真实权限点（后端守卫同一份 action） */
+    type Entry = { key: string; icon: ReactNode; label: string; perm?: string };
+    const group = (key: string, label: string, entries: Entry[]): NonNullable<MenuProps['items']>[number] => ({
       type: 'group',
-      key: 'g-ai',
-      label: SIDEBAR_GROUP_LABELS.ai,
-      children: [
+      key,
+      label,
+      // 没权限的直接不出现；分组内一个都不剩时整组也不出现（否则留一个空标题）
+      children: entries
+        .filter((e) => visible(e.key) && may(e.perm))
+        .map((e) => ({ key: e.key, icon: e.icon, label: e.label })),
+    });
+    return [
+      group('g-ai', SIDEBAR_GROUP_LABELS.ai, [
         { key: '/', icon: <HomeOutlined />, label: '工作台' },
-        { key: '/agents', icon: <RobotOutlined />, label: 'AI 智能体' },
-        { key: '/canvas', icon: <ApartmentOutlined />, label: 'AI 画布' },
-        { key: '/products', icon: <ShopOutlined />, label: '产品中心' },
+        { key: '/agents', icon: <RobotOutlined />, label: 'AI 智能体', perm: 'content:read' },
+        { key: '/canvas', icon: <ApartmentOutlined />, label: 'AI 画布', perm: 'content:read' },
+        { key: '/products', icon: <ShopOutlined />, label: '产品中心', perm: 'quote:read' },
         // 这四个入口是业务主线的起点（接单 / 出图 / 出视频 / 做方案），
-        // 收起来门店就只剩「看」，自己的业务走不完 —— 入口必须留着。
-        { key: '/order', icon: <AuditOutlined />, label: '开始接单' },
-        { key: '/image', icon: <PictureOutlined />, label: 'AI 生图' },
-        { key: '/video', icon: <VideoCameraOutlined />, label: 'AI 生视频' },
-        { key: '/plan', icon: <FilePptOutlined />, label: '智能方案' },
-      ].filter((i) => visible(i.key)),
-    };
-    // 平面图/点位是独立的设计板块：点位要反复改，改完的成果被 PPT 引用，
-    // 所以它有自己的入口，不塞在百宝箱里当一个工具卡片。
-    const design: NonNullable<MenuProps['items']>[number] = {
-      type: 'group',
-      key: 'g-design',
-      label: SIDEBAR_GROUP_LABELS.design,
-      children: [
-        { key: '/floorplan', icon: <BorderOutlined />, label: '平面图与点位' },
+        // 收起来门店就只剩「看」，自己的业务走不完 —— 有权限就必须留着。
+        { key: '/order', icon: <AuditOutlined />, label: '开始接单', perm: 'order:read' },
+        { key: '/image', icon: <PictureOutlined />, label: 'AI 生图', perm: 'content:read' },
+        { key: '/video', icon: <VideoCameraOutlined />, label: 'AI 生视频', perm: 'content:read' },
+        { key: '/plan', icon: <FilePptOutlined />, label: '智能方案', perm: 'content:read' },
+      ]),
+      // 平面图/点位是独立的设计板块：点位要反复改，改完的成果被 PPT 引用，
+      // 所以它有自己的入口，不塞在百宝箱里当一个工具卡片。
+      group('g-design', SIDEBAR_GROUP_LABELS.design, [
+        { key: '/floorplan', icon: <BorderOutlined />, label: '平面图与点位', perm: 'content:read' },
         // 页型配图与平面图同属「设计交付」：都是方案交付件的视觉素材，门店自己配
-        { key: '/page-images', icon: <PictureOutlined />, label: '页型配图' },
-      ].filter((i) => visible(i.key)),
-    };
-    const toolbox: NonNullable<MenuProps['items']>[number] = {
-      type: 'group',
-      key: 'g-box',
-      label: SIDEBAR_GROUP_LABELS.toolbox,
-      children: [
-        { key: '/treasure', icon: <ToolOutlined />, label: '智能百宝箱' },
-        { key: '/knowledge', icon: <BookOutlined />, label: '我的知识库' },
-        { key: '/works', icon: <FolderOpenOutlined />, label: '我的作品' },
-        { key: '/benchmark', icon: <AimOutlined />, label: '对标情报' },
-        { key: '/content', icon: <FileSearchOutlined />, label: '内容提取' },
-      ].filter((i) => visible(i.key)),
-    };
-    // 个人中心人人可见；团队与接入要成员管理权、模型配置要平台配置权（开源自部署默认 tenant_admin 即有）
-    const systemChildren: NonNullable<MenuProps['items']> = [
-      ...(canManageTeam ? [{ key: '/team', icon: <TeamOutlined />, label: '团队与接入' }] : []),
-      { key: '/tokens', icon: <WalletOutlined />, label: '个人中心' },
-    ].filter((i) => visible(i.key));
-    if (canManageModels && visible('/model-config')) systemChildren.push({ key: '/model-config', icon: <ThunderboltOutlined />, label: '模型配置' });
-    const system: NonNullable<MenuProps['items']>[number] = {
-      type: 'group',
-      key: 'g-system',
-      label: SIDEBAR_GROUP_LABELS.system,
-      children: systemChildren,
-    };
-    // 分组内一个入口都不显示时，整个分组也不显示（否则会留一个空标题）
-    return [creation, design, toolbox, system].filter((g) => ((g as { children?: unknown[] }).children ?? []).length > 0);
-  }, [canManageModels, canManageTeam, hiddenSidebarKeys]);
+        { key: '/page-images', icon: <PictureOutlined />, label: '页型配图', perm: 'content:read' },
+      ]),
+      group('g-box', SIDEBAR_GROUP_LABELS.toolbox, [
+        // 百宝箱里的工具绝大多数是出图/出方案（content 域），没有内容读权限的人点进去只会 403
+        { key: '/treasure', icon: <ToolOutlined />, label: '智能百宝箱', perm: 'content:read' },
+        { key: '/knowledge', icon: <BookOutlined />, label: '我的知识库', perm: 'knowledge:read' },
+        { key: '/works', icon: <FolderOpenOutlined />, label: '我的作品', perm: 'content:read' },
+        { key: '/benchmark', icon: <AimOutlined />, label: '对标情报', perm: 'benchmark:read' },
+        { key: '/content', icon: <FileSearchOutlined />, label: '内容提取', perm: 'content:extract' },
+      ]),
+      // 个人中心人人可见；团队与接入要成员管理权、模型配置要平台配置权（开源自部署默认 tenant_admin 即有）
+      group('g-system', SIDEBAR_GROUP_LABELS.system, [
+        { key: '/team', icon: <TeamOutlined />, label: '团队与接入', perm: 'tenant:member:manage' },
+        { key: '/tokens', icon: <WalletOutlined />, label: '个人中心' },
+        { key: '/model-config', icon: <ThunderboltOutlined />, label: '模型配置', perm: 'platform:billing:manage' },
+      ]),
+    ].filter((g) => ((g as { children?: unknown[] }).children ?? []).length > 0);
+    // canManageModels / canManageTeam 已并入 may()，这里保留依赖项以表达「权限变化要重算」
+  }, [canManageModels, canManageTeam, granted, hiddenSidebarKeys]);
 
   /**
    * 折叠态侧栏用的扁平菜单。
@@ -448,17 +468,20 @@ export function MainLayout(): ReactNode {
           新对话
         </Button>
       </div>
-      <div style={{ padding: '10px 12px 12px' }}>
-        <Button
-          block
-          type="primary"
-          icon={<VideoCameraOutlined />}
-          style={{ ...gradientBtnStyle, height: 40 }}
-          onClick={() => go('/biography')}
-        >
-          短视频工作台
-        </Button>
-      </div>
+      {/* 短视频工作台同样按权限显隐：没有 content:read 的人点进去只会 403 */}
+      {may('content:read') ? (
+        <div style={{ padding: '10px 12px 12px' }}>
+          <Button
+            block
+            type="primary"
+            icon={<VideoCameraOutlined />}
+            style={{ ...gradientBtnStyle, height: 40 }}
+            onClick={() => go('/biography')}
+          >
+            短视频工作台
+          </Button>
+        </div>
+      ) : null}
 
       {/* 分组导航 */}
       <Menu
@@ -707,9 +730,11 @@ export function MainLayout(): ReactNode {
               <Tooltip title="新对话" placement="right">
                 <Button type="text" icon={<PlusOutlined />} aria-label="新对话" onClick={() => { createNew(); go('/'); }} />
               </Tooltip>
-              <Tooltip title="短视频工作台" placement="right">
-                <Button type="text" icon={<VideoCameraOutlined />} aria-label="短视频工作台" onClick={() => go('/biography')} />
-              </Tooltip>
+              {may('content:read') ? (
+                <Tooltip title="短视频工作台" placement="right">
+                  <Button type="text" icon={<VideoCameraOutlined />} aria-label="短视频工作台" onClick={() => go('/biography')} />
+                </Tooltip>
+              ) : null}
               {/* 折叠后仍要能直接跳页：图标竖排 + 悬停出中文名 */}
               <div style={{ width: '100%', flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
                 <Menu

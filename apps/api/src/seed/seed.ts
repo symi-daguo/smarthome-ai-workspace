@@ -20,6 +20,14 @@ export interface SeedDeps {
   password: string;
 }
 
+/**
+ * 预置角色。
+ *
+ * 1.3.2 起 delete 与 write 分档：只有租户管理员拿 `*:delete`，普通岗位按最小权限不给 ——
+ * 「能改方案」不等于「能销户式地删干净」。存量租户不会自动获得新 action，
+ * 迁移里给 super_admin / tenant_admin 回填了这批权限（见 20261201110000 迁移），
+ * 否则升级后没人能删。
+ */
 const ROLE_DEFS: { key: string; name: string; scope: 'PLATFORM' | 'TENANT'; permissions: string[]; description: string }[] = [
   { key: 'super_admin', name: '超级管理员', scope: 'PLATFORM', permissions: [...PERMISSIONS], description: '平台级最高权限，可跨租户' },
   {
@@ -35,12 +43,12 @@ const ROLE_DEFS: { key: string; name: string; scope: 'PLATFORM' | 'TENANT'; perm
       // 模型配置中心默认对租户管理员开放（额度机制保留，权限不锁死）
       'platform:billing:manage',
       'platform:audit:view',
-      'quote:read', 'quote:write',
-      'order:read', 'order:write',
-      'content:read', 'content:generate', 'content:extract',
-      'knowledge:read', 'knowledge:manage',
-      'benchmark:read', 'benchmark:write',
-      'cs:read', 'cs:write',
+      'quote:read', 'quote:write', 'quote:delete',
+      'order:read', 'order:write', 'order:delete',
+      'content:read', 'content:generate', 'content:extract', 'content:delete',
+      'knowledge:read', 'knowledge:manage', 'knowledge:delete',
+      'benchmark:read', 'benchmark:write', 'benchmark:delete',
+      'cs:read', 'cs:write', 'cs:delete',
     ],
     description: '本团队全部操作权：报价、接单、方案、成员管理、模型配置、数据备份',
   },

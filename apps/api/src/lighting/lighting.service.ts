@@ -32,7 +32,7 @@ export class LightingService {
     const ids = [dto.sourceAssetId, dto.videoAssetId].filter((v): v is string => Boolean(v));
     if (ids.length === 0) return;
     const found = await this.prisma.mediaAsset.findMany({
-      where: { id: { in: [...new Set(ids)] }, tenantId },
+      where: { id: { in: [...new Set(ids)] }, tenantId, deletedAt: null },
       select: { id: true },
     });
     if (found.length !== new Set(ids).size) throw new NotFoundException('ASSET_NOT_FOUND');

@@ -94,8 +94,8 @@ export class MediaController {
     return this.media.renameAsset(user.activeTenantId as string, id, dto.title);
   }
 
-  /** 删除我的资料（图片/视频）：DB 行 + 本地文件；公共产品图引用保护 */
-  @RequirePermissions('content:generate')
+  /** 删除我的资料（图片/视频）：软删（行打标、文件保留，快照可还原）；公共产品图引用保护 */
+  @RequirePermissions('content:delete')
   @Delete('assets/:id')
   deleteAsset(
     @CurrentUser() user: AuthProfile & { activeTenantId?: string },

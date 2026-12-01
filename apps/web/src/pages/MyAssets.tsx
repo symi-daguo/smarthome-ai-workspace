@@ -132,12 +132,13 @@ export function MyAssets(): ReactNode {
     }
   };
 
-  // 删除：DB 行 + 本地文件，公共产品图被引用时后端 400 ASSET_REFUSED_BY_PRODUCT
+  // 删除：软删（行打标、文件保留，快照还原能恢复）；被引用时后端 400 ASSET_REFUSED_BY_REFERENCE
   const removeAsset = async (id: string, title: string): Promise<void> => {
     try {
       await api(`/api/media/assets/${id}`, { method: 'DELETE' });
       setMedia((prev) => prev.filter((m) => m.id !== id));
-      message.success(`已删除「${title}」`);
+      // 不提「不可恢复」：这里删错了能用快照还原（物理回收只在个人中心的清理按钮里）
+      message.success(`已删除「${title}」，可用快照还原`);
     } catch (e) {
       message.error((e as Error).message || '删除失败');
     }

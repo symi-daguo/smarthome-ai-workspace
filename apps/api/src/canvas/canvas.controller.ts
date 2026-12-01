@@ -57,7 +57,7 @@ export class CanvasController {
     return this.canvas.rename(user.activeTenantId as string, id, dto);
   }
 
-  @RequirePermissions('content:generate')
+  @RequirePermissions('content:delete')
   @Delete('conversations/:id')
   remove(@CurrentUser() user: TenantUser, @Param('id') id: string) {
     return this.canvas.remove(user.activeTenantId as string, id);
@@ -77,7 +77,7 @@ export class CanvasController {
   }
 
   /** 删一轮连同其分支子树 */
-  @RequirePermissions('content:generate')
+  @RequirePermissions('content:delete')
   @Delete('turns/:id')
   removeTurn(@CurrentUser() user: TenantUser, @Param('id') id: string) {
     return this.canvas.removeTurn(user.activeTenantId as string, id);
@@ -107,7 +107,7 @@ export class CanvasController {
   }
 
   /** 清空已结束任务（进行中的必须保留，否则用户会以为任务丢了） */
-  @RequirePermissions('content:generate')
+  @RequirePermissions('content:delete')
   @Delete('tasks/finished')
   clearTasks(@CurrentUser() user: TenantUser) {
     return this.canvas.clearFinishedTasks(user.activeTenantId as string);

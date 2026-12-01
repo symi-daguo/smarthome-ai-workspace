@@ -320,15 +320,20 @@ export function TokenCenter(): ReactNode {
   const cleanup = (): void => {
     modal.confirm({
       title: '清理 30 天前的产物？',
-      content: '删除 30 天前生成且未被方案/点位布局引用的图片与视频（含本地文件），用于释放磁盘空间。此操作不可恢复。',
+      content: '删除 30 天前生成且未被方案/点位布局引用的图片与视频（含已删除超过 30 天的产物文件），用于释放磁盘空间。'
+        + '此操作会物理删除文件，不可恢复；删掉的产物可以先用快照还原核对，确认后再清理。',
       okText: '确认清理',
       okButtonProps: { danger: true },
       cancelText: '取消',
       onOk: async () => {
         setCleaning(true);
         try {
-          const r = await api<{ deleted: number; freedBytes: number }>('/api/admin/storage/cleanup?beforeDays=30', { method: 'POST' });
-          message.success(`已清理 ${r.deleted} 项，释放 ${(r.freedBytes / 1048576).toFixed(1)} MB`);
+          // 破坏性操作：必须带确认串（后端缺了直接 400），与备份恢复同一口径
+          const r = await api<{ deleted: number; freedBytes: number; note?: string }>(
+            '/api/admin/storage/cleanup?beforeDays=30',
+            { method: 'POST', body: JSON.stringify({ confirmToken: 'CLEANUP' }) },
+          );
+          message.success(`已清理 ${r.deleted} 项，释放 ${(r.freedBytes / 1048576).toFixed(1)} MB${r.note ? `（${r.note}）` : ''}`);
           await loadStorage();
         } catch (err: unknown) {
           message.error(err instanceof Error ? err.message : String(err));

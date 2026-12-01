@@ -44,8 +44,9 @@ const AUTHOR_REPO = (process.env.AUTHOR_REPO ?? 'symi-daguo/smarthome-ai-workspa
 
 /**
  * 问题反馈服务：租户内的问题/需求工单。
- * 提交与查看对所有登录成员开放（content:generate）；状态推进与回复仅管理员（platform:billing:manage）；
- * 删除仅提交者本人可操作。数据按 activeTenantId 隔离。
+ * 提交与查看用 cs:read / cs:write；状态推进与回复用 cs:write（客服的本职，
+ * 不能出现「能删却回复不了」）；删除用 cs:delete 且仅提交者本人可操作。
+ * 数据按 activeTenantId 隔离。
  */
 @Injectable()
 export class FeedbackService {

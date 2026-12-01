@@ -109,7 +109,7 @@ export class OrdersController {
     return this.orders.followupAdvice(user.activeTenantId as string, user.id, id, dto.clientRequestId);
   }
 
-  @RequirePermissions('order:write')
+  @RequirePermissions('order:delete')
   @Delete(':id')
   remove(@CurrentUser() user: AuthProfile & { activeTenantId?: string }, @Param('id') id: string) {
     return this.orders.remove(user.activeTenantId as string, id);

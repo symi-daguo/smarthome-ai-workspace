@@ -20,15 +20,22 @@ import { PrismaService } from '../prisma/prisma.module.js';
  *
  *  scope=direct：行上有 tenantId，直接按租户过滤
  *  scope=child ：没有 tenantId，靠父行的 id 集合圈定（否则会把别的租户的数据一起卷进来）
+ *  scope=global：部署级表（无 tenantId）。1.3.2 起纳入快照：它们的删除动作
+ *                （删模型配置档 / 清某类模型配置）都标了 destructive，
+ *                不进快照就等于「删了没底」。还原只 upsert 快照里的行，
+ *                **不删快照之后新增的全局行** —— 那会波及别的租户，不做。
  *
  * 刻意**不含**的表，以及原因：
- *   - AuditLog      审计只追加。还原它等于改写历史，「谁动过」必须永远是真的
- *   - ModelSetting / ModelProfile  无 tenantId，是部署级共享配置，还原会连别的租户一起改
- *   - Tenant/User/Role/RolePermission  身份与权限骨架，动它风险远大于收益
+ *   - AuditLog  审计只追加。还原它等于改写历史，「谁动过」必须永远是真的
+ *   - Tenant/User  身份骨架：用户是全局账号、租户行删了会级联清掉成员关系与额度流水
+ *
+ * 1.3.2 补齐的五张表：planPageImage（页型配图）、role（本租户自定义角色）、
+ * rolePermission（自定义角色的授权）、modelProfile / modelSetting（部署级模型配置）。
+ * 依据是「有 destructive 删除却不在快照里」—— 删掉之后没有任何还原手段。
  */
 export interface SnapshotTable {
   table: string;
-  scope: 'direct' | 'child';
+  scope: 'direct' | 'child' | 'global';
   /** scope=child 时的父表名，用于从父表结果取 id 集合 */
   parent?: string;
   /** scope=child 时本表的外键字段 */
@@ -70,6 +77,14 @@ export const SNAPSHOT_TABLES: SnapshotTable[] = [
   { table: 'extractionDeficiency', scope: 'child', parent: 'extractionJob', fk: 'jobId', upsertAfter: ['extractionJob'], deleteAfter: ['extractionJob'] },
   { table: 'reviewConfirmation', scope: 'child', parent: 'extractionJob', fk: 'jobId', upsertAfter: ['extractionJob'], deleteAfter: ['extractionJob'] },
   { table: 'orderNote', scope: 'child', parent: 'orderRequest', fk: 'orderId', upsertAfter: ['orderRequest'], deleteAfter: ['orderRequest'] },
+
+  // —— 1.3.2 补齐 ——
+  { table: 'planPageImage', scope: 'direct' },
+  // 自定义角色（tenantId 非空）；系统模板 tenantId=null，按租户过滤天然取不到
+  { table: 'role', scope: 'direct' },
+  { table: 'rolePermission', scope: 'child', parent: 'role', fk: 'roleId', upsertAfter: ['role'], deleteAfter: ['role'] },
+  { table: 'modelSetting', scope: 'global' },
+  { table: 'modelProfile', scope: 'global' },
 ];
 
 // ---------- 保留期（长期运行的磁盘边界） ----------
@@ -77,7 +92,7 @@ export const SNAPSHOT_TABLES: SnapshotTable[] = [
 /**
  * AUTO 快照保留窗口（份/租户）。
  *
- * 为什么必须有窗口：自动快照是「破坏性操作前的整租户底」，20 张表全量 JSON，
+ * 为什么必须有窗口：自动快照是「破坏性操作前的整租户底」，全部快照表（含 1.3.2 补齐的 5 张）全量 JSON，
  * 实测平均每份 10.7KB。破坏性操作越多、租户数据越大，快照总量呈**平方级**增长
  * （实测备份里 changeSnapshot 占 76.6%、80MB/7525 份），而自动底几乎从不被读 ——
  * 误删之后人来还原，用的都是最近那一份，更早的自动底是纯占位。
@@ -156,6 +171,8 @@ export function isAuditLogExpired(
 const CAPABILITY_NOTE = [
   '快照与还原只作用于**数据库行**。',
   '已经扣掉的额度（模型调用费）、已由外部 API 生成的图片/视频、已发出的通知**撤不回**。',
+  '产物删除已改为软删（行打标、文件保留），快照还原能连同文件一起恢复；'
+    + '真正不可回滚的是 POST /api/admin/storage/cleanup —— 它物理删除文件。',
   '破坏性操作前系统会自动打 auto 快照，误删可以用 POST /api/agent/snapshots/{id}/restore 还原到操作前。',
 ].join('\n');
 
@@ -364,6 +381,13 @@ export class AgentService {
       data[spec.table] = rows;
       counts[spec.table] = rows.length;
     }
+    // 部署级表：行上没有租户维度，全量取（量很小：模型配置几条、配置档几份）
+    for (const spec of SNAPSHOT_TABLES) {
+      if (spec.scope !== 'global') continue;
+      const rows = (await db[spec.table].findMany()) as Record<string, unknown>[];
+      data[spec.table] = rows;
+      counts[spec.table] = rows.length;
+    }
     for (const spec of SNAPSHOT_TABLES) {
       if (spec.scope !== 'child' || !spec.parent || !spec.fk) continue;
       const parentRows = data[spec.parent] as Record<string, unknown>[] | undefined;
@@ -511,6 +535,14 @@ export class AgentService {
 
     const direct = SNAPSHOT_TABLES.filter((t) => t.scope === 'direct');
     const children = SNAPSHOT_TABLES.filter((t) => t.scope === 'child');
+    // 部署级表：只写回快照里的行，不参与「删掉快照之后新增的行」——
+    // 那些行可能正被别的租户使用，一个租户的还原不该波及别人。
+    const global = SNAPSHOT_TABLES.filter((t) => t.scope === 'global');
+    /** 快照行的唯一键：RolePermission 是复合主键（roleId + permissionId），其余都是 id */
+    const rowKey = (table: string, row: Record<string, unknown>): Record<string, unknown> =>
+      table === 'rolePermission'
+        ? { roleId_permissionId: { roleId: row.roleId, permissionId: row.permissionId } }
+        : { id: row.id as string };
 
     // 整段还原放进一个事务：要么全成，要么全不成
     await this.prisma.$transaction(
@@ -521,13 +553,16 @@ export class AgentService {
           findMany: (a: unknown) => Promise<Record<string, unknown>[]>;
         }>;
 
-        // 先按「父表在前」写回，保证子表 upsert 时父行已经存在
-        const writeOrder = [...direct, ...children];
+        // 先按「父表在前」写回，保证子表 upsert 时父行已经存在。
+        // role 要提到成员关系之前：成员关系引用 roleId，自定义角色若在快照里、
+        // 恢复时晚于成员关系写入，就会撞外键。
+        const roleFirst = direct.filter((t) => t.table === 'role');
+        const writeOrder = [...roleFirst, ...direct.filter((t) => t.table !== 'role'), ...children, ...global];
         for (const spec of writeOrder) {
           const rows = data[spec.table] ?? [];
           const model = db[spec.table];
           for (const row of rows) {
-            await model.upsert({ where: { id: (row as { id: string }).id }, create: row, update: row });
+            await model.upsert({ where: rowKey(spec.table, row as Record<string, unknown>), create: row, update: row });
           }
           restored[spec.table] = rows.length;
         }

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -93,7 +94,7 @@ export class BenchmarkController {
     return this.benchmark.updateAccount(this.tenantIdOf(user), id, dto);
   }
 
-  @RequirePermissions('benchmark:write')
+  @RequirePermissions('benchmark:delete')
   @Delete('accounts/:id')
   async removeAccount(@CurrentUser() user: Profile, @Param('id') id: string) {
     await this.benchmark.removeAccount(this.tenantIdOf(user), id);
@@ -190,10 +191,20 @@ export class BenchmarkController {
     return { contents: rows, sortBy: key };
   }
 
-  /** 清理超期内容（保留期默认 90 天） */
-  @RequirePermissions('benchmark:write')
+  /**
+   * 清理超期内容（保留期默认 90 天）。
+   *
+   * 破坏性操作（删采集内容），与备份恢复同一口径：必须显式带确认串，
+   * 且与「改账号配置」的 benchmark:write 分开，单独要 benchmark:delete。
+   */
+  @RequirePermissions('benchmark:delete')
   @Post('prune')
-  prune(@CurrentUser() user: Profile, @Query('days') days?: string) {
+  prune(
+    @CurrentUser() user: Profile,
+    @Query('days') days?: string,
+    @Body() body?: { confirmToken?: string },
+  ) {
+    if (body?.confirmToken !== 'PRUNE') throw new BadRequestException('PRUNE_CONFIRM_REQUIRED');
     const n = days ? Number(days) : undefined;
     return this.benchmark.prune(this.tenantIdOf(user), Number.isFinite(n) ? (n as number) : undefined);
   }

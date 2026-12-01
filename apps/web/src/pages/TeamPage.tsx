@@ -17,7 +17,7 @@ const { Text, Paragraph } = Typography;
  *   ② 角色模板：他被允许做什么
  *   ③ 机器账号与 API Key：哪台电脑上的工具在用这个系统
  *
- * 角色模板做成**可点选的卡片**而不是权限勾选框：本项目的权限 action 有 15 个，
+ * 角色模板做成**可点选的卡片**而不是权限勾选框：权限 action 有二十多项，
  * 让店长逐项勾，既容易配错也没人配得下去。模板来自服务端 `GET /api/team/role-templates`，
  * 权限模型只有 prisma/seed.ts 一个事实来源，不会出现「界面配一套、后端判另一套」。
  */
@@ -91,17 +91,23 @@ const ROLE_TONE: Record<string, string> = {
 const PERMISSION_CATALOG: { action: string; label: string; group: string }[] = [
   { action: 'quote:read', label: '查看报价与产品库', group: '报价' },
   { action: 'quote:write', label: '做报价、改产品库', group: '报价' },
+  { action: 'quote:delete', label: '删除产品与自定义品类', group: '报价' },
   { action: 'order:read', label: '查看接单与客户跟进', group: '接单' },
   { action: 'order:write', label: '建单、改状态、加跟进', group: '接单' },
+  { action: 'order:delete', label: '删除接单', group: '接单' },
   { action: 'content:read', label: '查看产物库与作品', group: '内容' },
   { action: 'content:generate', label: '生成方案与出图、生视频', group: '内容' },
   { action: 'content:extract', label: '内容提取与解析', group: '内容' },
+  { action: 'content:delete', label: '删除方案、布局、画布与产物', group: '内容' },
   { action: 'knowledge:read', label: '查阅知识库', group: '知识库' },
   { action: 'knowledge:manage', label: '维护知识库', group: '知识库' },
+  { action: 'knowledge:delete', label: '删除资料、断开外部源', group: '知识库' },
   { action: 'benchmark:read', label: '查看对标账号与情报', group: '对标情报' },
   { action: 'benchmark:write', label: '配置对标账号、触发分析', group: '对标情报' },
+  { action: 'benchmark:delete', label: '删除对标账号、清理采集内容', group: '对标情报' },
   { action: 'cs:read', label: '查看反馈与工单', group: '协作' },
-  { action: 'cs:write', label: '提交与处理反馈', group: '协作' },
+  { action: 'cs:write', label: '提交与回复反馈', group: '协作' },
+  { action: 'cs:delete', label: '删除反馈', group: '协作' },
   { action: 'tenant:member:manage', label: '管理团队成员', group: '团队' },
   { action: 'tenant:role:assign', label: '分配角色', group: '团队' },
   { action: 'tenant:token:grant', label: '发放额度', group: '团队' },
@@ -113,10 +119,16 @@ const PERMISSION_CATALOG: { action: string; label: string; group: string }[] = [
 /** 写权限隐含读权限：勾了「写」不必再勾「读」，界面直接体现这条规则 */
 const WRITE_IMPLIES_READ: Record<string, string> = {
   'quote:write': 'quote:read',
+  'quote:delete': 'quote:read',
   'order:write': 'order:read',
+  'order:delete': 'order:read',
   'content:generate': 'content:read',
+  'content:delete': 'content:read',
   'benchmark:write': 'benchmark:read',
+  'benchmark:delete': 'benchmark:read',
   'cs:write': 'cs:read',
+  'cs:delete': 'cs:read',
+  'knowledge:delete': 'knowledge:read',
 };
 
 const MAX_PERMISSIONS = PERMISSION_CATALOG.length;

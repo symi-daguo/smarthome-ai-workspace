@@ -71,7 +71,7 @@ export class LightingController {
     return this.lighting.update(user.activeTenantId as string, id, dto);
   }
 
-  @RequirePermissions('content:generate')
+  @RequirePermissions('content:delete')
   @Delete(':id')
   remove(@CurrentUser() user: AuthProfile & { activeTenantId?: string }, @Param('id') id: string) {
     return this.lighting.remove(user.activeTenantId as string, id);

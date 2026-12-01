@@ -256,7 +256,7 @@ export class LayoutService {
 
 
   async create(tenantId: string, userId: string, dto: { title: string; mediaAssetId: string; points: unknown[] }) {
-    const asset = await this.prisma.mediaAsset.findFirst({ where: { id: dto.mediaAssetId, tenantId } });
+    const asset = await this.prisma.mediaAsset.findFirst({ where: { id: dto.mediaAssetId, tenantId, deletedAt: null } });
     if (!asset) throw new NotFoundException('ASSET_NOT_FOUND');
     return this.prisma.floorplanLayout.create({
       data: { tenantId, userId, title: dto.title, mediaAssetId: dto.mediaAssetId, points: dto.points as never },

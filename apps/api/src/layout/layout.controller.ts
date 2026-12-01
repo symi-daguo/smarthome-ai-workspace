@@ -80,8 +80,8 @@ export class LayoutController {
     return this.layout.createCategory(user.activeTenantId as string, dto);
   }
 
-  /** 删除自定义品类（预置不可删，在用拒绝） */
-  @RequirePermissions('quote:write')
+  /** 删除自定义品类（预置不可删，在用拒绝）：删除档，与「能改」分开 */
+  @RequirePermissions('quote:delete')
   @Delete('categories/:id')
   removeCategory(@CurrentUser() user: AuthProfile & { activeTenantId?: string }, @Param('id') id: string) {
     return this.layout.removeCategory(user.activeTenantId as string, id);
@@ -115,8 +115,8 @@ export class LayoutController {
     return this.layout.updateProduct(user.activeTenantId as string, id, dto);
   }
 
-  /** 我的产品库：删除（仅本租户行） */
-  @RequirePermissions('quote:write')
+  /** 我的产品库：删除（仅本租户行）：删除档，不再与「能改」共用 quote:write */
+  @RequirePermissions('quote:delete')
   @Delete('products/:id')
   removeProduct(@CurrentUser() user: AuthProfile & { activeTenantId?: string }, @Param('id') id: string) {
     return this.layout.removeProduct(user.activeTenantId as string, id);
@@ -262,7 +262,7 @@ export class LayoutController {
     return this.layout.update(user.activeTenantId as string, id, dto);
   }
 
-  @RequirePermissions('content:generate')
+  @RequirePermissions('content:delete')
   @Delete('layouts/:id')
   remove(@CurrentUser() user: AuthProfile & { activeTenantId?: string }, @Param('id') id: string) {
     return this.layout.remove(user.activeTenantId as string, id);

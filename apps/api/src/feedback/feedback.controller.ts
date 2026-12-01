@@ -16,10 +16,10 @@ import {
 
 /**
  * 问题反馈：租户内的问题/需求工单。
- * 读（列表/详情）用 cs:read，写（提交/删除）用 cs:write
+ * 读（列表/详情）用 cs:read，提交与回复用 cs:write
  * （seed 里所有角色都有 cs:write：遇到问题的人恰恰可能是权限最低的人，
- *  反馈入口不能因为角色低而关闭）；状态推进与回复用 platform:billing:manage（管理员）；
- * 删除仅提交者本人。数据按租户隔离。
+ *  反馈入口不能因为角色低而关闭）；删除用 cs:delete 且仅提交者本人。
+ * 数据按租户隔离。
  */
 @UseGuards(AuthGuard('jwt'), TenantGuard, PermissionsGuard)
 @Controller('feedback')
@@ -67,8 +67,8 @@ export class FeedbackController {
     return this.feedback.issueLink(user.activeTenantId as string, id);
   }
 
-  /** 删反馈同样是写动作（且只允许提交者本人删） */
-  @RequirePermissions('cs:write')
+  /** 删反馈：删除档（且只允许提交者本人删） */
+  @RequirePermissions('cs:delete')
   @Delete(':id')
   remove(
     @CurrentUser() user: AuthProfile & { activeTenantId?: string },
@@ -77,7 +77,15 @@ export class FeedbackController {
     return this.feedback.remove(user.activeTenantId as string, id, user.id);
   }
 
-  @RequirePermissions('platform:billing:manage')
+  /**
+   * 回复 / 推进反馈状态。
+   *
+   * 1.3.2 之前这里要 platform:billing:manage，而 DELETE 只要 cs:write ——
+   * 客服（service）能删掉一条反馈，却回复不了它，正好反了：
+   * 回复是客服的本职，删除才是更危险的动作。现在回复降到 cs:write（与提交同一档），
+   * 删除单独收紧到 cs:delete。
+   */
+  @RequirePermissions('cs:write')
   @Patch(':id')
   update(
     @CurrentUser() user: AuthProfile & { activeTenantId?: string },

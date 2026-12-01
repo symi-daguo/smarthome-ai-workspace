@@ -67,7 +67,7 @@ export class KnowledgeDocController {
     return this.docs.toggle(user.activeTenantId as string, id, dto.enabled);
   }
 
-  @RequirePermissions('knowledge:manage')
+  @RequirePermissions('knowledge:manage', 'knowledge:delete')
   @Delete('docs/:id')
   async remove(
     @CurrentUser() user: AuthProfile & { activeTenantId?: string },
