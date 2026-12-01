@@ -126,7 +126,7 @@ export function LocalKnowledgePanel(): ReactNode {
         type="info"
         showIcon
         style={{ marginBottom: 14 }}
-        message="上传一次，之后所有 AI 对话、方案、报价都会按需参考这些资料"
+        title="上传一次，之后所有 AI 对话、方案、报价都会按需参考这些资料"
         description={
           <>
             支持 TXT / MD / DOCX / XLSX / PDF / HTML，单份最多 8 万字。
@@ -188,6 +188,8 @@ export function LocalKnowledgePanel(): ReactNode {
           style={{ margin: '20px 0' }}
         />
       ) : (
+        // TODO(antd6): <List> 已在 antd 6 标记弃用，官方建议用 Flex + 自绘列表替代；
+        // 影响面 3 个页面，本版只记录不迁移，避免为消警告引入回归。
         <List
           dataSource={data.docs}
           loading={loading}

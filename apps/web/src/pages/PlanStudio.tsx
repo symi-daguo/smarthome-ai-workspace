@@ -1592,7 +1592,7 @@ const [editing, setEditing] = useState<{
                     setCustomValue(n);
                     setPageCount(n);
                   }}
-                  addonAfter={`页（可填 ${CORE_MODULES} ~ ${PAGE_COUNT_MAX}）`}
+                  suffix={`页（可填 ${CORE_MODULES} ~ ${PAGE_COUNT_MAX}）`}
                   style={{ width: '100%' }}
                 />
               </div>
@@ -1823,7 +1823,7 @@ const [editing, setEditing] = useState<{
                 <Alert
                   type="warning"
                   showIcon
-                  message={`第 ${preflight.warnings.length} 处需要确认的问题，打包交付前建议先处理`}
+                  title={`第 ${preflight.warnings.length} 处需要确认的问题，打包交付前建议先处理`}
                   description={
                     <div style={{ maxHeight: 200, overflowY: 'auto', lineHeight: 1.9 }}>
                       {preflight.warnings.map((w, i) => (
@@ -2003,7 +2003,7 @@ const [editing, setEditing] = useState<{
                   type="info"
                   showIcon
                   style={{ marginTop: 12 }}
-                  message="保存后分享页与导出会自动剔除「待确认 / 暂无 / TBD」这类内部语句"
+                  title="保存后分享页与导出会自动剔除「待确认 / 暂无 / TBD」这类内部语句"
                 />
               </div>
             );
@@ -2032,7 +2032,7 @@ const [editing, setEditing] = useState<{
             type="warning"
             showIcon
             style={{ margin: '12px 0' }}
-            message="确认只对当前版本有效"
+            title="确认只对当前版本有效"
             description="之后再改任何一页的文案，这个确认会自动失效，需要重新确认一次。"
           />
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>

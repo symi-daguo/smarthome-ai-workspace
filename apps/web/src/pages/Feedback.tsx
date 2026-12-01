@@ -218,13 +218,13 @@ export function Feedback(): ReactNode {
           {shown.length === 0 ? (
             <Empty description={loading ? '加载中…' : '还没有反馈记录'} />
           ) : (
-            <Space direction="vertical" size={12} style={{ width: '100%' }}>
+            <Space orientation="vertical" size={12} style={{ width: '100%' }}>
               {shown.map((t) => {
                 const cat = CATEGORY[t.category] ?? { label: t.category, color: 'default' };
                 const st = STATUS[t.status] ?? { label: t.status, color: 'default' };
                 return (
                   <Card key={t.id} size="small" styles={{ body: { padding: 14 } }}>
-                    <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                    <Space orientation="vertical" size={8} style={{ width: '100%' }}>
                       <Space wrap>
                         <Tag color={cat.color}>{cat.label}</Tag>
                         <Tag color={st.color}>{st.label}</Tag>

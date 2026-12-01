@@ -334,7 +334,7 @@ export function MyAssets(): ReactNode {
         onOk={() => void submitRename()}
         okText="保存"
         cancelText="取消"
-        destroyOnClose
+        destroyOnHidden
       >
         <input
           autoFocus
@@ -358,7 +358,7 @@ export function MyAssets(): ReactNode {
         okText="删除"
         cancelText="取消"
         okButtonProps={{ danger: true }}
-        destroyOnClose
+        destroyOnHidden
       >
         确定删除「{deleting?.title}」？文件会一并清理，方案/产品引用中时会被服务端 400 拒绝。
       </Modal>

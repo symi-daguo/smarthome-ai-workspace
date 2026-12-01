@@ -646,7 +646,7 @@ export function LightingStudio(): ReactNode {
                       }}
                       styles={{ body: { padding: 10 } }}
                     >
-                      <Space direction="vertical" size={6} style={{ width: '100%' }}>
+                      <Space orientation="vertical" size={6} style={{ width: '100%' }}>
                         <Space size={6} style={{ width: '100%' }}>
                           <Select
                             size="small"
@@ -728,7 +728,7 @@ export function LightingStudio(): ReactNode {
           <div style={{ flex: stacked ? '0 0 auto' : 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
             <Space wrap style={{ marginBottom: 12 }}>
               <Text>片长</Text>
-              <InputNumber min={3} max={12} value={durationSec} onChange={(v) => setDurationSec(Number(v) || 6)} addonAfter="秒" style={{ width: 110 }} />
+              <InputNumber min={3} max={12} value={durationSec} onChange={(v) => setDurationSec(Number(v) || 6)} suffix="秒" style={{ width: 110 }} />
               <Button type={playing ? 'default' : 'primary'} onClick={() => { if (playhead >= 1) setPlayhead(0); setPlaying(!playing); }}>
                 {playing ? '暂停' : '播放预览'}
               </Button>
@@ -795,7 +795,7 @@ export function LightingStudio(): ReactNode {
                   </Space>
                 }
               >
-                <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                <Space orientation="vertical" size={8} style={{ width: '100%' }}>
                   <Space wrap size={6}>
                     <Button
                       size="small"
@@ -834,7 +834,7 @@ export function LightingStudio(): ReactNode {
                       type="info"
                       showIcon
                       style={{ fontSize: 12 }}
-                      message={`连点 ${selectedFixtureIds.length} 盏灯后点「完成回路」。未归组的灯具不会被算进任何回路。`}
+                      title={`连点 ${selectedFixtureIds.length} 盏灯后点「完成回路」。未归组的灯具不会被算进任何回路。`}
                     />
                   )}
                   {circuits.length === 0 ? (
@@ -842,7 +842,7 @@ export function LightingStudio(): ReactNode {
                       还没有回路。放好灯后点「新建回路」，再连续点击要归到同一回路的灯具。
                     </Text>
                   ) : (
-                    <Space direction="vertical" size={4} style={{ width: '100%' }}>
+                    <Space orientation="vertical" size={4} style={{ width: '100%' }}>
                       {circuits.map((c) => (
                         <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <Input
@@ -888,7 +888,7 @@ export function LightingStudio(): ReactNode {
                   const track = tracks.find((t) => t.fixtureId === activeFixture.id);
                   const kfs = [...(track?.keyframes ?? [])].sort((a, b) => a.t - b.t);
                   return (
-                    <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                    <Space orientation="vertical" size={8} style={{ width: '100%' }}>
                       <Text strong>{activeFixture.name}</Text>
                       {activeFixture.alwaysDim && <Tag color="default">常暗，不参与时间轴</Tag>}
                       {kfs.length === 0 && <Text type="secondary">该灯还没有关键帧</Text>}
@@ -896,7 +896,7 @@ export function LightingStudio(): ReactNode {
                         const near = Math.abs(k.t - playhead) < 0.06;
                         return (
                           <Card key={`${k.t}-${i}`} size="small" onClick={() => setPlayhead(k.t)} style={{ borderColor: near ? token.colorPrimary : undefined }} styles={{ body: { padding: 8 } }}>
-                            <Space direction="vertical" size={4} style={{ width: '100%' }}>
+                            <Space orientation="vertical" size={4} style={{ width: '100%' }}>
                               <Space size={6}>
                                 <Text style={{ fontSize: 12 }}>{(k.t * durationSec).toFixed(1)}s</Text>
                                 <Tag
@@ -1006,7 +1006,7 @@ export function LightingStudio(): ReactNode {
         {step === 3 && (
           <div style={{ maxWidth: 880 }}>
             <Card size="small" title="出片">
-              <Space direction="vertical" size={12} style={{ width: '100%' }}>
+              <Space orientation="vertical" size={12} style={{ width: '100%' }}>
                 <Text type="secondary">
                   将把已编排的 {fixtures.length} 盏灯与 {tracks.reduce((s, t) => s + t.keyframes.length, 0)} 个关键帧翻译成画面描述，
                   以参考效果图为首帧生成 {durationSec} 秒灯光场景视频。预览与出片使用同一份数据。
@@ -1034,11 +1034,11 @@ export function LightingStudio(): ReactNode {
         {scenes.length === 0 ? (
           <Empty description="还没有保存过灯光场景" />
         ) : (
-          <Space direction="vertical" size={8} style={{ width: '100%' }}>
+          <Space orientation="vertical" size={8} style={{ width: '100%' }}>
             {scenes.map((s) => (
               <Card key={s.id} size="small" hoverable onClick={() => void openScene(s.id)}>
                 <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-                  <Space direction="vertical" size={0}>
+                  <Space orientation="vertical" size={0}>
                     <Text strong>{s.title}</Text>
                     <Text type="secondary" style={{ fontSize: 12 }}>{s.ratio} · {new Date(s.createdAt).toLocaleString('zh-CN')}</Text>
                   </Space>

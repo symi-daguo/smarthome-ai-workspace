@@ -287,7 +287,7 @@ export function Benchmark(): ReactNode {
       title: '账号',
       dataIndex: 'accountName',
       render: (_: string, r: BenchmarkAccount) => (
-        <Space direction="vertical" size={0}>
+        <Space orientation="vertical" size={0}>
           <Text strong>{r.accountName}</Text>
           <Text type="secondary" style={{ fontSize: 12 }}>
             {r.platform}
@@ -367,7 +367,7 @@ export function Benchmark(): ReactNode {
       title: '内容',
       dataIndex: 'title',
       render: (v: string, r: ContentRow) => (
-        <Space direction="vertical" size={0} style={{ maxWidth: 420 }}>
+        <Space orientation="vertical" size={0} style={{ maxWidth: 420 }}>
           <Text strong ellipsis>
             {v}
           </Text>
@@ -441,7 +441,7 @@ export function Benchmark(): ReactNode {
         key: 'spec',
         label: '采集契约',
         children: (
-          <Space direction="vertical" size={16} style={{ width: '100%' }}>
+          <Space orientation="vertical" size={16} style={{ width: '100%' }}>
             <Card
               title="怎么让 Agent 干活"
               extra={
@@ -450,6 +450,8 @@ export function Benchmark(): ReactNode {
                 </Button>
               }
             >
+              {/* TODO(antd6): <List> 已在 antd 6 标记弃用，官方建议用 Flex + 自绘列表替代；
+                  影响面 3 个页面，本版只记录不迁移，避免为消警告引入回归 */}
               <List
                 size="small"
                 dataSource={[
@@ -491,7 +493,7 @@ export function Benchmark(): ReactNode {
                     title: '采集要点',
                     dataIndex: 'note',
                     render: (v: string, r) => (
-                      <Space direction="vertical" size={0}>
+                      <Space orientation="vertical" size={0}>
                         <Text style={{ fontSize: 12 }}>{v}</Text>
                         {r.baseline ? (
                           <Tag color="cyan" style={{ fontSize: 11 }}>
@@ -581,7 +583,7 @@ export function Benchmark(): ReactNode {
         key: 'insights',
         label: `画像与差距（${insights.length}）`,
         children: (
-          <Space direction="vertical" size={16} style={{ width: '100%' }}>
+          <Space orientation="vertical" size={16} style={{ width: '100%' }}>
             <Card
               title="AI 映射分析"
               extra={
@@ -736,7 +738,7 @@ export function Benchmark(): ReactNode {
                           dataSource={ins.gaps}
                           renderItem={(g) => (
                             <List.Item>
-                              <Space direction="vertical" size={0}>
+                              <Space orientation="vertical" size={0}>
                                 <Text strong>{g.title}</Text>
                                 <Text type="secondary" style={{ fontSize: 12 }}>
                                   {g.why}

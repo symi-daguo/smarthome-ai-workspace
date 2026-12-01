@@ -58,6 +58,7 @@ import { useAuth } from '../store/AuthContext';
 import { useChatStore, type WorkbenchConversation } from '../store/ChatStore';
 import { useTheme, type ThemeMode } from '../theme/ThemeProvider';
 import { getHiddenSidebarKeys, subscribeSidebarVisibility } from '../lib/sidebarVisibility';
+import { effectivePermissions, ROUTE_PERMISSIONS } from '../lib/permissions';
 import { SIDEBAR_GROUP_LABELS } from '../data/sidebarEntries';
 import { useBranding } from '../lib/branding';
 
@@ -211,8 +212,17 @@ export function MainLayout(): ReactNode {
    * 每次切换都打一遍纯属浪费，而且后到的响应可能把先到的覆盖掉（列表顺序错乱）。
    * 上一次请求还在飞就跳过（列表内容与路由无关，落地的那份就是最新的）。
    */
+  // 权限集合要在历史请求之前算好：没 content:read 的人连 /api/plans 都不该打
+  const granted = useMemo<Set<string>>(() => effectivePermissions(user), [user]);
   const plansReq = useRef<Promise<unknown> | null>(null);
+  /** 没有 content:read 的角色连 /api/plans 都不该打：每切一次页面就弹一次「方案列表加载失败」 */
+  const canReadPlans = granted.has('content:read');
   useEffect(() => {
+    // 无权限：不发请求，历史里只留会话记录
+    if (!canReadPlans) {
+      setPlans([]);
+      return;
+    }
     if (plansReq.current) return;
     plansReq.current = api<PlanSidebarItem[]>('/api/plans')
       .then(setPlans)
@@ -222,7 +232,7 @@ export function MainLayout(): ReactNode {
         setPlans([]);
       })
       .finally(() => { plansReq.current = null; });
-  }, [location.pathname, message]);
+  }, [location.pathname, message, canReadPlans]);
 
   // 首次登录自动弹出使用说明（按用户 id 记忆，仅弹一次）
   useEffect(() => {
@@ -270,24 +280,9 @@ export function MainLayout(): ReactNode {
    * 只读成员登录后满屏入口 —— 点一个 403、点一个 403，看起来像系统坏了。
    * 没有权限的入口直接不出现，比留在那里等人点更诚实。
    *
-   * 写 / 删隐含读：后端 ability.factory 有这条规则，菜单这里镜像一份（只影响显隐，
-   * 真正的判定在服务端）。少了它会出现「能生成方案却看不到方案菜单」。
+   * 写 / 删隐含读的规则与路由守卫共用 lib/permissions.ts：一处定义，
+   * 菜单显隐、路由拦截、页面内的按权限请求才不会各判各的。
    */
-  const IMPLIED_BY_WRITE: Record<string, string> = {
-    'quote:write': 'quote:read', 'quote:delete': 'quote:read',
-    'order:write': 'order:read', 'order:delete': 'order:read',
-    'content:generate': 'content:read', 'content:delete': 'content:read',
-    'benchmark:write': 'benchmark:read', 'benchmark:delete': 'benchmark:read',
-    'cs:write': 'cs:read', 'cs:delete': 'cs:read',
-    'knowledge:manage': 'knowledge:read', 'knowledge:delete': 'knowledge:read',
-    'content:extract': 'content:read',
-  };
-  const granted = useMemo<Set<string>>(() => {
-    const membership = user?.memberships.find((m) => m.tenantId === user.activeTenantId) ?? user?.memberships[0];
-    const set = new Set(membership?.permissions ?? []);
-    for (const [write, read] of Object.entries(IMPLIED_BY_WRITE)) if (set.has(write)) set.add(read);
-    return set;
-  }, [user]);
   /** 无 perm 的入口人人可见（工作台、个人中心） */
   const may = (perm?: string): boolean => !perm || granted.has(perm);
 
@@ -308,50 +303,50 @@ export function MainLayout(): ReactNode {
 
   const menuItems: MenuProps['items'] = useMemo(() => {
     const visible = (key: string): boolean => !hiddenSidebarKeys.has(key);
-    /** 侧栏入口：perm = 进入该页所需的真实权限点（后端守卫同一份 action） */
-    type Entry = { key: string; icon: ReactNode; label: string; perm?: string };
+    // 入口权限统一从 ROUTE_PERMISSIONS 取：菜单与路由守卫必须是同一张表
+    type Entry = { key: string; icon: ReactNode; label: string };
     const group = (key: string, label: string, entries: Entry[]): NonNullable<MenuProps['items']>[number] => ({
       type: 'group',
       key,
       label,
       // 没权限的直接不出现；分组内一个都不剩时整组也不出现（否则留一个空标题）
       children: entries
-        .filter((e) => visible(e.key) && may(e.perm))
+        .filter((e) => visible(e.key) && may(ROUTE_PERMISSIONS[e.key]))
         .map((e) => ({ key: e.key, icon: e.icon, label: e.label })),
     });
     return [
       group('g-ai', SIDEBAR_GROUP_LABELS.ai, [
         { key: '/', icon: <HomeOutlined />, label: '工作台' },
-        { key: '/agents', icon: <RobotOutlined />, label: 'AI 智能体', perm: 'content:read' },
-        { key: '/canvas', icon: <ApartmentOutlined />, label: 'AI 画布', perm: 'content:read' },
-        { key: '/products', icon: <ShopOutlined />, label: '产品中心', perm: 'quote:read' },
+        { key: '/agents', icon: <RobotOutlined />, label: 'AI 智能体' },
+        { key: '/canvas', icon: <ApartmentOutlined />, label: 'AI 画布' },
+        { key: '/products', icon: <ShopOutlined />, label: '产品中心' },
         // 这四个入口是业务主线的起点（接单 / 出图 / 出视频 / 做方案），
         // 收起来门店就只剩「看」，自己的业务走不完 —— 有权限就必须留着。
-        { key: '/order', icon: <AuditOutlined />, label: '开始接单', perm: 'order:read' },
-        { key: '/image', icon: <PictureOutlined />, label: 'AI 生图', perm: 'content:read' },
-        { key: '/video', icon: <VideoCameraOutlined />, label: 'AI 生视频', perm: 'content:read' },
-        { key: '/plan', icon: <FilePptOutlined />, label: '智能方案', perm: 'content:read' },
+        { key: '/order', icon: <AuditOutlined />, label: '开始接单' },
+        { key: '/image', icon: <PictureOutlined />, label: 'AI 生图' },
+        { key: '/video', icon: <VideoCameraOutlined />, label: 'AI 生视频' },
+        { key: '/plan', icon: <FilePptOutlined />, label: '智能方案' },
       ]),
       // 平面图/点位是独立的设计板块：点位要反复改，改完的成果被 PPT 引用，
       // 所以它有自己的入口，不塞在百宝箱里当一个工具卡片。
       group('g-design', SIDEBAR_GROUP_LABELS.design, [
-        { key: '/floorplan', icon: <BorderOutlined />, label: '平面图与点位', perm: 'content:read' },
+        { key: '/floorplan', icon: <BorderOutlined />, label: '平面图与点位' },
         // 页型配图与平面图同属「设计交付」：都是方案交付件的视觉素材，门店自己配
-        { key: '/page-images', icon: <PictureOutlined />, label: '页型配图', perm: 'content:read' },
+        { key: '/page-images', icon: <PictureOutlined />, label: '页型配图' },
       ]),
       group('g-box', SIDEBAR_GROUP_LABELS.toolbox, [
         // 百宝箱里的工具绝大多数是出图/出方案（content 域），没有内容读权限的人点进去只会 403
-        { key: '/treasure', icon: <ToolOutlined />, label: '智能百宝箱', perm: 'content:read' },
-        { key: '/knowledge', icon: <BookOutlined />, label: '我的知识库', perm: 'knowledge:read' },
-        { key: '/works', icon: <FolderOpenOutlined />, label: '我的作品', perm: 'content:read' },
-        { key: '/benchmark', icon: <AimOutlined />, label: '对标情报', perm: 'benchmark:read' },
-        { key: '/content', icon: <FileSearchOutlined />, label: '内容提取', perm: 'content:extract' },
+        { key: '/treasure', icon: <ToolOutlined />, label: '智能百宝箱' },
+        { key: '/knowledge', icon: <BookOutlined />, label: '我的知识库' },
+        { key: '/works', icon: <FolderOpenOutlined />, label: '我的作品' },
+        { key: '/benchmark', icon: <AimOutlined />, label: '对标情报' },
+        { key: '/content', icon: <FileSearchOutlined />, label: '内容提取' },
       ]),
       // 个人中心人人可见；团队与接入要成员管理权、模型配置要平台配置权（开源自部署默认 tenant_admin 即有）
       group('g-system', SIDEBAR_GROUP_LABELS.system, [
-        { key: '/team', icon: <TeamOutlined />, label: '团队与接入', perm: 'tenant:member:manage' },
+        { key: '/team', icon: <TeamOutlined />, label: '团队与接入' },
         { key: '/tokens', icon: <WalletOutlined />, label: '个人中心' },
-        { key: '/model-config', icon: <ThunderboltOutlined />, label: '模型配置', perm: 'platform:billing:manage' },
+        { key: '/model-config', icon: <ThunderboltOutlined />, label: '模型配置' },
       ]),
     ].filter((g) => ((g as { children?: unknown[] }).children ?? []).length > 0);
     // canManageModels / canManageTeam 已并入 may()，这里保留依赖项以表达「权限变化要重算」
@@ -625,7 +620,7 @@ export function MainLayout(): ReactNode {
           <div style={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {user?.displayName ?? '未命名'}
           </div>
-          <Space size={4} split={<Divider type="vertical" style={{ margin: 0 }} />} style={{ fontSize: 12, color: token.colorTextTertiary }}>
+          <Space size={4} separator={<Divider orientation="vertical" style={{ margin: 0 }} />} style={{ fontSize: 12, color: token.colorTextTertiary }}>
             {/* 额度入口与顶栏胶囊同一个开关：这个项目是开源免费自部署，
                 「额度」摆在侧栏底部同样会被读成「要先充值才能用」。
                 开关关掉时这一项整个不渲染（不是置灰）—— 置灰反而更像「有但不给看」。 */}
@@ -663,7 +658,7 @@ export function MainLayout(): ReactNode {
         key: 'tenant',
         disabled: true,
         label: (
-          <Space direction="vertical" size={0}>
+          <Space orientation="vertical" size={0}>
             <Text type="secondary" style={{ fontSize: 12 }}>
               当前租户
             </Text>

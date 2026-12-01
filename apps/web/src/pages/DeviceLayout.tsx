@@ -958,7 +958,7 @@ export function DeviceLayout(): ReactNode {
         <div style={{ width: isWide ? 320 : '100%', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
         {mode === 'wifi' && (
           <Card size="small" title={<Text strong style={{ fontSize: 13 }}>WiFi 热力参数</Text>} styles={{ body: { padding: 12 } }}>
-            <Space direction="vertical" size={10} style={{ width: '100%' }}>
+            <Space orientation="vertical" size={10} style={{ width: '100%' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 12 }}>图纸实际尺寸（米，决定比例尺与覆盖面积）</Text>
                 <Space size={8} style={{ marginTop: 4 }}>
@@ -1006,7 +1006,7 @@ export function DeviceLayout(): ReactNode {
                 <Slider min={0.15} max={0.95} step={0.01} value={heatAlpha} onChange={setHeatAlpha} />
               </div>
 
-              <Space direction="vertical" size={4} style={{ width: '100%' }}>
+              <Space orientation="vertical" size={4} style={{ width: '100%' }}>
                 <Space size={8}><Switch size="small" checked={showRings} onChange={setShowRings} /><Text style={{ fontSize: 12 }}>显示覆盖半径等值环</Text></Space>
                 <Space size={8}><Switch size="small" checked={showGrid} onChange={setShowGrid} /><Text style={{ fontSize: 12 }}>叠加每米网格（比例尺）</Text></Space>
               </Space>
@@ -1095,7 +1095,7 @@ export function DeviceLayout(): ReactNode {
                     min={0}
                     max={100}
                     step={0.1}
-                    addonAfter="%"
+                    suffix="%"
                     style={{ width: 88 }}
                     onChange={(v) => {
                       const n = typeof v === 'number' ? v : 0;
@@ -1108,7 +1108,7 @@ export function DeviceLayout(): ReactNode {
                     min={0}
                     max={100}
                     step={0.1}
-                    addonAfter="%"
+                    suffix="%"
                     style={{ width: 88 }}
                     onChange={(v) => {
                       const n = typeof v === 'number' ? v : 0;
@@ -1128,7 +1128,7 @@ export function DeviceLayout(): ReactNode {
           {grouped.map(([cat, list]) => (
             <div key={cat} style={{ marginBottom: 12 }}>
               <Tag color={catMeta(cat).color} style={{ marginBottom: 6 }}>{catMeta(cat).label} · {counts.get(cat) ?? 0} 已布</Tag>
-              <Space direction="vertical" size={4} style={{ width: '100%' }}>
+              <Space orientation="vertical" size={4} style={{ width: '100%' }}>
                 {list.map((p) => (
                   <Button
                     key={p.id}
@@ -1169,7 +1169,7 @@ export function DeviceLayout(): ReactNode {
         <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
           按 5 步完成墙体确认、设备布点与图片导出。全程在本地计算，图纸不会上传到第三方。
         </Text>
-        <Space direction="vertical" size={10} style={{ width: '100%' }}>
+        <Space orientation="vertical" size={10} style={{ width: '100%' }}>
           {[
             ['上传户型图', '点「上传户型图」选客户户型平面图，支持 JPG / PNG / WebP，10MB 内。'],
             ['识别并补画墙体', '系统会自动识别墙体；识别不准就用「新增墙」补画，拖墙端点改方向、点墙身选中后可删除。墙体直接影响穿墙衰减，算错会让覆盖率失真。'],

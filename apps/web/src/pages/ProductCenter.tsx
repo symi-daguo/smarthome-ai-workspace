@@ -694,17 +694,17 @@ export function ProductCenter(): ReactNode {
             </Col>
             <Col span={8}>
               <Form.Item name="rebateL1" label="一级经销返点" extra="总代/一级渠道返点比例">
-                <InputNumber min={0} max={100} style={{ width: '100%' }} addonAfter="%" />
+                <InputNumber min={0} max={100} style={{ width: '100%' }} suffix="%" />
               </Form.Item>
             </Col>
             <Col span={8}>
               <Form.Item name="rebateL2" label="二级分销返点" extra="门店/分销层级返点比例">
-                <InputNumber min={0} max={100} style={{ width: '100%' }} addonAfter="%" />
+                <InputNumber min={0} max={100} style={{ width: '100%' }} suffix="%" />
               </Form.Item>
             </Col>
             <Col span={8}>
               <Form.Item name="rebateDesigner" label="设计师返点" extra="设计师/介绍人返点比例">
-                <InputNumber min={0} max={100} style={{ width: '100%' }} addonAfter="%" />
+                <InputNumber min={0} max={100} style={{ width: '100%' }} suffix="%" />
               </Form.Item>
             </Col>
           </Row>
@@ -724,7 +724,7 @@ export function ProductCenter(): ReactNode {
 
           <Divider titlePlacement="left" style={{ fontSize: 13, margin: '4px 0 12px' }}>产品图</Divider>
           <Form.Item name="imageUrl">
-            <Space direction="vertical" style={{ width: '100%' }}>
+            <Space orientation="vertical" style={{ width: '100%' }}>
               <Upload accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(f) => void uploadImage(f)}>
                 <Button icon={<PlusOutlined />}>上传产品图（自动压缩，1:1 方形）</Button>
               </Upload>

@@ -461,7 +461,7 @@ export function AgentMarket(): ReactNode {
         onCancel={() => setCreateOpen(false)}
         okText="创建"
         cancelText="取消"
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 12 }}>
           <Form.Item

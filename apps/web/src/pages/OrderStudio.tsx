@@ -478,7 +478,7 @@ export function OrderStudio(): ReactNode {
             {loading ? <Spin /> : orders.length === 0 ? (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无接待线索，点「开始新接待」建档" />
             ) : (
-              <Space direction="vertical" size={10} style={{ width: '100%' }}>
+              <Space orientation="vertical" size={10} style={{ width: '100%' }}>
                 {STATUS_FLOW.filter((s) => grouped[s]?.length).concat(grouped.lost?.length ? ['lost'] : []).map((s) => (
                   <div key={s}>
                     <Badge status={s === 'lost' ? 'error' : s === 'won' ? 'success' : 'processing'} text={<Text type="secondary" style={{ fontSize: 12 }}>{STATUS_LABELS[s]}（{grouped[s]?.length}）</Text>} />
@@ -515,7 +515,7 @@ export function OrderStudio(): ReactNode {
               <Empty description="从左侧选择接待线索，或点「开始新接待」" />
             </Card>
           ) : (
-            <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            <Space orientation="vertical" size={16} style={{ width: '100%' }}>
               <Card styles={{ body: { padding: 18 } }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                   <Space>
@@ -566,7 +566,7 @@ export function OrderStudio(): ReactNode {
                     </div>
                   );
                 })()}
-                {current.status === 'lost' ? <Alert type="error" showIcon style={{ marginTop: 12 }} message={`已失单${current.lostReason ? `：${current.lostReason}` : ''}（可重新激活回「了解客户」）`} /> : null}
+                {current.status === 'lost' ? <Alert type="error" showIcon style={{ marginTop: 12 }} title={`已失单${current.lostReason ? `：${current.lostReason}` : ''}（可重新激活回「了解客户」）`} /> : null}
               </Card>
 
               {/* 客户与需求 */}
@@ -641,7 +641,7 @@ export function OrderStudio(): ReactNode {
 
               {/* 操作区：推进状态 */}
               <Card title="推进接待" styles={{ body: { padding: 18 } }}>
-                <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                <Space orientation="vertical" size={12} style={{ width: '100%' }}>
                   {current.status === 'qualified' ? (
                     <Space.Compact block onFocusCapture={() => void loadPlans()}>
                       <Select
@@ -722,7 +722,7 @@ export function OrderStudio(): ReactNode {
         okText={intake ? '保存线索' : '直接保存'}
         onOk={() => void createOrder()}
       >
-        <Alert type="info" showIcon style={{ marginBottom: 12 }} message="把客户微信原话、电话纪要等原始描述粘贴进来，AI 自动解析成结构化档案（含体验场景、系统范围、预算上下限）并推荐关注品类。" />
+        <Alert type="info" showIcon style={{ marginBottom: 12 }} title="把客户微信原话、电话纪要等原始描述粘贴进来，AI 自动解析成结构化档案（含体验场景、系统范围、预算上下限）并推荐关注品类。" />
         <TextArea rows={3} value={intakeText} onChange={(e) => setIntakeText(e.target.value)} placeholder="例：王先生，东湖玖章 128㎡ 四室两厅，预算 3 万左右，想做米家全屋智能，重点客厅灯光+主卧窗帘+全屋 WiFi 覆盖，下月开工…" maxLength={4000} />
         <Space style={{ margin: '10px 0' }}>
           <Button icon={<RobotOutlined />} loading={intakeLoading} onClick={() => void runIntake()} style={{ background: BRAND_GRADIENT, border: 'none', color: '#fff' }}>AI 解析建档</Button>
@@ -734,7 +734,7 @@ export function OrderStudio(): ReactNode {
             type="success"
             showIcon
             style={{ marginBottom: 12 }}
-            message={`推荐关注：${intake.categories.map((c) => CATEGORY_NAMES[c] ?? c).join('、') || '未识别'}`}
+            title={`推荐关注：${intake.categories.map((c) => CATEGORY_NAMES[c] ?? c).join('、') || '未识别'}`}
             description={intake.products.length ? <Space wrap size={4} style={{ marginTop: 4 }}>{intake.products.slice(0, 8).map((p) => <Tag key={p.id}>{p.name} ¥{p.priceMin}-{p.priceMax}</Tag>)}</Space> : null}
           />
         ) : null}
@@ -791,7 +791,7 @@ export function OrderStudio(): ReactNode {
           <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>
             点击系统名称，记录是否需要、应用区域和具体配置。这是下游「智能方案」与「智能报价」唯一的结构化输入。
           </Text>
-          <Space direction="vertical" size={6} style={{ width: '100%' }}>
+          <Space orientation="vertical" size={6} style={{ width: '100%' }}>
             {SYSTEMS.map((sys) => (
               <Row key={sys.value} gutter={8} align="middle" wrap={false}>
                 <Col span={5}>

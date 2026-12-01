@@ -2,8 +2,10 @@
  * 工作台当前生效模型摘要：保存 / 启动 / 切换方案时刷新，UI 显示用。
  * 不存明文 Key，只暴露 provider + baseUrl + model + 标签
  */
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from './api';
+import { useAuth } from '../store/AuthContext';
+import { effectivePermissions } from './permissions';
 
 export interface ActiveConfig {
   /** 当前激活的 ModelProfile 名称（无方案时为空） */
@@ -44,8 +46,20 @@ const Ctx = createContext<ConfigStoreValue | null>(null);
 
 export function ConfigProvider({ children }: { children: ReactNode }): ReactNode {
   const [config, setConfig] = useState<ActiveConfig>(DEFAULT);
+  const { user } = useAuth();
+  /**
+   * 模型配置是平台管理员才有的能力（platform:billing:manage）。
+   * 这个 Provider 挂在主布局外层、每页都会挂载 —— 以前它对所有人无条件请求
+   * /api/admin/model-config 与 /profiles，非管理员于是每翻一页就吃两次 403，
+   * 还把「无权」混进控制台/提示里。没权限就直接用默认摘要，一个请求都不发。
+   */
+  const canReadModelConfig = useMemo(() => effectivePermissions(user).has('platform:billing:manage'), [user]);
 
   const refresh = useCallback(async (): Promise<void> => {
+    if (!canReadModelConfig) {
+      setConfig(DEFAULT);
+      return;
+    }
     try {
       const [mc, profiles] = await Promise.all([
         api<{
@@ -72,7 +86,7 @@ export function ConfigProvider({ children }: { children: ReactNode }): ReactNode
     } catch {
       setConfig(DEFAULT);
     }
-  }, []);
+  }, [canReadModelConfig]);
 
   useEffect(() => {
     void refresh();

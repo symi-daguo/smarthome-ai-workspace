@@ -307,7 +307,7 @@ export function VideoStudio(): ReactNode {
                 type="warning"
                 showIcon
                 style={{ marginTop: 8 }}
-                message={audioSupportHint(config.videoProvider, config.videoModel ?? '', audioMode)}
+                title={audioSupportHint(config.videoProvider, config.videoModel ?? '', audioMode)}
               />
             )}
             {(audioMode === 'music' || audioMode === 'both') && (

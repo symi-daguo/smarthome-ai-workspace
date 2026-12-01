@@ -683,7 +683,11 @@ export class BackupController {
     // 与 backup/restore 同一口径：破坏性操作必须显式确认，缺了就是 400
     if (body?.confirmToken !== 'CLEANUP') throw new BadRequestException('CLEANUP_CONFIRM_REQUIRED');
     const tenantId = user.activeTenantId as string;
-    const beforeDays = Math.max(0, Number(beforeDaysRaw ?? 30) || 30);
+    // 0 是合法值（立即回收），不能用 `|| 30` —— 那会把 0 当假值吞成 30 天，
+// 调用方传 0 想立刻清理，实际一条都没删。与 benchmark/prune 保持同一口径：
+// 只有「缺省 / 非数字」才走默认值。
+    const parsedDays = beforeDaysRaw === undefined ? Number.NaN : Number(beforeDaysRaw);
+    const beforeDays = Number.isFinite(parsedDays) ? Math.max(0, parsedDays) : 30;
     const cutoff = new Date(Date.now() - beforeDays * 86_400_000);
     const select = { id: true, filePath: true, sizeBytes: true } as const;
     const softDeleted = await this.prisma.mediaAsset.findMany({

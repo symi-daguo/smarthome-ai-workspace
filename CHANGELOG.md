@@ -2,6 +2,41 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.3.4] - 2026-12-01
+
+**端到端验证报出的七条。** 1.3.3 已通过的部分不动，本版只修下面这些：
+
+### 1. `beforeDays=0` 被默认值吞掉
+
+`storage/cleanup` 用 `Number(beforeDaysRaw ?? 30) || 30` 解析，`0` 是假值 → 变成 30 天：
+调用方想立即回收，实际一条没删。改为显式判 `undefined` / `NaN`，`0` 是合法值；
+`benchmark/prune` 同步成同一口径（只有缺省/非数字才用默认保留期）。
+
+### 2–6. 前端按权限渲染，不再「进去再 403」
+
+- 新增 `lib/permissions.ts`：权限映射只有一份，**菜单显隐、路由守卫、页面内请求**共用。
+- **路由级守卫**（`App.tsx` 的 `Guard`）：没有权限直接落 403 页。viewer 打不开完整方案编辑器、
+  designer 打不开 `/order`，不再出现「表单全渲染、一保存 403」。
+- 个人中心：额度与账本要 `tenant:billing:view`，没权限就不发 `/api/tenants/current/tokens`
+  与 `/api/tokens/ledger`，卡片显示权限说明而不是 `PERMISSION_DENIED`。
+- 我的知识库：页面入口按 `knowledge:read`，其中「内容提取资料」要 `content:extract` ——
+  没权限时不请求 `/api/content/extractions/documents` 也不渲染该区块。
+- 侧栏历史：`GET /api/plans` 要 `content:read`，没权限就不请求，不再每翻一页弹「方案列表加载失败」。
+- 模型配置：`ConfigProvider` 挂在主布局外层，原来对所有人无条件请求 `/api/admin/model-config`
+  与 `/profiles`，非管理员每页两次 403。现在按 `platform:billing:manage` 门控，无权限直接用默认摘要。
+
+### 7. antd 6 弃用告警
+
+`Space direction→orientation`、`Space split→separator`、`Divider type→orientation`、
+`Modal destroyOnClose→destroyOnHidden`、`Drawer width→size`、`Alert message→title`、
+`InputNumber addonAfter→suffix` 全部替换。`List` 影响 3 个页面、改动面大，
+本版只加 `TODO(antd6)` 记录不迁移，避免为消警告引入回归。
+
+### 验证
+
+typecheck / build / smoke / 五道 check 全跑。smoke 新增：`beforeDays=0` 与 `30` 行为不同的
+实测（独立租户、软删产物）、前端六处「无权限不请求」的静态门控断言（被删掉会当场变红）。
+
 ## [1.3.3] - 2026-12-01
 
 **1.3.2 复审不通过后的修正。** 1.3.2 里已通过的部分（确认串位置、18 条删除改判、隐含读对齐、

@@ -154,11 +154,11 @@ function TestAlert({ result }: { result: TestResult | null }): ReactNode {
     <Alert
       type="success"
       showIcon
-      message={result.model ? `连通正常 · model=${result.model} · 延迟 ${result.latencyMs}ms` : `连通正常 · ${result.detail ?? ''}`}
+      title={result.model ? `连通正常 · model=${result.model} · 延迟 ${result.latencyMs}ms` : `连通正常 · ${result.detail ?? ''}`}
       style={{ marginTop: 12 }}
     />
   ) : (
-    <Alert type="error" showIcon message="连通失败" description={result.error} style={{ marginTop: 12 }} />
+    <Alert type="error" showIcon title="连通失败" description={result.error} style={{ marginTop: 12 }} />
   );
 }
 
@@ -331,7 +331,7 @@ export function ModelConfig(): ReactNode {
   if (!canManageModels) {
     return (
       <Card>
-        <Alert type="warning" showIcon message="无权访问" description="仅管理员角色（tenant_admin / super_admin）可配置与测试模型服务。" />
+        <Alert type="warning" showIcon title="无权访问" description="仅管理员角色（tenant_admin / super_admin）可配置与测试模型服务。" />
       </Card>
     );
   }
@@ -461,11 +461,11 @@ export function ModelConfig(): ReactNode {
           <Spin /> <Text type="secondary">读取当前配置…</Text>
         </Card>
       ) : status ? (
-        <Space direction="vertical" size={16} style={{ width: '100%' }}>
+        <Space orientation="vertical" size={16} style={{ width: '100%' }}>
           <Alert
             type="info"
             showIcon
-            message="配置优先级：本页保存的在线配置 > .env 默认值。API Key 保存后不再回显（仅显示末四位），留空保存表示保持原 Key 不变。"
+            title="配置优先级：本页保存的在线配置 > .env 默认值。API Key 保存后不再回显（仅显示末四位），留空保存表示保持原 Key 不变。"
           />
 
           {/* —— 模型方案（多套配置，不同需求用不同模型） —— */}
@@ -491,7 +491,7 @@ export function ModelConfig(): ReactNode {
               </Button>
             </Space>
             {profiles.length === 0 ? (
-              <Alert type="warning" showIcon message="还没有命名方案：配好一组模型后输入名称保存即可" />
+              <Alert type="warning" showIcon title="还没有命名方案：配好一组模型后输入名称保存即可" />
             ) : (
               <Table<ModelProfile>
                 size="small"
@@ -592,7 +592,7 @@ export function ModelConfig(): ReactNode {
                 type="warning"
                 showIcon
                 style={{ marginTop: 12 }}
-                message="未能从服务商拉取模型清单"
+                title="未能从服务商拉取模型清单"
                 description={`${chatModelsError}。这不影响保存配置：直接在上面的「模型」框里手动输入模型名即可。`}
               />
             ) : null}
@@ -614,7 +614,7 @@ export function ModelConfig(): ReactNode {
                 </Radio.Group>
               </Form.Item>
               {imageProvider === 'comfyui' ? (
-                <Alert type="success" showIcon style={{ marginBottom: 12 }} message="已选择 ComfyUI 生图，连接参数见下方独立卡片（本机与云端实例都支持）；保存本卡即切换出图后端为 ComfyUI。" />
+                <Alert type="success" showIcon style={{ marginBottom: 12 }} title="已选择 ComfyUI 生图，连接参数见下方独立卡片（本机与云端实例都支持）；保存本卡即切换出图后端为 ComfyUI。" />
               ) : (
                 <>
                   <Form.Item name="baseUrl" label="Base URL" rules={[{ required: true, message: '请填写 Base URL' }, { pattern: /^https?:\/\/.+/, message: '需以 http:// 开头' }]}>
@@ -716,7 +716,7 @@ export function ModelConfig(): ReactNode {
                   key: 'cloud',
                   label: <Space><CloudServerOutlined />云端大模型</Space>,
                   children: (
-                    <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                    <Space orientation="vertical" size={12} style={{ width: '100%' }}>
                       <Text type="secondary">任选一家服务商，点「选用」把地址与模型填入上方对话配置表单，再到其控制台创建 API Key 粘贴保存即可。</Text>
                       <Table
                         size="small"
@@ -739,7 +739,7 @@ export function ModelConfig(): ReactNode {
                   key: 'local',
                   label: <Space><DesktopOutlined />本地大模型</Space>,
                   children: (
-                    <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                    <Space orientation="vertical" size={12} style={{ width: '100%' }}>
                       <Text type="secondary">本机跑 OpenAI 兼容服务（数据不出本机），点「选用」填入地址，API Key 填任意占位串（如 ollama）保存即可。</Text>
                       <Table
                         size="small"

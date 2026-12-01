@@ -193,7 +193,7 @@ export function Login(): ReactNode {
               <br />
               都有 AI 加持
             </Title>
-            <Space direction="vertical" size={16}>
+            <Space orientation="vertical" size={16}>
               {VALUE_POINTS.map((point) => (
                 <Space key={point} size={12} align="start">
                   <CheckCircleFilled style={{ color: 'rgba(255,255,255,0.85)', fontSize: 18, marginTop: 3 }} />
@@ -228,7 +228,7 @@ export function Login(): ReactNode {
           </Paragraph>
 
           {error ? (
-            <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />
+            <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />
           ) : null}
 
           <Tabs

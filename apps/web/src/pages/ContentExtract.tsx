@@ -334,7 +334,7 @@ export function ContentExtract(): ReactNode {
         description="三源输入（上传资料 / 网页抓取 / 对话纪要）→ 字段结构化 → 质量评分 → 缺失确认后入库"
       />
 
-      {error ? <Alert type="warning" showIcon message={error} style={{ marginBottom: 16 }} /> : null}
+      {error ? <Alert type="warning" showIcon title={error} style={{ marginBottom: 16 }} /> : null}
 
       <Card style={{ marginBottom: 16 }}>
         <Tabs
@@ -531,7 +531,7 @@ function ReviewDrawer({
     }
   }, [job]);
 
-  if (!job) return <Drawer open={false} onClose={onClose} width={720} />;
+  if (!job) return <Drawer open={false} onClose={onClose} size={720} />;
 
   const missingKeys = new Set(job.deficiencies.filter((d) => !d.resolved).map((d) => d.fieldKey));
 
@@ -555,7 +555,7 @@ function ReviewDrawer({
     <Drawer
       open={!!job}
       onClose={onClose}
-      width={720}
+      size={720}
       title={
         <Space wrap>
           <FileSearchOutlined />
@@ -577,7 +577,7 @@ function ReviewDrawer({
       {loading ? (
         <Text type="secondary">加载中…</Text>
       ) : (
-        <Space direction="vertical" size={16} style={{ width: '100%' }}>
+        <Space orientation="vertical" size={16} style={{ width: '100%' }}>
           <Descriptions size="small" column={2} bordered>
             <Descriptions.Item label="来源">{SOURCE_LABEL[job.source]}</Descriptions.Item>
             <Descriptions.Item label="质量评分">
@@ -588,7 +588,7 @@ function ReviewDrawer({
             </Descriptions.Item>
           </Descriptions>
 
-          {job.error ? <Alert type="error" showIcon message="提取失败" description={job.error} /> : null}
+          {job.error ? <Alert type="error" showIcon title="提取失败" description={job.error} /> : null}
 
           {job.status === 'FAILED' ? null : (
             <>
@@ -604,18 +604,18 @@ function ReviewDrawer({
                 <Alert
                   type="warning"
                   showIcon
-                  message={`检测到 ${missingKeys.size} 个必需字段缺失，请补全后确认入库`}
+                  title={`检测到 ${missingKeys.size} 个必需字段缺失，请补全后确认入库`}
                   description={job.deficiencies
                     .filter((d) => !d.resolved)
                     .map((d) => d.reason)
                     .join('；')}
                 />
               ) : (
-                <Alert type="success" showIcon message="必需字段完整，可直接确认入库" />
+                <Alert type="success" showIcon title="必需字段完整，可直接确认入库" />
               )}
 
               <Card size="small" title="结构化字段（可人工修正，确认后按此内容入库）">
-                <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                <Space orientation="vertical" size={12} style={{ width: '100%' }}>
                   {job.document?.fields.map((field) => (
                     <div key={field.id}>
                       <Space size={6} style={{ marginBottom: 4 }}>

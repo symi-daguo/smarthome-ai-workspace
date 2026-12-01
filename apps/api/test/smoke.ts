@@ -2376,6 +2376,38 @@ async function main(): Promise<void> {
       && cleanupRes.body.irreversible === true && /不可回滚/.test(cleanupRes.body.note ?? ''),
   );
 
+  // ---------- beforeDays=0 是合法值（1.3.4）：0 表示立即回收，不能被 `|| 30` 吞成 30 天 ----------
+  // 用独立租户做，避免 0 天清理把 A 租户后续用例要用的未引用产物一起收走。
+  {
+    const phoneD = `139${String(Date.now()).slice(-8)}`;
+    const regD = await request<{ token: string }>(base, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ phone: phoneD, password: 'Test@12345', displayName: '冒烟清理租户' }),
+    });
+    const authD = { headers: { Authorization: `Bearer ${regD.body.token}` } };
+    const fdD = new FormData();
+    fdD.append('file', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type: 'image/png' }), 'cleanup-zero.png');
+    const upDRes = await fetch(`${base}/api/media/uploads`, { method: 'POST', headers: authD.headers, body: fdD });
+    const upD = (await upDRes.json()) as { id: string };
+    const softD = await request(base, `/api/media/assets/${upD.id}`, { ...authD, method: 'DELETE' });
+    check('清理租户产物已软删（0 天用例的前置）', upDRes.status === 201 && softD.status === 200);
+
+    const c30 = await request<{ deleted: number }>(base, '/api/admin/storage/cleanup?beforeDays=30', {
+      ...authD, method: 'POST', body: JSON.stringify({ confirmToken: 'CLEANUP' }),
+    });
+    const stillD = await prisma.mediaAsset.findUnique({ where: { id: upD.id } });
+    check('beforeDays=30 不动刚软删的产物（阈值生效）', c30.status === 201 && Boolean(stillD));
+
+    const c0 = await request<{ deleted: number }>(base, '/api/admin/storage/cleanup?beforeDays=0', {
+      ...authD, method: 'POST', body: JSON.stringify({ confirmToken: 'CLEANUP' }),
+    });
+    const goneD = await prisma.mediaAsset.findUnique({ where: { id: upD.id } });
+    check(
+      'beforeDays=0 立即回收（0 与 30 行为确实不同，不再被 || 30 吞掉）',
+      c0.status === 201 && c0.body.deleted >= 1 && goneD === null,
+    );
+  }
+
   // ---------- 前端种子数据护栏：智能体封面必须真实存在 ----------
   // 背景（2026-10-14）：新增「本地推流大师」时封面文件漏建，界面上是一块纯色空白 +
   // 一条 404。typecheck 与 smoke 都发现不了（封面是静态资源，不参与编译）。
@@ -5428,6 +5460,44 @@ async function main(): Promise<void> {
       '生视频最坏耗时（提交+轮询+下载）也在前端等待之内',
       videoWorstSec < videoFrontSec && videoFrontSec < nginxSec,
       `后端最坏=${videoWorstSec}s 前端=${videoFrontSec}s 反向代理=${nginxSec}s`,
+    );
+  }
+
+  // ---------- 前端「无权限不请求」的静态门控（1.3.4）----------
+  // 这些是前端行为，HTTP 级 smoke 测不到；但可以让「门控代码被删掉」当场变红。
+  {
+    const readSrc = (rel: string): string => readFileSync(join(process.cwd(), rel), 'utf8');
+    const permsSrc = readSrc('../web/src/lib/permissions.ts');
+    check(
+      '菜单与路由共用同一份权限表（知识库=read、模型配置=平台管理）',
+      permsSrc.includes("'/knowledge': 'knowledge:read'")
+        && permsSrc.includes("'/model-config': 'platform:billing:manage'")
+        && permsSrc.includes("'/order': 'order:read'"),
+    );
+    const appSrc = readSrc('../web/src/App.tsx');
+    check(
+      '路由级守卫：无权限跳 403 页（不是进去再 403）',
+      appSrc.includes('function Guard') && appSrc.includes('ROUTE_PERMISSIONS[') && appSrc.includes('path="forbidden"'),
+    );
+    const layoutSrc = readSrc('../web/src/layouts/MainLayout.tsx');
+    check(
+      '侧栏历史按 content:read 条件请求 /api/plans',
+      layoutSrc.includes('canReadPlans') && /if \(!canReadPlans\)/.test(layoutSrc),
+    );
+    const tokenSrc = readSrc('../web/src/pages/TokenCenter.tsx');
+    check(
+      '个人中心无 tenant:billing:view 时不请求额度/账本',
+      tokenSrc.includes('canViewBilling') && tokenSrc.includes('if (!canViewBilling) return;'),
+    );
+    const kbSrc = readSrc('../web/src/pages/KnowledgeBase.tsx');
+    check(
+      '知识库无 content:extract 时不请求提取文档、不渲染该区块',
+      kbSrc.includes('canExtract') && kbSrc.includes('if (!canExtract)'),
+    );
+    const cfgSrc = readSrc('../web/src/lib/configStore.tsx');
+    check(
+      '模型配置摘要按 platform:billing:manage 门控（非管理员每页不再吃 403）',
+      cfgSrc.includes('canReadModelConfig') && cfgSrc.includes('if (!canReadModelConfig)'),
     );
   }
 

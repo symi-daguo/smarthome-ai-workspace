@@ -14,8 +14,10 @@ import {
   Upload,
   theme,
 } from 'antd';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from '../lib/api';
+import { useAuth } from '../store/AuthContext';
+import { effectivePermissions } from '../lib/permissions';
 import { LocalKnowledgePanel } from '../components/LocalKnowledgePanel';
 import { BRAND_GRADIENT, pageContainerStyle } from '../theme/tokens';
 
@@ -145,7 +147,7 @@ function ExternalKnowledgeCard(): ReactNode {
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        message="客户电脑性能足够时，可自行部署专业知识库引擎，平台通过 REST 接口实时检索，让对话 / 接单 / 方案生成等所有板块的 AI 以你上传的资料为先。"
+        title="客户电脑性能足够时，可自行部署专业知识库引擎，平台通过 REST 接口实时检索，让对话 / 接单 / 方案生成等所有板块的 AI 以你上传的资料为先。"
         description={
           <ul style={{ margin: '6px 0 0', paddingLeft: 20, fontSize: 12.5 }}>
             <li><b>WeKnora</b>（腾讯开源，GitHub: Tencent/WeKnora）：git clone 后 docker compose up -d，默认后端 http://127.0.0.1:8080，在 WeKnora 网页「账户设置」创建 API Key 填入此处</li>
@@ -153,7 +155,7 @@ function ExternalKnowledgeCard(): ReactNode {
           </ul>
         }
       />
-      <Space direction="vertical" size={12} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
         <Space wrap size={12}>
           <Radio.Group
             value={form.provider}
@@ -186,8 +188,8 @@ function ExternalKnowledgeCard(): ReactNode {
             </Space>
             {testResult ? (
               testResult.ok
-                ? <Alert type="success" showIcon message={`连接正常 · ${testResult.detail ?? ''}`} />
-                : <Alert type="error" showIcon message="连接失败" description={testResult.error} />
+                ? <Alert type="success" showIcon title={`连接正常 · ${testResult.detail ?? ''}`} />
+                : <Alert type="error" showIcon title="连接失败" description={testResult.error} />
             ) : null}
             <Space.Compact block>
               <Input placeholder="检索演示：输入关键词看命中片段（如「窗帘电机」）" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} onPressEnter={() => void search()} />
@@ -213,7 +215,7 @@ function ExternalKnowledgeCard(): ReactNode {
             ) : null}
           </>
         ) : (
-          <Space direction="vertical" size={8} style={{ width: '100%' }}>
+          <Space orientation="vertical" size={8} style={{ width: '100%' }}>
             <Text type="secondary" style={{ fontSize: 12 }}>选择 WeKnora 或 Obsidian 后填写地址与 Key 即可联动，未启用时各板块 AI 仅使用上方「已入库资料」。</Text>
             {status.provider !== 'none' || status.source === 'db' ? (
               <Space wrap>
@@ -231,12 +233,23 @@ function ExternalKnowledgeCard(): ReactNode {
 export function KnowledgeBase(): ReactNode {
   const { message } = AntApp.useApp();
   const { token } = theme.useToken();
+  const { user } = useAuth();
+  /**
+   * 「内容提取资料」这一块读的是 /api/content/extractions/documents，要 content:extract ——
+   * 页面入口只要 knowledge:read，所以只读成员进来会连吃两次 403。
+   * 没权限就不请求、不渲染那块；「我的知识库」本身仍然按 knowledge:read 正常工作。
+   */
+  const canExtract = useMemo(() => effectivePermissions(user).has('content:extract'), [user]);
   const [enabled, setEnabled] = useState(true);
   const [docs, setDocs] = useState<DocItem[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
+    if (!canExtract) {
+      setDocs([]);
+      return;
+    }
     api<DocItem[]>('/api/content/extractions/documents')
       .then(setDocs)
       .catch((e: unknown) => {
@@ -244,10 +257,10 @@ export function KnowledgeBase(): ReactNode {
         message.error((e as Error).message || '知识库文档加载失败');
         setDocs([]);
       });
-  }, [message]);
+  }, [message, canExtract]);
 
   const uploadAll = async (): Promise<void> => {
-    if (files.length === 0) return;
+    if (!canExtract || files.length === 0) return;
     setUploading(true);
     let ok = 0;
     for (const f of files) {
@@ -271,6 +284,7 @@ export function KnowledgeBase(): ReactNode {
   };
 
   const removeDoc = async (id: string): Promise<void> => {
+    if (!canExtract) return;
     try {
       await api(`/api/content/extractions/documents/${id}`, { method: 'DELETE' });
       setDocs((prev) => prev.filter((d) => d.id !== id));
@@ -293,6 +307,8 @@ export function KnowledgeBase(): ReactNode {
         <LocalKnowledgePanel />
       </div>
 
+      {/* 内容提取上传：没 content:extract 不渲染，也不让用户点了才 403 */}
+      {canExtract ? (
       <div
         style={{
           marginTop: 20,
@@ -331,18 +347,20 @@ export function KnowledgeBase(): ReactNode {
           支持 txt / md / Word / PDF，可以多选，单个文件上限约 8 万字{files.length > 0 ? `；已选 ${files.length} 个文件` : ''}
         </Text>
       </div>
+      ) : null}
 
       {enabled ? null : (
         <Alert
           type="warning"
           showIcon
           style={{ marginTop: 16 }}
-          message="知识库已停用，智能体回答不会参考以下资料"
+          title="知识库已停用，智能体回答不会参考以下资料"
         />
       )}
 
       <ExternalKnowledgeCard />
 
+      {canExtract ? (
       <div
         style={{
           marginTop: 20,
@@ -353,6 +371,8 @@ export function KnowledgeBase(): ReactNode {
         }}
       >
         <Text strong style={{ display: 'block', margin: '14px 0 6px' }}>已入库资料（{docs.length}）</Text>
+        {/* TODO(antd6): <List> 在 v6 已标记弃用，官方建议迁移到 Flex + 自绘列表；
+            影响面 3 个页面，本版只做记录，避免为消警告引入回归 */}
         <List
           dataSource={docs}
           locale={{ emptyText: '还没有资料，上传后智能体回答将优先参考' }}
@@ -376,6 +396,7 @@ export function KnowledgeBase(): ReactNode {
           )}
         />
       </div>
+      ) : null}
     </div>
   );
 }

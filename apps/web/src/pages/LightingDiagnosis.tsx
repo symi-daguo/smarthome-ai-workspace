@@ -137,7 +137,7 @@ export function LightingDiagnosis(): ReactNode {
             extra={<Button size="small" type="text" onClick={reset}>换任务</Button>}
             styles={{ body: { padding: 20 } }}
           >
-            <Space direction="vertical" size={18} style={{ width: '100%' }}>
+            <Space orientation="vertical" size={18} style={{ width: '100%' }}>
               {mode.questions.map((q) => (
                 <div key={q.id}>
                   <Text strong style={{ display: 'block', marginBottom: 8 }}>{q.text}</Text>
@@ -167,7 +167,7 @@ export function LightingDiagnosis(): ReactNode {
         ) : null}
 
         {step === 2 && result ? (
-          <Space direction="vertical" size={16} style={{ width: '100%' }}>
+          <Space orientation="vertical" size={16} style={{ width: '100%' }}>
             <Card title="总体判断" extra={<Button size="small" onClick={reset}>重新问诊</Button>}>
               <Text>{result.summary}</Text>
             </Card>
@@ -196,7 +196,7 @@ export function LightingDiagnosis(): ReactNode {
                       dataIndex: 'level',
                       width: 150,
                       render: (lv: Diagnosis['issues'][number]['level']) => (
-                        <Space size={4} direction="vertical" style={{ lineHeight: 1.3 }}>
+                        <Space size={4} orientation="vertical" style={{ lineHeight: 1.3 }}>
                           <Tag color={LEVEL_META[lv].color}>{LEVEL_META[lv].label}</Tag>
                           <Text type="secondary" style={{ fontSize: 11 }}>{LEVEL_META[lv].hint}</Text>
                         </Space>

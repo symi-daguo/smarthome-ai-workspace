@@ -205,8 +205,10 @@ export class BenchmarkController {
     @Body() body?: { confirmToken?: string },
   ) {
     if (body?.confirmToken !== 'PRUNE') throw new BadRequestException('PRUNE_CONFIRM_REQUIRED');
-    const n = days ? Number(days) : undefined;
-    return this.benchmark.prune(this.tenantIdOf(user), Number.isFinite(n) ? (n as number) : undefined);
+    // 与 storage/cleanup 同一口径：0 是合法值（清空全部超期内容），
+// 只有缺省 / 非数字才交给服务层用默认保留期。
+    const parsed = days === undefined ? Number.NaN : Number(days);
+    return this.benchmark.prune(this.tenantIdOf(user), Number.isFinite(parsed) ? Math.max(0, parsed) : undefined);
   }
 
   /** 触发 AI 映射分析 */

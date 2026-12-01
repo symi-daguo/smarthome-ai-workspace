@@ -1,7 +1,9 @@
 import { App as AntdApp } from 'antd';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { AuthProvider, useAuth } from './store/AuthContext';
+import { effectivePermissions, ROUTE_PERMISSIONS } from './lib/permissions';
+import { Forbidden } from './pages/Forbidden';
 import { ChatStoreProvider } from './store/ChatStore';
 import { ConfigProvider } from './lib/configStore';
 import { ThemeProvider } from './theme/ThemeProvider';
@@ -35,6 +37,47 @@ import { BiographyStudio } from './pages/BiographyStudio';
 import { Benchmark } from './pages/Benchmark';
 import { PlanShareView } from './pages/PlanShareView';
 
+/**
+ * 路由级权限守卫。
+ *
+ * 只靠菜单隐藏是不够的：直接输 URL、旧书签、页面里的按钮跳转都能绕过菜单，
+ * 结果是「页面能进、表单全渲染、一保存 403」—— 用户看到的是满屏英文错误码。
+ * 没有权限就直接落在 403 页，别让他白填一遍再失败。
+ */
+function Guard({ perm, children }: { perm?: string; children: ReactNode }): React.ReactNode {
+  const { user } = useAuth();
+  const perms = useMemo(() => effectivePermissions(user), [user]);
+  if (perm && !perms.has(perm)) return <Navigate to="/forbidden" replace />;
+  return <>{children}</>;
+}
+
+/** 需要登录的业务页面：路径 → 页面。权限从 ROUTE_PERMISSIONS[`/${path}`] 取，菜单用的是同一张表 */
+const PAGES: { path: string; element: ReactNode }[] = [
+  { path: 'agents', element: <AgentMarket /> },
+  { path: 'image', element: <ImageStudio /> },
+  { path: 'canvas', element: <ImageCanvas /> },
+  { path: 'video', element: <VideoStudio /> },
+  { path: 'plan', element: <PlanStudio /> },
+  { path: 'order', element: <OrderStudio /> },
+  { path: 'biography', element: <BiographyStudio /> },
+  { path: 'benchmark', element: <Benchmark /> },
+  { path: 'treasure', element: <TreasureBox /> },
+  { path: 'device-layout', element: <DeviceLayout /> },
+  { path: 'floorplan', element: <FloorplanStudio /> },
+  { path: 'page-images', element: <PageImages /> },
+  { path: 'lighting', element: <LightingStudio /> },
+  { path: 'lighting-diagnosis', element: <LightingDiagnosis /> },
+  { path: 'feedback', element: <Feedback /> },
+  { path: 'quote', element: <QuoteStudio /> },
+  { path: 'products', element: <ProductCenter /> },
+  { path: 'knowledge', element: <KnowledgeBase /> },
+  { path: 'works', element: <MyAssets /> },
+  { path: 'content', element: <ContentExtract /> },
+  { path: 'team', element: <TeamPage /> },
+  { path: 'tokens', element: <TokenCenter /> },
+  { path: 'model-config', element: <ModelConfig /> },
+];
+
 function ProtectedRoutes(): React.ReactNode {
   const { user, loading } = useAuth();
   if (loading) return null;
@@ -45,35 +88,19 @@ function ProtectedRoutes(): React.ReactNode {
         <Routes>
           <Route element={<MainLayout />}>
             <Route index element={<Dashboard />} />
-            <Route path="agents" element={<AgentMarket />} />
-            <Route path="image" element={<ImageStudio />} />
-            <Route path="canvas" element={<ImageCanvas />} />
-            <Route path="video" element={<VideoStudio />} />
-            <Route path="plan" element={<PlanStudio />} />
-            <Route path="order" element={<OrderStudio />} />
-            <Route path="biography" element={<BiographyStudio />} />
-            <Route path="benchmark" element={<Benchmark />} />
+            {PAGES.map(({ path, element }) => (
+              <Route
+                key={path}
+                path={path}
+                element={<Guard perm={ROUTE_PERMISSIONS[`/${path}`]}>{element}</Guard>}
+              />
+            ))}
+            {/* 额度说明页：纯静态说明，人人可见（不请求任何接口） */}
+            <Route path="quota" element={<Guard perm={ROUTE_PERMISSIONS['/quota']}><Quota /></Guard>} />
             {/* 旧「素材库」路由：投稿交易已下线，页面换成对标情报；老书签不该 404 */}
             <Route path="materials" element={<Navigate to="/benchmark" replace />} />
-            <Route path="treasure" element={<TreasureBox />} />
-            <Route path="device-layout" element={<DeviceLayout />} />
-            {/* 平面图与点位：专门板块入口。点位要反复改，改完能被方案与 PPT 拉取 */}
-            <Route path="floorplan" element={<FloorplanStudio />} />
-            {/* 页型配图：门店给 PPT 方案每个页型配自己的实景图（租户级配置） */}
-            <Route path="page-images" element={<PageImages />} />
-            <Route path="lighting" element={<LightingStudio />} />
-            <Route path="lighting-diagnosis" element={<LightingDiagnosis />} />
-            <Route path="feedback" element={<Feedback />} />
-            <Route path="quota" element={<Quota />} />
-
-            <Route path="quote" element={<QuoteStudio />} />
-            <Route path="products" element={<ProductCenter />} />
-            <Route path="knowledge" element={<KnowledgeBase />} />
-            <Route path="works" element={<MyAssets />} />
-            <Route path="content" element={<ContentExtract />} />
-            <Route path="team" element={<TeamPage />} />
-            <Route path="tokens" element={<TokenCenter />} />
-            <Route path="model-config" element={<ModelConfig />} />
+            {/* 403 落在主布局里：侧栏还在，用户能直接去有权限的板块 */}
+            <Route path="forbidden" element={<Forbidden />} />
             {/* 未知路径兜底回首页：没有它的话，旧收藏/手输错字会渲染出整页空白 */}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

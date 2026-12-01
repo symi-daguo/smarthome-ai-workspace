@@ -68,7 +68,7 @@ export function Quota(): ReactNode {
         style={{ marginBottom: 20 }}
         message="你已解锁全部能力"
         description={
-          <Space direction="vertical" size={4}>
+          <Space orientation="vertical" size={4}>
             <Text>
               开源自部署默认把注册用户设为<strong>租户管理员</strong>，具备本部署的全部功能权限
               {plan ? <>（部署档位：<Tag style={{ marginInlineEnd: 0 }}>{plan}</Tag>）</> : null}。
@@ -85,7 +85,7 @@ export function Quota(): ReactNode {
         {CAPABILITIES.map((c) => (
           <Col key={c.group} xs={24} lg={8}>
             <Card title={c.group} style={{ height: '100%' }} styles={{ body: { paddingTop: 8 } }}>
-              <Space direction="vertical" size={10} style={{ width: '100%' }}>
+              <Space orientation="vertical" size={10} style={{ width: '100%' }}>
                 {c.items.map((item) => (
                   <Space key={item} align="start" size={8}>
                     <CheckCircleFilled style={{ color: '#52C41A', marginTop: 3 }} />
@@ -99,7 +99,7 @@ export function Quota(): ReactNode {
       </Row>
 
       <Card title="什么时候需要联系官方" style={{ marginTop: 20 }}>
-        <Space direction="vertical" size={10}>
+        <Space orientation="vertical" size={10}>
           <Paragraph type="secondary" style={{ margin: 0 }}>
             自部署本身不收费。以下情形如果你需要，可以找我们协助：
           </Paragraph>

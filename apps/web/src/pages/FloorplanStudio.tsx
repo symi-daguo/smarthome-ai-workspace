@@ -183,7 +183,7 @@ export function FloorplanStudio(): ReactNode {
 
         <Col xs={24} lg={8}>
           <Card title="新建平面图">
-            <Space direction="vertical" size={12} style={{ width: '100%' }}>
+            <Space orientation="vertical" size={12} style={{ width: '100%' }}>
               <Text type="secondary" style={{ fontSize: 12.5 }}>
                 上传客户户型图后开始布点。点位会先存为独立图纸，需要挂到方案时再从上方选方案进入。
               </Text>
@@ -200,7 +200,7 @@ export function FloorplanStudio(): ReactNode {
           </Card>
 
           <Card title="点位会怎么被用到" style={{ marginTop: 16 }}>
-            <Space direction="vertical" size={8} style={{ width: '100%' }}>
+            <Space orientation="vertical" size={8} style={{ width: '100%' }}>
               <Text style={{ fontSize: 13 }}>· 方案的空间动线页会画上这些点位</Text>
               <Text style={{ fontSize: 13 }}>· 方案里的设备清单与报价按点位实时统计</Text>
               <Text style={{ fontSize: 13 }}>· 导出的 PPT 与 PDF 会带上点位与清单</Text>

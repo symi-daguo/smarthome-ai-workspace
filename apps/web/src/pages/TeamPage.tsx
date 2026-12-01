@@ -466,7 +466,7 @@ export function TeamPage(): ReactNode {
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        message="局域网使用：主账号在这台电脑上操作，团队成员用浏览器打开「主机 IP:5173」即可访问同一套数据；不会用的功能可以直接问 Agent。"
+        title="局域网使用：主账号在这台电脑上操作，团队成员用浏览器打开「主机 IP:5173」即可访问同一套数据；不会用的功能可以直接问 Agent。"
       />
 
       {/* ---------- 角色模板：给管理员点选，不给逐项勾权限 ---------- */}
@@ -493,7 +493,7 @@ export function TeamPage(): ReactNode {
                   background: roleKey === t.key ? token.colorPrimaryBg : undefined,
                 }}
               >
-                <Space direction="vertical" size={6} style={{ width: '100%' }}>
+                <Space orientation="vertical" size={6} style={{ width: '100%' }}>
                   <Space size={6} wrap>
                     <Text strong>{t.name}</Text>
                     {!t.isSystem && <Tag color="processing">自定义</Tag>}
@@ -551,7 +551,7 @@ export function TeamPage(): ReactNode {
             {
               title: '成员',
               render: (_, m) => (
-                <Space direction="vertical" size={0}>
+                <Space orientation="vertical" size={0}>
                   <Text strong>{m.displayName}</Text>
                   <Text type="secondary" style={{ fontSize: 12 }}>{m.phone}</Text>
                 </Space>
@@ -696,7 +696,7 @@ export function TeamPage(): ReactNode {
           type="info"
           showIcon
           style={{ marginBottom: 12, fontSize: 12 }}
-          message={roleMode === 'edit'
+          title={roleMode === 'edit'
             ? '保存后立即生效：这个角色的权限一改，用它的成员立刻按新权限行事；名字与说明只影响展示。'
             : '只能勾你自己也拥有的权限 —— 你能给出去的，永远不会比你手上的多。这样任何人都无法靠建角色来提权。'}
         />
@@ -774,7 +774,7 @@ export function TeamPage(): ReactNode {
           <Alert
             type="warning"
             showIcon
-            message={authLoading
+            title={authLoading
               ? '正在读取你的权限清单…'
               : '未能取到你当前的权限列表，勾选框不可用，请刷新页面重试。'}
           />
@@ -784,7 +784,7 @@ export function TeamPage(): ReactNode {
             type="warning"
             showIcon
             style={{ marginTop: 8 }}
-            message={`这个角色里有你没有的权限（${foreignPerms.join('、')}），后端不允许你动它：现在只能改名字与说明，要改权限请找权限更高的管理员。`}
+            title={`这个角色里有你没有的权限（${foreignPerms.join('、')}），后端不允许你动它：现在只能改名字与说明，要改权限请找权限更高的管理员。`}
           />
         )}
       </Modal>
@@ -803,7 +803,7 @@ export function TeamPage(): ReactNode {
           type="warning"
           showIcon
           style={{ marginBottom: 12, fontSize: 12 }}
-          message="初始密码请线下告知本人，并提醒其登录后在「个人中心」自行修改。"
+          title="初始密码请线下告知本人，并提醒其登录后在「个人中心」自行修改。"
         />
         <Form form={form} layout="vertical" initialValues={{ roleKey }}>
           <Form.Item name="displayName" label="姓名" rules={[{ required: true, message: '请填姓名' }]}>
@@ -847,7 +847,7 @@ export function TeamPage(): ReactNode {
           type="info"
           showIcon
           style={{ marginBottom: 12, fontSize: 12 }}
-          message="机器账号没有可用密码，只能用 API Key 访问。角色决定它能做什么 —— 只需要读数据就用「只读成员」。"
+          title="机器账号没有可用密码，只能用 API Key 访问。角色决定它能做什么 —— 只需要读数据就用「只读成员」。"
         />
         <Form form={svcForm} layout="vertical" initialValues={{ roleKey: 'viewer' }}>
           <Form.Item name="name" label="名称" rules={[{ required: true, message: '请填名称' }]}>
@@ -882,7 +882,7 @@ export function TeamPage(): ReactNode {
         onCancel={() => setIssued(null)}
         footer={<Button type="primary" onClick={() => setIssued(null)}>我已保存</Button>}
       >
-        <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="这是唯一一次显示完整 Key，关闭后无法再次查看。" />
+        <Alert type="warning" showIcon style={{ marginBottom: 12 }} title="这是唯一一次显示完整 Key，关闭后无法再次查看。" />
         <Paragraph style={{ marginBottom: 8 }}>
           把它填进那台电脑上的工具配置，接口基址填主机地址，例如 <Text code>http://&lt;主机IP&gt;:5173</Text>，
           请求头 <Text code>Authorization: Bearer &lt;Key&gt;</Text>。

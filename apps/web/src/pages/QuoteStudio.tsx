@@ -1030,7 +1030,7 @@ export function QuoteStudio(): ReactNode {
       title: '房间 / 备注',
       width: isNarrow ? 128 : 156,
       render: (_, l) => (
-        <Space direction="vertical" size={2} style={{ width: '100%' }}>
+        <Space orientation="vertical" size={2} style={{ width: '100%' }}>
           <Space size={2} style={{ width: '100%' }}>
             <Input
               value={l.room}
@@ -1129,7 +1129,7 @@ export function QuoteStudio(): ReactNode {
           {grouped.map(([cat, list]) => (
             <div key={cat} style={{ marginBottom: 10 }}>
               <Tag color={catMeta(cat).color} style={{ marginBottom: 6 }}>{catMeta(cat).label}</Tag>
-              <Space direction="vertical" size={4} style={{ width: '100%' }}>
+              <Space orientation="vertical" size={4} style={{ width: '100%' }}>
                 {list.map((p) => (
                   <Button key={p.id} block size="small" style={{ textAlign: 'left', height: 'auto', padding: '5px 10px', whiteSpace: 'normal' }} onClick={() => addProduct(p)}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -1286,7 +1286,7 @@ export function QuoteStudio(): ReactNode {
                           max={f.mode === 'percent' ? 100 : 99999999.99}
                           precision={2}
                           addonBefore={f.mode === 'percent' ? '' : '¥'}
-                          addonAfter={f.mode === 'percent' ? '%' : ''}
+                          suffix={f.mode === 'percent' ? '%' : ''}
                           onChange={(v) => updateFee(i, { amount: Number(v) || 0 })}
                         />
                         {f.mode === 'percent' ? (
@@ -1449,7 +1449,7 @@ export function QuoteStudio(): ReactNode {
             <Text type="secondary" style={{ fontSize: 12 }}>
               房间名在报价行、图上标签、导出附表三处同名联动：改这里会同步改掉该房间所有报价行与已有标签。
             </Text>
-            <Space direction="vertical" size={6} style={{ width: '100%', marginTop: 8, maxHeight: '54vh', overflowY: 'auto' }}>
+            <Space orientation="vertical" size={6} style={{ width: '100%', marginTop: 8, maxHeight: '54vh', overflowY: 'auto' }}>
               {roomSequence.length ? roomSequence.map((r) => {
                 const label = view.labels.find((l) => l.room === r);
                 return (
@@ -1507,7 +1507,7 @@ export function QuoteStudio(): ReactNode {
         destroyOnHidden
       >
         <Text type="secondary" style={{ fontSize: 12 }}>选择规格替换本行产品，数量与房间保持不变</Text>
-        <Space direction="vertical" size={6} style={{ width: '100%', marginTop: 8, maxHeight: '46vh', overflowY: 'auto' }}>
+        <Space orientation="vertical" size={6} style={{ width: '100%', marginTop: 8, maxHeight: '46vh', overflowY: 'auto' }}>
           {(variantLine ? variantFamily(groups, variantLine.product) : []).map((p) => {
             const current = variantLine?.product.id === p.id;
             return (
@@ -1549,7 +1549,7 @@ export function QuoteStudio(): ReactNode {
         destroyOnHidden
       >
         {priceLine ? (
-          <Space direction="vertical" size={10} style={{ width: '100%' }}>
+          <Space orientation="vertical" size={10} style={{ width: '100%' }}>
             <Text type="secondary" style={{ fontSize: 12 }}>
               参考价区间 ¥{priceLine.product.priceMin} ~ ¥{priceLine.product.priceMax}；当前
               {mode === 'retail' ? '指导价' : '工程价'} ¥{sellPrice(priceLine.product, mode)}，经销成本 ¥{costPrice(priceLine.product)}。

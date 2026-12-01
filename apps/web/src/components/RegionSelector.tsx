@@ -175,7 +175,7 @@ export function RegionSelector({ open, imageUrl, onCancel, onConfirm }: Props): 
         </Space>
       }
     >
-      <Space direction="vertical" size={8} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={8} style={{ width: '100%' }}>
         <Text type="secondary" style={{ fontSize: 12.5 }}>
           按住鼠标或手指在图上涂抹，圈出想重做的区域。圈外的部分会原样保留。
         </Text>

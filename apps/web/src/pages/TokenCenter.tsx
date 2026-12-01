@@ -29,8 +29,9 @@ import {
   theme,
 } from 'antd';
 import dayjs from 'dayjs';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, tokenStore } from '../lib/api';
+import { effectivePermissions } from '../lib/permissions';
 import { loadBranding, useBranding } from '../lib/branding';
 import { downloadBlob } from '../lib/download';
 import { tokenToYuan } from '../lib/money';
@@ -140,6 +141,12 @@ export function TokenCenter(): ReactNode {
   const [storage, setStorage] = useState<StorageStat | null>(null);
   const [cleaning, setCleaning] = useState(false);
   const isAdmin = user?.memberships.some((m) => m.permissions.includes('platform:billing:manage')) ?? false;
+  /**
+   * 额度与账本要 tenant:billing:view。以前这张卡对所有人渲染、进入页面就发两个请求，
+   * 设计与只读角色各吃两次 403，还把英文错误码直接印在页面上。
+   * 现在没权限就不请求、只显示一句权限说明。
+   */
+  const canViewBilling = useMemo(() => effectivePermissions(user).has('tenant:billing:view'), [user]);
   // 费率写入走 PATCH /api/tenants/current，后端要的是 tenant:member:manage。
   // 这张卡原来对所有人渲染：销售/设计师点「保存费率」必得 403，还不知道为什么。
   const canSetRate = user?.memberships.some((m) => m.permissions.includes('tenant:member:manage')) ?? false;
@@ -197,9 +204,11 @@ export function TokenCenter(): ReactNode {
   }, [branding.desktop, isAdmin]);
 
   useEffect(() => {
-    // 余额与账本各自独立：两个端点都要 tenant:billing:view，
-    // 但用 Promise.all 时只要有一个失败（权限/网络），另一个成功的结果也被丢掉 ——
-    // 页面表现为额度「--」+ 账本空表，还只有一条黄条，看不出到底哪一半出了问题。
+    // 没权限就别发请求：这两个端点都要 tenant:billing:view，
+    // 打了也只会带回来两个 403（还弹英文错误码）。
+    if (!canViewBilling) return;
+    // 余额与账本各自独立：用 Promise.all 时只要有一个失败（权限/网络），
+    // 另一个成功的结果也被丢掉 —— 页面表现为额度「--」+ 账本空表，看不出哪一半出了问题。
     void (async () => {
       let firstError: unknown = null;
       try {
@@ -214,7 +223,7 @@ export function TokenCenter(): ReactNode {
       }
       setError(firstError ? (firstError instanceof Error ? firstError.message : String(firstError)) : null);
     })();
-  }, []);
+  }, [canViewBilling]);
 
   const consumed = Math.abs(ledger.filter((e) => e.delta < 0).reduce((sum, e) => sum + e.delta, 0));
   const granted = ledger.filter((e) => e.delta > 0).reduce((sum, e) => sum + e.delta, 0);
@@ -523,7 +532,7 @@ export function TokenCenter(): ReactNode {
         description="账号资料、团队权限、备份与存储治理，都在这里"
       />
 
-      {error ? <Alert type="warning" showIcon message={error} style={{ marginBottom: 16 }} /> : null}
+      {error ? <Alert type="warning" showIcon title={error} style={{ marginBottom: 16 }} /> : null}
 
       {/* 账号卡 */}
       <Card style={{ marginBottom: 16 }} styles={{ body: { padding: 20 } }}>
@@ -571,7 +580,7 @@ export function TokenCenter(): ReactNode {
           </Button>
         }
       >
-        <Space direction="vertical" size={6} style={{ width: '100%' }}>
+        <Space orientation="vertical" size={6} style={{ width: '100%' }}>
           <Space align="center" wrap>
             <Text style={{ fontSize: 13 }}>安装调试费率</Text>
             <InputNumber
@@ -583,7 +592,7 @@ export function TokenCenter(): ReactNode {
               disabled={!canSetRate}
               value={installRate ?? undefined}
               onChange={(v) => setInstallRate(typeof v === 'number' ? v : null)}
-              addonAfter="%"
+              suffix="%"
               style={{ width: 120 }}
               placeholder="默认 20"
             />
@@ -786,7 +795,7 @@ export function TokenCenter(): ReactNode {
                 block
               />
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 0 2px' }}>
-                <Space direction="vertical" size={0}>
+                <Space orientation="vertical" size={0}>
                   <Text style={{ fontSize: 13 }}>界面显示额度与开源说明</Text>
                   <Text type="secondary" style={{ fontSize: 12 }}>默认隐藏。关掉后顶栏额度胶囊、侧栏底部的「额度」入口与顶栏「开源说明」一并隐藏</Text>
                 </Space>
@@ -806,8 +815,10 @@ export function TokenCenter(): ReactNode {
               type="info"
               showIcon
               style={{ marginTop: 12, fontSize: 12.5 }}
-              message="这是你自己部署的实例，额度由你设定，不设付费墙"
-              description="本项目开源免费：任何功能都不会因为额度不足被锁。额度只是让部署者能看清成本、避免误用；计费单价与初始额度都可用 BILLING_* 环境变量调整，额度用完也只是暂停 AI 调用，资料、方案、报价、团队等功能不受影响。"
+              title={canViewBilling ? '这是你自己部署的实例，额度由你设定，不设付费墙' : '当前角色没有查看额度的权限'}
+              description={canViewBilling
+                ? '本项目开源免费：任何功能都不会因为额度不足被锁。额度只是让部署者能看清成本、避免误用；计费单价与初始额度都可用 BILLING_* 环境变量调整，额度用完也只是暂停 AI 调用，资料、方案、报价、团队等功能不受影响。'
+                : '需要「查看额度账本」（tenant:billing:view）授权，请联系租户管理员在「团队与接入」里开通。这不影响 AI 生成、资料库与团队协作。'}
             />
             <Row gutter={[16, 16]} style={{ marginTop: 14 }}>
               <Col xs={24} md={10}>
@@ -818,14 +829,14 @@ export function TokenCenter(): ReactNode {
               </Col>
               <Col xs={12} md={7}>
                 <Text type="secondary" style={{ fontSize: 12 }}>总额度</Text>
-                <div style={{ fontSize: 18, fontWeight: 600 }}>{tokenToYuan(total)}</div>
+                <div style={{ fontSize: 18, fontWeight: 600 }}>{canViewBilling ? tokenToYuan(total) : '--'}</div>
               </Col>
               <Col xs={12} md={7}>
                 <Text type="secondary" style={{ fontSize: 12 }}>已使用</Text>
-                <div style={{ fontSize: 18, fontWeight: 600 }}>{tokenToYuan(consumed)}</div>
+                <div style={{ fontSize: 18, fontWeight: 600 }}>{canViewBilling ? tokenToYuan(consumed) : '--'}</div>
               </Col>
             </Row>
-            <Progress percent={usedPct} showInfo={false} strokeColor={token.colorPrimary} style={{ marginTop: 12 }} />
+            <Progress percent={canViewBilling ? usedPct : 0} showInfo={false} strokeColor={token.colorPrimary} style={{ marginTop: 12 }} />
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
               {PRICE_CHIPS.map((p) => (
                 <span
@@ -852,7 +863,7 @@ export function TokenCenter(): ReactNode {
           <Col xs={24} lg={12}>
             <Card style={{ height: '100%' }} styles={{ body: { padding: 20 } }}>
               <Text strong style={{ fontSize: 15 }}>数据备份与存储治理</Text>
-              <Space direction="vertical" size={8} style={{ width: '100%', marginTop: 12 }}>
+              <Space orientation="vertical" size={8} style={{ width: '100%', marginTop: 12 }}>
                 <Button icon={<DownloadOutlined />} loading={backing} onClick={() => void downloadBackup()} block>
                   导出全库数据备份（JSON）
                 </Button>
@@ -932,7 +943,7 @@ export function TokenCenter(): ReactNode {
             <Text type="secondary" style={{ fontSize: 12.5, display: 'block', margin: '10px 0 12px' }}>
               登录令牌有效期 7 天，临期自动续期；也可手动刷新换取新令牌，避免过期丢会话。所有操作数据已持久化到数据库，退出不会丢失。
             </Text>
-            <Space direction="vertical" size={10} style={{ width: '100%' }}>
+            <Space orientation="vertical" size={10} style={{ width: '100%' }}>
               <Button loading={renewing} icon={<SyncOutlined />} onClick={() => void renew()} block>
                 刷新登录令牌
               </Button>
@@ -975,10 +986,15 @@ export function TokenCenter(): ReactNode {
       <Card title="账本明细" style={{ marginTop: 16 }} styles={{ body: { padding: 0 } }}>
         <Table<LedgerEntry>
           rowKey="id"
-          dataSource={ledger}          pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
+          dataSource={canViewBilling ? ledger : []}          pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
           scroll={{ x: 'max-content' }}
           locale={{
-            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无账本记录，token 变动后将在此展示" />,
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={canViewBilling ? '暂无账本记录，token 变动后将在此展示' : '无权限查看账本明细'}
+              />
+            ),
           }}
           columns={[
             { title: '时间', dataIndex: 'createdAt', width: 180, render: (v: string) => dayjs(v).format('YYYY-MM-DD HH:mm:ss') },
