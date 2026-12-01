@@ -91,7 +91,7 @@ const ROLE_TONE: Record<string, string> = {
 const PERMISSION_CATALOG: { action: string; label: string; group: string }[] = [
   { action: 'quote:read', label: '查看报价与产品库', group: '报价' },
   { action: 'quote:write', label: '做报价、改产品库', group: '报价' },
-  { action: 'quote:delete', label: '删除产品与自定义品类', group: '报价' },
+  { action: 'quote:delete', label: '删除产品、自定义品类与报价单', group: '报价' },
   { action: 'order:read', label: '查看接单与客户跟进', group: '接单' },
   { action: 'order:write', label: '建单、改状态、加跟进', group: '接单' },
   { action: 'order:delete', label: '删除接单', group: '接单' },

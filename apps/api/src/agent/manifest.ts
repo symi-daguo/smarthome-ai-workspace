@@ -114,7 +114,16 @@ export const OP_PERMISSIONS: Record<string, string[]> = {
   'GET /api/quotes/{id}': ['quote:read'],
   'PATCH /api/quotes/{id}': ['quote:write'],
   'PUT /api/quotes/{id}/content': ['quote:write'],
+  'DELETE /api/quotes/{id}': ['quote:delete'],
   'GET /api/quotes/{id}/export': ['quote:read'],
+  // 报价单阶段 2（1.3.11）：定稿冻结版本、作废、客户只读链接
+  'POST /api/quotes/{id}/issue': ['quote:write'],
+  'POST /api/quotes/{id}/reopen': ['quote:write'],
+  'POST /api/quotes/{id}/void': ['quote:write'],
+  'POST /api/quotes/{id}/share': ['quote:write'],
+  'DELETE /api/quotes/{id}/share': ['quote:write'],
+  // 免鉴权：客户分享页只读，凭版本上的 shareToken
+  'GET /api/public/quotes/{token}': [],
 
   'GET /api/orders': ['order:read'],
   'POST /api/orders': ['order:write'],
@@ -359,7 +368,7 @@ export const MANIFEST: ManifestGroup[] = [
   {
     id: 'quote',
     name: '智能报价',
-    about: '从产品库选品配单、算总价、导出报价单。门店报价主流程。',
+    about: '从产品库选品配单、算总价、定稿冻结版本、发给客户只读链接、导出报价单。门店报价主流程。',
     ops: [
       { m: 'GET', p: '/api/products', d: '产品库列表（可按分类/关键词过滤）', risk: R },
       { m: 'POST', p: '/api/products/mine', d: '加一个自建产品', risk: W },
@@ -409,6 +418,17 @@ export const MANIFEST: ManifestGroup[] = [
       { m: 'PUT', p: '/api/quotes/{id}/content', d: '★ 整单替换内容（items + fees + 房间顺序 + 户型标注 + 可选 priceMode）。按 revision 乐观锁，过期返回 409 并带当前 revision', risk: W,
         q: { revision: '必传，取自详情；不匹配说明有人改过，请重读', priceMode: '选填 retail|project：改口径会连带按新口径重算行价与合计（唯一能改口径的入口）', items: '行数组，≤200 行；带 productId 由服务端快照产品信息，不带则是临时项（name 必填）', fees: '费用数组：mode=fixed 给 fixedAmountCents，mode=percent 给 rateBp', planImageAssetId: '选填，必须是本租户未删除的图片资源 id' } },
       { m: 'GET', p: '/api/quotes/{id}/export', d: '导出报价单文件（?format=csv|xls），返回文件下载；格式与页面导出的默认视图逐列对齐（页面去重与收口是阶段 3）', risk: R },
+      // —— 报价单阶段 2（1.3.11）：定稿 / 版本 / 作废 / 分享 / 删除 ——
+      { m: 'POST', p: '/api/quotes/{id}/issue', d: '定稿：冻结一个不可变版本（客户看到的就是这一版），状态置 issued。定稿后内容不可改，要改先 reopen', risk: W },
+      { m: 'POST', p: '/api/quotes/{id}/reopen', d: '把已定稿的报价单撤回为草稿以便继续改；已冻结的版本与客户手里的旧链接都保留', risk: W },
+      { m: 'POST', p: '/api/quotes/{id}/void', d: '作废：状态置 void、数据全留不可再编辑，并立即掐断全部分享链接（旧链接 404）。作废不可逆，与删除的区别是不销毁数据', risk: W,
+        q: { reason: '必填 1-200 字，写清为什么作废' } },
+      { m: 'POST', p: '/api/quotes/{id}/share', d: '★ 为最新定稿版本开通客户只读链接（无需登录即可打开，等于对外公开这张单）。已存在未过期时返回同一链接；轮换请先 DELETE 再重新开通', risk: W,
+        q: { ttlDays: '选填 1-365，链接有效期天数，默认 30；过期后旧链接 404' } },
+      { m: 'DELETE', p: '/api/quotes/{id}/share', d: '关闭该单全部分享链接，旧链接立即 404', risk: W },
+      { m: 'DELETE', p: '/api/quotes/{id}', d: '删除报价单（连同行/费用/版本），不可恢复。需要 quote:delete；留档请改用作废', risk: D,
+        q: { confirm: '必须是该单的 quoteNo（列表/详情里能直接读到），防手滑删错单' } },
+      { m: 'GET', p: '/api/public/quotes/{token}', d: '免鉴权：客户只读报价页（只含对外字段，无成本/毛利/返利/备注）。作废、过期或 token 不存在一律 404', risk: R },
     ],
   },
   {

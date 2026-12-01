@@ -3060,15 +3060,14 @@ async function main(): Promise<void> {
       `status=${toProject.status} totals=${JSON.stringify(toProject.body?.totals)} items=${JSON.stringify(toProject.body?.items)}`,
     );
 
-    // M3：整单替换成功即追加一条版本行（1.3.9 有表无写入路径）
-    const versionRows = await prisma.quoteVersion.findMany({ where: { quoteId }, orderBy: { revision: 'asc' } });
-    const v1 = versionRows.find((v) => v.revision === 1);
+    // M3（1.3.11 修订）：草稿期不再写版本快照 —— 版本只在**定稿**时冻结。
+    // 1.3.10 每次保存都追加一条，副作用是「最新版本」可能是草稿快照，
+    // 「为最新定稿版本开通分享」就会把还没给客户看过的草稿发出去。版本语义见下方阶段 2 用例。
+    const draftVersionRows = await prisma.quoteVersion.count({ where: { quoteId } });
     check(
-      'M3 整单替换追加版本行：revision / 合计 / 操作人 / 时间 / 内容快照齐全',
-      versionRows.length === 2 && versionRows[1]?.revision === 2
-        && !!v1 && v1.grandTotalCents === 79_695 && v1.createdById === memberA.userId && v1.createdAt instanceof Date
-        && (v1.snapshot as { totals?: { grandTotalCents?: number } }).totals?.grandTotalCents === 79_695,
-      `versions=${versionRows.map((v) => v.revision).join(',')}`,
+      'M3 草稿期不生成版本快照（定稿才冻结）',
+      draftVersionRows === 0,
+      `versions=${draftVersionRows}`,
     );
 
     // M4：谈定价标记看「有没有显式给」，与标准价数值相同也要标记（与页面导出的 * 同口径）
@@ -3230,6 +3229,251 @@ async function main(): Promise<void> {
       legacyReplay.body.id === quoteId && legacyReplay.body.deduped === true && legacyCount === 0,
       `body=${JSON.stringify(legacyReplay.body)} count=${legacyCount}`,
     );
+
+    // ---------- 1.3.11：阶段 2（定稿 / 版本 / 作废 / 分享 / 删除） ----------
+    // 断言全部写死金额：2 × 100 元 + 20 元固定费用 = 220 元 = 22000 分
+    {
+      const mkQuote = async (title: string) => request<{ id: string; quoteNo: string }>(base, '/api/quotes', {
+        ...authA, method: 'POST', body: JSON.stringify({ title, customerName: '分享客户', priceMode: 'retail' }),
+      });
+      const saveQuote = async (id: string, revision: number, items: unknown[], fees: unknown[] = []) =>
+        request<{ revision: number; totals: { grandTotalCents: number } }>(base, `/api/quotes/${id}/content`, {
+          ...authA, method: 'PUT', body: JSON.stringify({ revision, items, fees }),
+        });
+
+      const q2 = await mkQuote('定稿分享验证');
+      const q2save = await saveQuote(
+        q2.body.id, 0,
+        [{ productId: pA.body.id, qty: 2, room: '客厅' }],
+        [{ name: '上门安装费', mode: 'fixed', fixedAmountCents: 2_000 }],
+      );
+      check('阶段 2 报价单已保存（2×100 元 + 20 元费用 = 220 元）',
+        q2save.status === 200 && q2save.body.totals.grandTotalCents === 22_000, `status=${q2save.status}`);
+
+      const draftVersions = await prisma.quoteVersion.count({ where: { quoteId: q2.body.id } });
+      check('草稿期不生成版本快照（版本只在定稿时冻结）', draftVersions === 0, `versions=${draftVersions}`);
+
+      const shareEarly = await request<{ code?: string }>(base, `/api/quotes/${q2.body.id}/share`, {
+        ...authA, method: 'POST', body: JSON.stringify({}),
+      });
+      check('未定稿不能开通分享链接（409 QUOTE_NOT_ISSUED）',
+        shareEarly.status === 409 && shareEarly.body.code === 'QUOTE_NOT_ISSUED',
+        `status=${shareEarly.status} body=${JSON.stringify(shareEarly.body)}`);
+
+      const issue1 = await request<{ status: string; issuedAt: string | null }>(base, `/api/quotes/${q2.body.id}/issue`, {
+        ...authA, method: 'POST', body: JSON.stringify({}),
+      });
+      const v1rows = await prisma.quoteVersion.findMany({ where: { quoteId: q2.body.id } });
+      check('定稿：状态置 issued、issuedAt 有值、冻结 revision=1 版本（快照合计一致）',
+        issue1.status === 201 && issue1.body.status === 'issued' && !!issue1.body.issuedAt
+          && v1rows.length === 1 && v1rows[0].revision === 1 && v1rows[0].grandTotalCents === 22_000
+          && (v1rows[0].snapshot as { totals?: { grandTotalCents?: number } }).totals?.grandTotalCents === 22_000,
+        `status=${issue1.status} versions=${v1rows.map((v) => v.revision).join(',')}`);
+
+      const issueAgain = await request<{ code?: string }>(base, `/api/quotes/${q2.body.id}/issue`, {
+        ...authA, method: 'POST', body: JSON.stringify({}),
+      });
+      check('重复定稿被拒（409 QUOTE_NOT_DRAFT）', issueAgain.status === 409 && issueAgain.body.code === 'QUOTE_NOT_DRAFT');
+
+      const editIssued = await request<{ code?: string }>(base, `/api/quotes/${q2.body.id}/content`, {
+        ...authA, method: 'PUT', body: JSON.stringify({ revision: 1, items: [] }),
+      });
+      const patchIssued = await request<{ code?: string }>(base, `/api/quotes/${q2.body.id}`, {
+        ...authA, method: 'PATCH', body: JSON.stringify({ title: '定稿后偷偷改' }),
+      });
+      check('定稿后内容与抬头都不可改（409 QUOTE_NOT_EDITABLE）',
+        editIssued.status === 409 && editIssued.body.code === 'QUOTE_NOT_EDITABLE'
+          && patchIssued.status === 409 && patchIssued.body.code === 'QUOTE_NOT_EDITABLE',
+        `content=${editIssued.status} patch=${patchIssued.status}`);
+
+      const share1 = await request<{
+        versions: { revision: number; shareToken: string | null; sharePath: string | null; sharedAt: string | null; shareExpiresAt: string | null }[];
+      }>(base, `/api/quotes/${q2.body.id}/share`, { ...authA, method: 'POST', body: JSON.stringify({ ttlDays: 7 }) });
+      const sv1 = share1.body.versions.find((v) => v.revision === 1);
+      check('开通分享：token 挂在已定稿版本上、路径可拼、有效期 7 天',
+        share1.status === 201 && !!sv1?.shareToken && sv1.sharePath === `/share/quote/${sv1.shareToken}`
+          && !!sv1.shareExpiresAt && !!sv1.sharedAt
+          && Math.abs(new Date(sv1.shareExpiresAt).getTime() - new Date(sv1.sharedAt).getTime() - 7 * 86400_000) < 5_000,
+        `status=${share1.status} v1=${JSON.stringify(sv1)}`);
+      const token1 = sv1?.shareToken as string;
+
+      const shareAgain = await request<{ versions: { revision: number; shareToken: string | null }[] }>(
+        base, `/api/quotes/${q2.body.id}/share`, { ...authA, method: 'POST', body: JSON.stringify({}) });
+      check('重复点分享返回同一链接（幂等，不让客户手里的链接失效）',
+        shareAgain.body.versions.find((v) => v.revision === 1)?.shareToken === token1);
+
+      const pub1 = await request<{ revision: number; totals: { grandTotalCents: number }; items: unknown[] }>(
+        base, `/api/public/quotes/${token1}`);
+      const pub1Raw = JSON.stringify(pub1.body);
+      check('公开页免鉴权可读：返回 v1 的金额与行数',
+        pub1.status === 200 && pub1.body.revision === 1
+          && pub1.body.totals.grandTotalCents === 22_000 && pub1.body.items.length === 1,
+        `status=${pub1.status} body=${pub1Raw.slice(0, 160)}`);
+      const internalKeys = [
+        'costTotalCents', 'profitCents', 'rebate', 'costUnitPriceCents', 'costSubtotalCents',
+        'listUnitPriceCents', 'barcode', 'snRule', 'note', 'orderId', 'createdById', 'customerPhone',
+      ];
+      check('公开页不含任何内部字段（按键名断言，不靠眼看）',
+        internalKeys.every((k) => !pub1Raw.includes(`"${k}"`)),
+        internalKeys.filter((k) => pub1Raw.includes(`"${k}"`)).join(','));
+      check('公开页禁止缓存（价格与作废状态会变）', pub1.headers.get('cache-control') === 'no-store');
+
+      // 撤回 → 改稿：客户手里的旧链接必须仍然指向 v1
+      const reopened = await request<{ status: string; issuedAt: string | null }>(base, `/api/quotes/${q2.body.id}/reopen`, {
+        ...authA, method: 'POST', body: JSON.stringify({}),
+      });
+      check('撤回为草稿：状态 draft、issuedAt 清空',
+        reopened.status === 201 && reopened.body.status === 'draft' && reopened.body.issuedAt === null);
+      const editAfterReopen = await saveQuote(q2.body.id, 1, [{ productId: pA.body.id, qty: 1, room: '客厅' }]);
+      check('撤回后可继续改稿（revision +1、金额改为 100 元）',
+        editAfterReopen.status === 200 && editAfterReopen.body.revision === 2
+          && editAfterReopen.body.totals.grandTotalCents === 10_000);
+      const pubAfterEdit = await request<{ revision: number; totals: { grandTotalCents: number }; items: unknown[] }>(
+        base, `/api/public/quotes/${token1}`);
+      check('改稿后客户手里的旧链接内容不变（仍是 v1、220 元）',
+        pubAfterEdit.status === 200 && pubAfterEdit.body.revision === 1
+          && pubAfterEdit.body.totals.grandTotalCents === 22_000 && pubAfterEdit.body.items.length === 1,
+        `body=${JSON.stringify(pubAfterEdit.body).slice(0, 160)}`);
+
+      const issue2 = await request(base, `/api/quotes/${q2.body.id}/issue`, { ...authA, method: 'POST', body: JSON.stringify({}) });
+      const share2 = await request<{ versions: { revision: number; shareToken: string | null }[] }>(
+        base, `/api/quotes/${q2.body.id}/share`, { ...authA, method: 'POST', body: JSON.stringify({}) });
+      const v2token = share2.body.versions.find((v) => v.revision === 2)?.shareToken as string;
+      check('重新定稿生成 v2 版本并轮换出新链接（v1 的链接保留）',
+        issue2.status === 201 && !!v2token && v2token !== token1
+          && share2.body.versions.find((v) => v.revision === 1)?.shareToken === token1
+          && (await request(base, `/api/public/quotes/${token1}`)).status === 200);
+
+      const unshare = await request<{ closed: number }>(base, `/api/quotes/${q2.body.id}/share`, { ...authA, method: 'DELETE' });
+      check('关闭分享：全部版本链接立即 404',
+        unshare.status === 200 && unshare.body.closed === 2
+          && (await request(base, `/api/public/quotes/${token1}`)).status === 404
+          && (await request(base, `/api/public/quotes/${v2token}`)).status === 404,
+        `closed=${unshare.body.closed}`);
+
+      // 作废：需原因；作废即掐断链接
+      const share3 = await request<{ versions: { revision: number; shareToken: string | null }[] }>(
+        base, `/api/quotes/${q2.body.id}/share`, { ...authA, method: 'POST', body: JSON.stringify({}) });
+      const token3 = share3.body.versions.find((v) => v.revision === 2)?.shareToken as string;
+      const voidNoReason = await request(base, `/api/quotes/${q2.body.id}/void`, {
+        ...authA, method: 'POST', body: JSON.stringify({ reason: '   ' }),
+      });
+      check('作废必须写原因（空白原因 400）', voidNoReason.status === 400);
+      const voided = await request<{ status: string; voidReason: string; versions: { shareToken: string | null }[] }>(
+        base, `/api/quotes/${q2.body.id}/void`, { ...authA, method: 'POST', body: JSON.stringify({ reason: '客户改主意了' }) });
+      check('作废：状态 void、原因落库、全部分享链接被掐断',
+        voided.status === 201 && voided.body.status === 'void' && voided.body.voidReason === '客户改主意了'
+          && voided.body.versions.every((v) => v.shareToken === null)
+          && (await request(base, `/api/public/quotes/${token3}`)).status === 404);
+      const voidAgain = await request<{ code?: string }>(base, `/api/quotes/${q2.body.id}/void`, {
+        ...authA, method: 'POST', body: JSON.stringify({ reason: '再作废一次' }),
+      });
+      check('重复作废被拒（409 QUOTE_ALREADY_VOID）', voidAgain.status === 409 && voidAgain.body.code === 'QUOTE_ALREADY_VOID');
+      const reopenVoid = await request(base, `/api/quotes/${q2.body.id}/reopen`, { ...authA, method: 'POST', body: JSON.stringify({}) });
+      check('作废单不可撤回（409 QUOTE_NOT_ISSUED）', reopenVoid.status === 409);
+
+      // 分享链接的**时间维度过期**：读接口判定，不跑定时任务
+      const q3 = await mkQuote('分享过期验证');
+      await saveQuote(q3.body.id, 0, [{ productId: pA.body.id, qty: 1 }]);
+      await request(base, `/api/quotes/${q3.body.id}/issue`, { ...authA, method: 'POST', body: JSON.stringify({}) });
+      const shareTtl = await request<{ versions: { shareToken: string | null }[] }>(base, `/api/quotes/${q3.body.id}/share`, {
+        ...authA, method: 'POST', body: JSON.stringify({ ttlDays: 1 }),
+      });
+      const ttlToken = shareTtl.body.versions[0]?.shareToken as string;
+      check('分享链接可按天设有效期（ttlDays=1 时立即可读）',
+        !!ttlToken && (await request(base, `/api/public/quotes/${ttlToken}`)).status === 200);
+      // 把到期时间直接拨到过去：不为测试加时间伪造接口，也不真的等一天
+      await prisma.quoteVersion.updateMany({
+        where: { quoteId: q3.body.id }, data: { shareExpiresAt: new Date(Date.now() - 1_000) },
+      });
+      check('链接过期后公开页 404（过期在读接口判定）',
+        (await request(base, `/api/public/quotes/${ttlToken}`)).status === 404);
+      const reshare = await request<{ versions: { shareToken: string | null }[] }>(base, `/api/quotes/${q3.body.id}/share`, {
+        ...authA, method: 'POST', body: JSON.stringify({}),
+      });
+      const newTtlToken = reshare.body.versions[0]?.shareToken as string;
+      check('过期后重新开通得到新链接（旧 token 仍 404）',
+        !!newTtlToken && newTtlToken !== ttlToken
+          && (await request(base, `/api/public/quotes/${ttlToken}`)).status === 404
+          && (await request(base, `/api/public/quotes/${newTtlToken}`)).status === 200);
+
+      // 跨租户：拿别人的 id 做任何动作都必须 404（不返回 403，不泄漏资源是否存在）
+      const phoneB = randomPhone();
+      const regB = await request<{ token: string }>(base, '/api/auth/register', {
+        method: 'POST', body: JSON.stringify({ phone: phoneB, password: 'Test@12345', displayName: '报价阶段2跨租户' }),
+      });
+      const authB2 = { headers: { Authorization: `Bearer ${regB.body.token}` } };
+      check('跨租户：读详情 / 定稿 / 分享 / 删除一律 404',
+        (await request(base, `/api/quotes/${q3.body.id}`, authB2)).status === 404
+          && (await request(base, `/api/quotes/${q3.body.id}/issue`, { ...authB2, method: 'POST', body: '{}' })).status === 404
+          && (await request(base, `/api/quotes/${q3.body.id}/share`, { ...authB2, method: 'POST', body: '{}' })).status === 404
+          && (await request(base, `/api/quotes/${q3.body.id}`, {
+            ...authB2, method: 'DELETE', body: JSON.stringify({ confirm: 'whatever' }),
+          })).status === 404);
+
+      // 越权：公开 token 只是「读这一版」的凭证，不能反过来当登录态用
+      check('公开 token 不能当鉴权凭证调内部接口（401）',
+        (await request(base, `/api/quotes/${q3.body.id}`, {
+          headers: { Authorization: `Bearer ${newTtlToken}` },
+        })).status === 401);
+
+      // 三身份：财务只读 / 销售可写不可删 / 管理员全权
+      const financeId = (await prisma.role.findUniqueOrThrow({ where: { key: 'finance' } })).id;
+      await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: financeId } });
+      const finAuth = { headers: { Authorization: `Bearer ${relogin.body.token}` } };
+      check('财务（仅 quote:read）：能读详情，定稿/分享/作废/删除全部 403',
+        (await request(base, `/api/quotes/${q3.body.id}`, finAuth)).status === 200
+          && (await request(base, `/api/quotes/${q3.body.id}/issue`, { ...finAuth, method: 'POST', body: '{}' })).status === 403
+          && (await request(base, `/api/quotes/${q3.body.id}/share`, { ...finAuth, method: 'POST', body: '{}' })).status === 403
+          && (await request(base, `/api/quotes/${q3.body.id}/void`, {
+            ...finAuth, method: 'POST', body: JSON.stringify({ reason: '财务不该能作废' }),
+          })).status === 403
+          && (await request(base, `/api/quotes/${q3.body.id}`, {
+            ...finAuth, method: 'DELETE', body: JSON.stringify({ confirm: 'x' }),
+          })).status === 403);
+
+      const salesId = (await prisma.role.findUniqueOrThrow({ where: { key: 'sales' } })).id;
+      await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: salesId } });
+      const salesAuth = { headers: { Authorization: `Bearer ${relogin.body.token}` } };
+      const q4 = await mkQuote('销售定稿验证');
+      const salesIssue = await request(base, `/api/quotes/${q4.body.id}/issue`, { ...salesAuth, method: 'POST', body: '{}' });
+      const salesDel = await request(base, `/api/quotes/${q4.body.id}`, {
+        ...salesAuth, method: 'DELETE', body: JSON.stringify({ confirm: q4.body.quoteNo }),
+      });
+      check('销售（quote:write 无 quote:delete）：能定稿、不能删除（403）',
+        salesIssue.status === 201 && salesDel.status === 403,
+        `issue=${salesIssue.status} delete=${salesDel.status}`);
+      await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: originalRoleId } });
+
+      // 删除：确认串必须是单号；删后主表与子表全部清空；动作进审计（含自动快照）
+      const wrongConfirm = await request<{ message?: string }>(base, `/api/quotes/${q4.body.id}`, {
+        ...authA, method: 'DELETE', body: JSON.stringify({ confirm: 'Q000000000000' }),
+      });
+      check('删除确认串不匹配 400，并提示正确单号',
+        wrongConfirm.status === 400
+          && (wrongConfirm.body.message ?? '').includes('CONFIRM_MISMATCH')
+          && (wrongConfirm.body.message ?? '').includes(q4.body.quoteNo));
+      const delOk = await request<{ ok: boolean; irreversible: boolean }>(base, `/api/quotes/${q4.body.id}`, {
+        ...authA, method: 'DELETE', body: JSON.stringify({ confirm: q4.body.quoteNo }),
+      });
+      const gone = await prisma.quote.findUnique({ where: { id: q4.body.id } });
+      const orphanItems = await prisma.quoteItem.count({ where: { quoteId: q4.body.id } });
+      const orphanVersions = await prisma.quoteVersion.count({ where: { quoteId: q4.body.id } });
+      check('删除：明确返回不可逆，主表与行/费用/版本一并清空',
+        delOk.status === 200 && delOk.body.ok === true && delOk.body.irreversible === true
+          && gone === null && orphanItems === 0 && orphanVersions === 0,
+        `status=${delOk.status} gone=${!!gone} items=${orphanItems}`);
+      const auditRow = await prisma.auditLog.findFirst({
+        where: { tenantId: tenantA, method: 'DELETE', path: `/api/quotes/${q4.body.id}` },
+        orderBy: { createdAt: 'desc' },
+      });
+      check('删除动作进审计（成功状态码 + 自动快照 id）',
+        !!auditRow && auditRow.ok === true && auditRow.statusCode === 200 && !!auditRow.snapshotId,
+        `audit=${JSON.stringify(auditRow && { ok: auditRow.ok, status: auditRow.statusCode, snap: auditRow.snapshotId })}`);
+
+      await prisma.quote.deleteMany({ where: { id: { in: [q2.body.id, q3.body.id] } } });
+      await prisma.auditLog.deleteMany({ where: { tenantId: tenantA, path: `/api/quotes/${q4.body.id}` } });
+    }
 
     // 清理本块造的数据（阶段 1 没有删除端点，直接走库）
     await prisma.idempotencyRecord.deleteMany({ where: { tenantId: tenantA, key: { in: [`quote-create:${inFlightKey}`, legacyKey] } } });

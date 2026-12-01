@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import type { Response } from 'express';
 import type { AuthProfile } from '../auth/auth.service.js';
@@ -11,25 +11,32 @@ import { QuotesService, QuoteCreateInFlightException } from './quotes.service.js
 import {
   quoteContentSchema,
   quoteCreateSchema,
+  quoteDeleteSchema,
   quoteExportQuerySchema,
   quoteListQuerySchema,
   quotePatchSchema,
+  quoteShareSchema,
+  quoteVoidSchema,
   type QuoteContentDto,
   type QuoteCreateDto,
+  type QuoteDeleteDto,
   type QuoteExportQueryDto,
   type QuoteListQueryDto,
   type QuotePatchDto,
+  type QuoteShareDto,
+  type QuoteVoidDto,
 } from './quotes.schemas.js';
 
 /**
- * 门店报价单（阶段 1：保存 + 按订单/客户查历史 + 导出）。
+ * 门店报价单（阶段 1：保存/历史/导出；阶段 2：定稿/撤回/作废/分享/删除）。
  *
  * 权限三档分离：看用 quote:read（财务只看不改价）、改用 quote:write、
- * 删用 quote:delete（阶段 2 才开删除端点，权限点已在 1.3.2 就位）。
+ * 删用 quote:delete（只有 tenant_admin 默认具备）。
  * 数据按租户隔离，跨租户一律 404。
  *
  * 计价口径只能通过 `PUT /{id}/content` 改（整单替换时连带重算）；
  * `PATCH /{id}` 只改抬头，传 priceMode 会被 400 拒绝（1.3.10）。
+ * 定稿后内容不可改，要改先 reopen（1.3.11）。
  */
 @UseGuards(AuthGuard('jwt'), TenantGuard, PermissionsGuard)
 @Controller('quotes')
@@ -118,5 +125,88 @@ export class QuotesController {
     @Body(new ZodValidationPipe(quoteContentSchema)) dto: QuoteContentDto,
   ) {
     return this.quotes.replaceContent(user.activeTenantId as string, user.id, id, dto);
+  }
+
+  /**
+   * 定稿：冻结一个不可变版本，状态置 issued。
+   * 之后内容只读 —— 客户手里那一版必须能原样重放，草稿态才允许改。
+   */
+  @RequirePermissions('quote:write')
+  @Post(':id/issue')
+  issue(@CurrentUser() user: AuthProfile & { activeTenantId?: string }, @Param('id') id: string) {
+    return this.quotes.issue(user.activeTenantId as string, user.id, id);
+  }
+
+  /** 撤回：已定稿 → 草稿，可继续改；旧版本快照与客户链接保留 */
+  @RequirePermissions('quote:write')
+  @Post(':id/reopen')
+  reopen(@CurrentUser() user: AuthProfile & { activeTenantId?: string }, @Param('id') id: string) {
+    return this.quotes.reopen(user.activeTenantId as string, user.id, id);
+  }
+
+  /**
+   * 作废：数据全留、状态置 void，并立即掐断全部分享链接。
+   * 与删除的分工：作废可查可对账，删除是物理抹除。
+   */
+  @RequirePermissions('quote:write')
+  @Post(':id/void')
+  voidQuote(
+    @CurrentUser() user: AuthProfile & { activeTenantId?: string },
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(quoteVoidSchema)) dto: QuoteVoidDto,
+  ) {
+    return this.quotes.voidQuote(user.activeTenantId as string, user.id, id, dto.reason);
+  }
+
+  /** 为最新定稿版本开通/复用客户只读链接（可带 ttlDays，默认 30 天） */
+  @RequirePermissions('quote:write')
+  @Post(':id/share')
+  share(
+    @CurrentUser() user: AuthProfile & { activeTenantId?: string },
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(quoteShareSchema)) dto: QuoteShareDto,
+  ) {
+    return this.quotes.share(user.activeTenantId as string, user.id, id, dto);
+  }
+
+  /** 关闭该单全部分享链接：旧链接立即 404 */
+  @RequirePermissions('quote:write')
+  @Delete(':id/share')
+  unshare(@CurrentUser() user: AuthProfile & { activeTenantId?: string }, @Param('id') id: string) {
+    return this.quotes.unshare(user.activeTenantId as string, id);
+  }
+
+  /**
+   * 物理删除（连同行/费用/版本），不可恢复，需要 quote:delete。
+   * confirm 必须是该单的报价单号：单号是人可读、界面上直接看得到的值，比随机 id 片段更能防手滑。
+   */
+  @RequirePermissions('quote:delete')
+  @Delete(':id')
+  remove(
+    @CurrentUser() user: AuthProfile & { activeTenantId?: string },
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(quoteDeleteSchema)) dto: QuoteDeleteDto,
+  ) {
+    return this.quotes.remove(user.activeTenantId as string, id, dto.confirm);
+  }
+}
+
+/**
+ * 客户只读分享页（免鉴权，凭版本上的 shareToken）。
+ *
+ * **必须是独立 controller**：写进主控制器会被 `@Get(':id')` 抢先匹配
+ * （`manifest.ts` 里已为方案页踩过同一个坑）。
+ *
+ * 只返回冻结版本 + 白名单字段；作废/过期/未知 token 一律 404，
+ * 且 `no-store` —— 价格与作废状态会变，缓存会让客户看到过期价。
+ */
+@Controller('public/quotes')
+export class PublicQuotesController {
+  constructor(private readonly quotes: QuotesService) {}
+
+  @Get(':token')
+  async view(@Param('token') token: string, @Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.quotes.publicView(token);
   }
 }

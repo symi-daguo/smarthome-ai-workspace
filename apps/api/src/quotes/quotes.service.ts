@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { IdempotencyService } from '../common/idempotency.service.js';
 import { isUniqueViolation } from '../common/prisma-error.js';
 import { PrismaService } from '../prisma/prisma.module.js';
@@ -20,11 +21,13 @@ import {
 import { buildCsv, buildXls, exportFileName, type ExportFee, type ExportItem, type QuoteExportInput } from './quote-export.service.js';
 import {
   QUOTE_MAX_ITEMS,
+  QUOTE_SHARE_DEFAULT_TTL_DAYS,
   type QuoteContentDto,
   type QuoteCreateDto,
   type QuoteItemDto,
   type QuoteListQueryDto,
   type QuotePatchDto,
+  type QuoteShareDto,
 } from './quotes.schemas.js';
 
 /**
@@ -33,6 +36,27 @@ import {
  */
 function quoteCreateKey(clientRequestId?: string): string | undefined {
   return clientRequestId ? `quote-create:${clientRequestId}` : undefined;
+}
+
+/**
+ * 客户只读分享页路径。
+ *
+ * 只给相对路径，不猜部署域名：同一个后端可能挂在局域网、公网、反代子路径下，
+ * 由调用方（前端或 Agent）自己拼基地址才不会拼出一台客户打不开的域名。
+ */
+function sharePathOf(token: string): string {
+  return `/share/quote/${token}`;
+}
+
+/**
+ * 分享链接是否已过期。
+ *
+ * NULL = 不自动过期。判定放在**读接口**（公开 GET 命中过期即 404），
+ * 不起定时任务 —— 定时任务要管进程生命周期、多实例还要防重入，
+ * 而读时比一次时间戳是零成本。
+ */
+function isShareExpired(at: Date | null): boolean {
+  return !!at && at.getTime() <= Date.now();
 }
 
 /**
@@ -83,6 +107,31 @@ interface ResolvedFee extends CalcFee {
   sortOrder: number;
 }
 
+/**
+ * QuoteVersion.snapshot 的结构（读公开页时用）。
+ *
+ * 全部可选：快照是历史数据，可能由早期版本写入或被手工改过，
+ * 读的时候一律按「缺字段给默认值」处理，绝不因为一条脏快照让公开页 500。
+ */
+interface QuoteSnapshot {
+  title?: string;
+  customerName?: string;
+  priceMode?: string;
+  currency?: string;
+  revision?: number;
+  items?: {
+    name?: string; spec?: string; unit?: string; qty?: number;
+    unitPriceCents?: number; subtotalCents?: number; room?: string;
+  }[];
+  fees?: {
+    name?: string; mode?: string; rateBp?: number; fixedAmountCents?: number; amountCents?: number;
+  }[];
+  totals?: {
+    deviceSubtotalCents?: number; feeTotalCents?: number; grandTotalCents?: number; deviceCount?: number;
+  };
+  planLabels?: unknown;
+}
+
 /** 详情里返回的聚合（含给人读的 display，Agent 不必自己除 100） */
 function totalsOf(quote: {
   deviceSubtotalCents: number; feeTotalCents: number; grandTotalCents: number;
@@ -109,7 +158,8 @@ function jsonArray<T>(raw: unknown): T[] {
 }
 
 /**
- * 报价单服务（阶段 1：建表 + 保存 + 按订单/客户查历史 + 导出）。
+ * 报价单服务（阶段 1：建表 + 保存 + 按订单/客户查历史 + 导出；
+ * 阶段 2：定稿冻结版本 / 撤回 / 作废 / 客户只读链接 / 删除）。
  *
  * 权限与租户隔离沿用 orders.service 的口径：跨租户一律 404（不返回 403，不泄漏资源是否存在）。
  * 金额一律由 quote-calc.ts 算，本文件不出现任何自己的金额公式。
@@ -129,7 +179,11 @@ export class QuotesService {
         fees: { orderBy: { sortOrder: 'asc' } },
         versions: {
           orderBy: { revision: 'desc' },
-          select: { revision: true, grandTotalCents: true, createdAt: true, sharedAt: true },
+          select: {
+            id: true,
+            revision: true, grandTotalCents: true, createdAt: true,
+            sharedAt: true, shareToken: true, shareExpiresAt: true,
+          },
         },
       },
     });
@@ -156,6 +210,7 @@ export class QuotesService {
       createdAt: quote.createdAt,
       updatedAt: quote.updatedAt,
       issuedAt: quote.issuedAt,
+      voidAt: quote.voidAt,
       voidReason: quote.voidReason,
       items: quote.items.map((it) => ({
         id: it.id,
@@ -198,6 +253,10 @@ export class QuotesService {
         grandTotalCents: v.grandTotalCents,
         createdAt: v.createdAt,
         sharedAt: v.sharedAt,
+        // 分享 token 只在内网鉴权接口返回；公开接口按白名单投影，见 publicView
+        shareToken: v.shareToken,
+        sharePath: v.shareToken ? sharePathOf(v.shareToken) : null,
+        shareExpiresAt: v.shareExpiresAt,
       })),
     };
   }
@@ -257,6 +316,23 @@ export class QuotesService {
       rows: page,
       nextCursor: rows.length > limit && last ? `${last.updatedAt.toISOString()}|${last.id}` : null,
     };
+  }
+
+  /**
+   * 只有草稿可以改内容 / 改抬头（1.3.11）。
+   *
+   * 定稿之后客户手里已经有一份按当时内容冻结的版本，再让行价悄悄变，
+   * 就会出现「同一张单，客户看到 796.95、店员屏幕上是 700」——
+   * 改已定稿的单必须先 reopen（旧版本快照保留），这是这套状态机存在的理由。
+   */
+  private assertDraft(status: string, action: string): void {
+    if (status === 'draft') return;
+    throw new ConflictException({
+      code: 'QUOTE_NOT_EDITABLE',
+      message: `报价单当前状态是 ${status}，不能${action}；${
+        status === 'issued' ? '请先调用 POST /api/quotes/{id}/reopen 撤回为草稿' : '作废单不可再编辑'
+      }`,
+    });
   }
 
   detail(tenantId: string, id: string) {
@@ -366,8 +442,10 @@ export class QuotesService {
    * 那边在同一事务里按新口径重算并 +1 revision。schema 已给出可读的 400。
    */
   async updateHeader(tenantId: string, userId: string, id: string, dto: QuotePatchDto) {
+    const existing = await this.mustGet(tenantId, id);
+    this.assertDraft(existing.status, '改抬头');
     const r = await this.prisma.quote.updateMany({
-      where: { id, tenantId },
+      where: { id, tenantId, status: 'draft' },
       data: {
         ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
         ...(dto.customerName !== undefined ? { customerName: dto.customerName.trim() } : {}),
@@ -375,7 +453,13 @@ export class QuotesService {
         updatedById: userId,
       },
     });
-    if (r.count === 0) throw new NotFoundException('QUOTE_NOT_FOUND');
+    if (r.count === 0) {
+      // 读到草稿之后被并发定稿：不能静默写进已定稿的单
+      const now = await this.prisma.quote.findFirst({ where: { id, tenantId }, select: { status: true } });
+      if (!now) throw new NotFoundException('QUOTE_NOT_FOUND');
+      this.assertDraft(now.status, '改抬头');
+      throw new ConflictException({ code: 'QUOTE_UPDATE_CONFLICT', message: '报价单刚被修改，请重新读取后再试' });
+    }
     return this.detail(tenantId, id);
   }
 
@@ -463,6 +547,7 @@ export class QuotesService {
    */
   async replaceContent(tenantId: string, userId: string, id: string, dto: QuoteContentDto) {
     const existing = await this.mustGet(tenantId, id);
+    this.assertDraft(existing.status, '改内容');
     const priceMode = (dto.priceMode ?? existing.priceMode) as QuotePriceMode;
     const items = await this.resolveItems(tenantId, priceMode, dto.items);
 
@@ -488,14 +573,13 @@ export class QuotesService {
     const planImageAssetId = dto.planImageAssetId === undefined
       ? undefined
       : await this.resolvePlanImage(tenantId, dto.planImageAssetId);
-    const roomOrder = dto.roomOrder ?? jsonArray<string>(existing.roomOrder);
-    const planLabels = dto.planLabels ?? jsonArray<{ room: string; x: number; y: number }>(existing.planLabels);
 
     await this.prisma.$transaction(async (tx) => {
       // 用 updateMany + revision 条件做原子抢占：
-      // 先读后写之间若有人改过，这里 count=0，本次提交整单作废（不可能写出半新半旧的内容）
+      // 先读后写之间若有人改过（或有人刚好定稿），这里 count=0，
+      // 本次提交整单作废（不可能写出半新半旧的内容，也不会写进已定稿的单）
       const claimed = await tx.quote.updateMany({
-        where: { id, tenantId, revision: dto.revision },
+        where: { id, tenantId, revision: dto.revision, status: 'draft' },
         data: {
           revision: { increment: 1 },
           priceMode,
@@ -509,8 +593,10 @@ export class QuotesService {
       if (claimed.count === 0) {
         // 冲突时**重读**当前 revision 再回报（1.3.10）。
         // 回开事务前读到的旧值，会让调用方照着提示重提、又撞一次 409（1.3.9 的 bug）。
-        const now = await tx.quote.findFirst({ where: { id, tenantId }, select: { revision: true } });
+        const now = await tx.quote.findFirst({ where: { id, tenantId }, select: { revision: true, status: true } });
         if (!now) throw new NotFoundException('QUOTE_NOT_FOUND');
+        // 状态变了优先报状态：此时提示「revision 冲突、请重试」会把调用方带进死循环
+        this.assertDraft(now.status, '改内容');
         throw new ConflictException({
           code: 'QUOTE_REVISION_CONFLICT',
           message: `报价单已被修改（当前 revision=${now.revision}），请重新读取后再提交`,
@@ -538,40 +624,297 @@ export class QuotesService {
           })),
         });
       }
-      // 版本快照：整单替换成功即追加一条（1.3.10）。
-      // 1.3.9 建了 QuoteVersion 表却没有任何写入路径，详情里的「版本摘要」永远是空的。
-      // 本版只补「内容快照 / revision / 操作人 / 时间」；阶段 2 的定稿与分享链接不做。
-      await tx.quoteVersion.create({
-        data: {
-          tenantId,
-          quoteId: id,
-          revision: dto.revision + 1,
-          priceMode,
-          currency: existing.currency,
-          grandTotalCents: totals.grandTotalCents,
-          createdById: userId,
-          snapshot: {
-            title: existing.title,
-            customerName: existing.customerName,
-            customerPhone: existing.customerPhone,
-            priceMode,
-            currency: existing.currency,
-            revision: dto.revision + 1,
-            items,
-            fees,
-            totals,
-            planImageAssetId: planImageAssetId !== undefined ? planImageAssetId : existing.planImageAssetId,
-            roomOrder,
-            planLabels,
-          } as unknown as Prisma.InputJsonValue,
-        },
-      });
+      // 这里**不再**写版本快照（1.3.11 起）：版本只在定稿时冻结。
+      // 1.3.10 曾在每次保存时追加一条，副作用是「最新版本」可能是草稿快照，
+      // 「为最新定稿版本开通分享」就会把草稿发给客户。版本语义见 issue()。
     });
 
     return this.detail(tenantId, id);
   }
 
   /**
+   * 冻结一份版本快照（定稿专用）。
+   *
+   * 存整份 JSON 而不是指向 QuoteItem 行：行是就地修改的，指向行等于没冻结。
+   * 快照里保留成本/返利等内部字段（供将来内部版导出原样重放），
+   * 但公开接口**按白名单投影**，不会把内部字段带出去（见 publicView）。
+   */
+  private freezeSnapshot(quote: Awaited<ReturnType<QuotesService['mustGet']>>): Prisma.InputJsonValue {
+    return {
+      title: quote.title,
+      customerName: quote.customerName,
+      customerPhone: quote.customerPhone,
+      priceMode: quote.priceMode,
+      currency: quote.currency,
+      revision: quote.revision,
+      items: quote.items.map((it) => ({
+        name: it.name,
+        sku: it.sku,
+        barcode: it.barcode,
+        snRule: it.snRule,
+        spec: it.spec,
+        category: it.category,
+        unit: it.unit,
+        warranty: it.warranty,
+        pricingMode: it.pricingMode,
+        qty: it.qty,
+        listUnitPriceCents: it.listUnitPriceCents,
+        unitPriceCents: it.unitPriceCents,
+        priceOverridden: it.priceOverridden,
+        costUnitPriceCents: it.costUnitPriceCents,
+        rebateL1Bp: it.rebateL1Bp,
+        rebateL2Bp: it.rebateL2Bp,
+        rebateDesignerBp: it.rebateDesignerBp,
+        subtotalCents: it.subtotalCents,
+        costSubtotalCents: it.costSubtotalCents,
+        room: it.room,
+        note: it.note,
+        sortOrder: it.sortOrder,
+      })),
+      fees: quote.fees.map((f) => ({
+        name: f.name,
+        mode: f.mode,
+        fixedAmountCents: f.fixedAmountCents,
+        rateBp: f.rateBp,
+        amountCents: f.amountCents,
+        sortOrder: f.sortOrder,
+      })),
+      totals: totalsOf(quote),
+      planImageAssetId: quote.planImageAssetId,
+      planLabels: jsonArray(quote.planLabels),
+      roomOrder: jsonArray<string>(quote.roomOrder),
+    } as unknown as Prisma.InputJsonValue;
+  }
+
+  /**
+   * 定稿：草稿 → issued，并冻结一个不可变版本。
+   *
+   * 冻结放在**事务里**：状态与版本必须同时成立。只改状态不建版本，客户链接就没有可重放的内容；
+   * 只建版本不改状态，草稿还能继续改，版本与当前内容立刻脱节。
+   *
+   * 同一 revision 的版本只冻结一次：`reopen` 后没改内容又定稿时复用原版本行 ——
+   * 那一行的 token 可能已经发给客户，重建会让旧链接失效。
+   */
+  async issue(tenantId: string, userId: string, id: string) {
+    const quote = await this.mustGet(tenantId, id);
+    if (quote.status !== 'draft') {
+      throw new ConflictException({
+        code: 'QUOTE_NOT_DRAFT',
+        message: `只有草稿可以定稿（当前 status=${quote.status}）`,
+      });
+    }
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      // 条件更新做原子抢占：并发两次定稿只有一次生效
+      const claimed = await tx.quote.updateMany({
+        where: { id, tenantId, status: 'draft' },
+        data: { status: 'issued', issuedAt: now, updatedById: userId },
+      });
+      if (claimed.count === 0) {
+        throw new ConflictException({ code: 'QUOTE_NOT_DRAFT', message: '报价单已被定稿或状态已变化，请重新读取' });
+      }
+      const exists = await tx.quoteVersion.findUnique({
+        where: { quoteId_revision: { quoteId: id, revision: quote.revision } },
+        select: { id: true },
+      });
+      if (!exists) {
+        await tx.quoteVersion.create({
+          data: {
+            tenantId,
+            quoteId: id,
+            revision: quote.revision,
+            priceMode: quote.priceMode,
+            currency: quote.currency,
+            grandTotalCents: quote.grandTotalCents,
+            createdById: userId,
+            snapshot: this.freezeSnapshot(quote),
+          },
+        });
+      }
+    });
+    return this.detail(tenantId, id);
+  }
+
+  /** 撤回：issued → draft，可继续改；已冻结的版本保留（客户手里的链接仍然指向它） */
+  async reopen(tenantId: string, userId: string, id: string) {
+    const quote = await this.mustGet(tenantId, id);
+    if (quote.status !== 'issued') {
+      throw new ConflictException({
+        code: 'QUOTE_NOT_ISSUED',
+        message: `只有已定稿的报价单可以撤回为草稿（当前 status=${quote.status}）`,
+      });
+    }
+    const r = await this.prisma.quote.updateMany({
+      where: { id, tenantId, status: 'issued' },
+      data: { status: 'draft', issuedAt: null, updatedById: userId },
+    });
+    if (r.count === 0) {
+      throw new ConflictException({ code: 'QUOTE_STATUS_CHANGED', message: '报价单状态刚被改动，请重新读取后再试' });
+    }
+    return this.detail(tenantId, id);
+  }
+
+  /**
+   * 作废：数据全留、状态置 void，并立即掐断全部分享链接。
+   *
+   * 「作废」与「删除」的分工：作废是业务上「这张单不生效了」，可查、可对账；
+   * 删除是物理抹除，见 remove()。作废不可逆（void → draft 未开放）——
+   * 报价单一旦对外作废，再「复活」会让客户手里那份已作废的单重新生效，口径更乱。
+   */
+  async voidQuote(tenantId: string, userId: string, id: string, reason: string) {
+    const quote = await this.mustGet(tenantId, id);
+    if (quote.status === 'void') {
+      throw new ConflictException({ code: 'QUOTE_ALREADY_VOID', message: `报价单 ${quote.quoteNo} 已作废，无需重复操作` });
+    }
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const r = await tx.quote.updateMany({
+        where: { id, tenantId, status: { not: 'void' } },
+        data: { status: 'void', voidAt: now, voidReason: reason.trim(), updatedById: userId },
+      });
+      if (r.count === 0) {
+        throw new ConflictException({ code: 'QUOTE_ALREADY_VOID', message: '报价单刚被作废，请重新读取' });
+      }
+      // 作废后客户手里的链接必须立刻失效：连 token 一起清掉，
+      // 而不是只在读接口判状态 —— 少一条「状态忘了判」的路径
+      await tx.quoteVersion.updateMany({
+        where: { quoteId: id, tenantId },
+        data: { shareToken: null, sharedAt: null, shareExpiresAt: null },
+      });
+    });
+    return this.detail(tenantId, id);
+  }
+
+  /**
+   * 物理删除（require quote:delete）。
+   *
+   * 为什么是硬删而不是再造一套软删：仓库里方案/接单的既有语义就是硬删 + 删前自动快照
+   * （AuditInterceptor 命中 destructive 会先打整租户快照），再发明一套 deletedAt
+   * 等于让所有读路径都要记得多判一次。需要留档的场景一律走「作废」。
+   *
+   * 返回体明确写 irreversible，避免调用方把它当成可撤销操作。
+   */
+  async remove(tenantId: string, id: string, confirm: string) {
+    const quote = await this.mustGet(tenantId, id);
+    if (confirm !== quote.quoteNo) {
+      throw new BadRequestException(
+        `CONFIRM_MISMATCH：删除 ${quote.quoteNo} 需要 confirm="${quote.quoteNo}"（报价单号），收到的是 "${confirm}"`,
+      );
+    }
+    const counts = { items: quote.items.length, fees: quote.fees.length, versions: quote.versions.length };
+    // 子表由数据库外键 onDelete: Cascade 一并删除（迁移里已建约束）
+    await this.prisma.quote.delete({ where: { id } });
+    return {
+      ok: true,
+      id: quote.id,
+      quoteNo: quote.quoteNo,
+      deleted: counts,
+      irreversible: true,
+      message: '报价单已物理删除（行/费用/版本一并删除），不可恢复；需要留档请改用作废',
+    };
+  }
+
+  /**
+   * 为**最新定稿版本**开通客户只读链接。
+   *
+   * token 挂在版本上而不是报价单上：店员改稿后重新定稿会生成新版本、新 token，
+   * 客户已经收到的那条链接继续指向他当时看到的那一版（内容不变）。
+   *
+   * 已存在且未过期时返回同一 token（幂等）：界面重复点「分享」不该让客户手里的链接失效。
+   * 要作废旧链接请先 DELETE /share，再重新开通（轮换）。
+   */
+  async share(tenantId: string, userId: string, id: string, dto: QuoteShareDto) {
+    const quote = await this.mustGet(tenantId, id);
+    if (quote.status === 'void') {
+      throw new ConflictException({ code: 'QUOTE_VOID', message: '已作废的报价单不能再开通分享链接' });
+    }
+    const latest = quote.versions[0]; // mustGet 已按 revision desc 排序
+    if (!latest) {
+      throw new ConflictException({
+        code: 'QUOTE_NOT_ISSUED',
+        message: '还没有定稿版本，分享链接只指向「已经发给客户的那一版」；请先定稿',
+      });
+    }
+    if (latest.shareToken && !isShareExpired(latest.shareExpiresAt)) return this.detail(tenantId, id);
+
+    const now = new Date();
+    const ttlDays = dto.ttlDays ?? QUOTE_SHARE_DEFAULT_TTL_DAYS;
+    await this.prisma.quoteVersion.updateMany({
+      where: { id: latest.id, tenantId },
+      data: {
+        shareToken: randomUUID(),
+        sharedAt: now,
+        shareExpiresAt: new Date(now.getTime() + ttlDays * 86400_000),
+      },
+    });
+    return this.detail(tenantId, id);
+  }
+
+  /** 关闭该单全部分享链接：旧链接立即 404（token 置空，不复用） */
+  async unshare(tenantId: string, id: string) {
+    await this.mustGet(tenantId, id);
+    const r = await this.prisma.quoteVersion.updateMany({
+      where: { quoteId: id, tenantId },
+      data: { shareToken: null, sharedAt: null, shareExpiresAt: null },
+    });
+    return { ...(await this.detail(tenantId, id)), closed: r.count };
+  }
+
+  /**
+   * 免鉴权只读：按分享 token 读**冻结版本**。
+   *
+   * 白名单投影（不是黑名单）：新增内部字段时不会自动泄漏到公开页。
+   * 作废、过期、token 不存在一律 404 —— 不区分「不存在」与「失效」，
+   * 否则拿一个旧 token 就能探测出这张单曾经存在过。
+   */
+  async publicView(token: string) {
+    const version = token
+      ? await this.prisma.quoteVersion.findUnique({
+          where: { shareToken: token },
+          include: { quote: { select: { status: true } } },
+        })
+      : null;
+    if (!version || version.quote.status === 'void' || isShareExpired(version.shareExpiresAt)) {
+      throw new NotFoundException('QUOTE_SHARE_NOT_FOUND');
+    }
+
+    const snap = (version.snapshot ?? {}) as QuoteSnapshot;
+    const items = Array.isArray(snap.items) ? snap.items : [];
+    const fees = Array.isArray(snap.fees) ? snap.fees : [];
+    const totals = snap.totals ?? {};
+    return {
+      revision: version.revision,
+      title: snap.title ?? '',
+      customerName: snap.customerName ?? '',
+      priceMode: version.priceMode,
+      currency: version.currency,
+      items: items.map((it) => ({
+        name: it.name ?? '',
+        spec: it.spec ?? '',
+        unit: it.unit ?? '',
+        qty: it.qty ?? 0,
+        unitPriceCents: it.unitPriceCents ?? 0,
+        subtotalCents: it.subtotalCents ?? 0,
+        room: it.room ?? '',
+      })),
+      fees: fees.map((f) => ({
+        name: f.name ?? '',
+        mode: f.mode ?? 'fixed',
+        rateBp: f.rateBp ?? 0,
+        fixedAmountCents: f.fixedAmountCents ?? 0,
+        amountCents: f.amountCents ?? 0,
+      })),
+      totals: {
+        deviceSubtotalCents: totals.deviceSubtotalCents ?? 0,
+        feeTotalCents: totals.feeTotalCents ?? 0,
+        grandTotalCents: totals.grandTotalCents ?? version.grandTotalCents,
+        deviceCount: totals.deviceCount ?? 0,
+      },
+      planLabels: Array.isArray(snap.planLabels) ? snap.planLabels : [],
+      issuedAt: version.createdAt,
+    };
+  }
+   /**
    * 金额与件数写库前的 int4 判定。
    *
    * 入参 schema 只把**单个金额**收到业务上限；「单价 × 数量 × 行数」仍可能把行小计、

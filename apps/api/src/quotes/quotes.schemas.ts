@@ -149,6 +149,43 @@ export const quoteExportQuerySchema = z.object({
   format: z.enum(['csv', 'xls']).optional(),
 });
 
+/**
+ * 作废：必须写清原因。
+ *
+ * 作废与删除的语义分工就在这里体现 —— 作废保留全部数据（只是不再生效），
+ * 所以「为什么作废」是唯一需要人补的信息；删除是物理删除，见 quoteDeleteSchema。
+ */
+export const quoteVoidSchema = z.object({
+  reason: z.string().trim().min(1).max(200),
+});
+
+/**
+ * 删除：确认串必须是该单的 quoteNo（不是 id 前 8 位）。
+ *
+ * 单号是人可读、界面上直接看得到的值，店员与 Agent 都能复述；
+ * 用可读值做确认串比用随机 id 片段更能防「手滑删错单」。
+ */
+export const quoteDeleteSchema = z.object({
+  confirm: z.string().trim().min(1).max(40),
+});
+
+/** 分享链接有效期（天）：默认 30 天，上限 1 年 */
+export const QUOTE_SHARE_DEFAULT_TTL_DAYS = 30;
+export const QUOTE_SHARE_MAX_TTL_DAYS = 365;
+
+/**
+ * 开通分享链接。不传 ttlDays 用默认 30 天。
+ *
+ * 为什么要有有效期：链接一旦发给客户就可以被转发，收不回来；
+ * 只能靠自然过期兜住「半年前那条链接还在被人打开」这种情形。
+ */
+export const quoteShareSchema = z
+  .object({
+    ttlDays: z.number().int().min(1).max(QUOTE_SHARE_MAX_TTL_DAYS).optional(),
+  })
+  // 不带请求体也允许（等价于全部取默认）：分享是幂等动作，重复点不该报错
+  .default({});
+
 export type QuoteCreateDto = z.infer<typeof quoteCreateSchema>;
 export type QuotePatchDto = z.infer<typeof quotePatchSchema>;
 export type QuoteItemDto = z.infer<typeof quoteItemSchema>;
@@ -156,3 +193,6 @@ export type QuoteFeeDto = z.infer<typeof quoteFeeSchema>;
 export type QuoteContentDto = z.infer<typeof quoteContentSchema>;
 export type QuoteListQueryDto = z.infer<typeof quoteListQuerySchema>;
 export type QuoteExportQueryDto = z.infer<typeof quoteExportQuerySchema>;
+export type QuoteVoidDto = z.infer<typeof quoteVoidSchema>;
+export type QuoteDeleteDto = z.infer<typeof quoteDeleteSchema>;
+export type QuoteShareDto = z.infer<typeof quoteShareSchema>;
