@@ -3,6 +3,8 @@ import { Badge, Button, Popover, Typography, theme } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useChatStore } from '../store/ChatStore';
+import { useAuth } from '../store/AuthContext';
+import { effectivePermissions } from '../lib/permissions';
 import { AgentOrbIcon } from './AgentOrbIcon';
 import { api } from '../lib/api';
 
@@ -72,7 +74,15 @@ const ATTENTION: TaskState[] = ['failed', 'unknown', 'interrupted', 'canceled'];
 
 export function TaskBall(): ReactNode {
   const { token } = theme.useToken();
+  const { user } = useAuth();
   const navigate = useNavigate();
+  /**
+   * `/api/canvas/tasks` 要 content:read。
+   *
+   * 这里以前无条件轮询：没有该权限的角色每次整页加载先吃一次 403，之后还按 60 秒空闲节奏
+   * 与失败退避一直重打，控制台与后端日志都被刷满。无权限就不请求、不排程、不渲染球。
+   */
+  const canReadTasks = useMemo(() => effectivePermissions(user).has('content:read'), [user]);
   const { tasks, clearFinished, unreadDone, markTasksRead } = useChatStore();
   const [pos, setPos] = useState<{ x: number; y: number } | null>(loadPos);
   const [open, setOpen] = useState(false);
@@ -97,6 +107,7 @@ export function TaskBall(): ReactNode {
 
   // 任务来自服务端：切页或刷新后红点仍在（此前只读前端内存态，一刷新就丢）
   const loadServerTasks = useCallback(async () => {
+    if (!canReadTasks) return;
     try {
       const list = await api<ServerTask[]>('/api/canvas/tasks');
       setServerTasks(list);
@@ -106,7 +117,7 @@ export function TaskBall(): ReactNode {
       // 不清空 serverTasks：接口抖动时保留上一次的结果，任务球不闪空
       failRef.current += 1;
     }
-  }, []);
+  }, [canReadTasks]);
 
   // 自调度：下一拍的间隔取决于「有没有在跑」与「刚才有没有失败」，
   // 所以不能用 setInterval——那样间隔在创建时就定死了。
@@ -128,6 +139,15 @@ export function TaskBall(): ReactNode {
   }, [loadServerTasks]);
 
   useEffect(() => {
+    // 无权限：不发请求、不排程，并把可能在跑的定时器停掉（角色被降权时立即生效）
+    if (!canReadTasks) {
+      setServerTasks([]);
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      return;
+    }
     void loadServerTasks().then(schedule);
     // 切回前台立即补同步一次：隐藏期间生成的成果不该要等满一个空闲周期才亮红点
     const onVisible = (): void => {
@@ -139,7 +159,7 @@ export function TaskBall(): ReactNode {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       timerRef.current = null;
     };
-  }, [loadServerTasks, schedule]);
+  }, [canReadTasks, loadServerTasks, schedule]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -234,6 +254,9 @@ export function TaskBall(): ReactNode {
   const running = merged.filter((t) => t.status === 'running');
   const finished = merged.filter((t) => t.status === 'done');
   const current = pos ?? defaultPos();
+
+  // 无权限连入口都不渲染：一个点了也只会 403 的浮球没有存在意义
+  if (!canReadTasks) return null;
 
   const panel: ReactNode = (
     <div style={{ width: 300 }}>

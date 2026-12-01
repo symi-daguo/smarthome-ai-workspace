@@ -536,7 +536,7 @@ export function ImageStudio(): ReactNode {
               showIcon
               icon={<WarningOutlined />}
               style={{ marginBottom: 16 }}
-              message="必填项还没填完"
+              title="必填项还没填完"
               description={`还差：${missing.join('、')}`}
             />
           ) : null}

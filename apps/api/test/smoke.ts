@@ -5673,6 +5673,76 @@ async function main(): Promise<void> {
       /if \(!canReadModelConfig\)/.test(cfgSrc)
         && gateBeforeRequest(cfgSrc, 'canReadModelConfig', "'/api/admin/model-config'"),
     );
+
+    // 1.3.6：任务球无条件轮询 /api/canvas/tasks，无 content:read 的角色每次整页加载吃 403，
+    // 之后还按空闲节奏与失败退避一直重打。
+    const ballSrc = readSrc('../web/src/components/TaskBall.tsx');
+    check(
+      '任务球无 content:read 时不请求、不排程、不渲染入口',
+      /if \(!canReadTasks\) return null;/.test(ballSrc)
+        && /if \(!canReadTasks\) return;/.test(ballSrc)
+        && gateBeforeRequest(ballSrc, 'canReadTasks', "'/api/canvas/tasks'"),
+    );
+  }
+
+  // ---------- antd 6 弃用属性的静态守卫（1.3.6）----------
+  // Drawer 的 width、Alert 的 message 在 antd 6 已弃用（→ size / title）。它们是可选属性，
+  // 写回去既不报类型错、也不影响功能，只是控制台一直刷弃用警告 —— 只能静态守住。
+  // 按组件名限定：普通 div / style 里的 width 不算，Modal 的 width 也不算。
+  {
+    const webSrcRoot = join(process.cwd(), '../web/src');
+    const walkTsx = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? walkTsx(join(dir, e.name)) : e.name.endsWith('.tsx') ? [join(dir, e.name)] : [],
+      );
+    /**
+     * 取出 `<Tag ...>` 的属性文本。
+     *
+     * 不能用 `/<Tag[^>]*>/`：属性里的箭头函数 `onClose={() => setOpen(false)}` 自带 `>`，
+     * 正则会提前截断标签，恰好把后面的 width 漏掉。这里按花括号配平，扫到真正的标签结尾。
+     */
+    const jsxAttrs = (src: string, tag: string): string[] => {
+      const out: string[] = [];
+      const re = new RegExp(`<${tag}\\b`, 'g');
+      let m = re.exec(src);
+      while (m) {
+        let i = m.index + m[0].length;
+        let depth = 0;
+        for (; i < src.length; i += 1) {
+          const ch = src[i];
+          if (ch === '{') depth += 1;
+          else if (ch === '}') depth -= 1;
+          else if (ch === '>' && depth === 0) break;
+        }
+        out.push(src.slice(m.index + m[0].length, i));
+        m = re.exec(src);
+      }
+      return out;
+    };
+    const files = walkTsx(webSrcRoot);
+    const scanned = files.map((f) => ({ rel: f.slice(webSrcRoot.length + 1), src: readFileSync(f, 'utf8') }));
+    const offenders = (tag: string, attr: RegExp): string[] =>
+      scanned
+        .filter(({ src }) => jsxAttrs(src, tag).some((a) => attr.test(a)))
+        .map(({ rel }) => rel);
+    const drawerWidth = offenders('Drawer', /\bwidth\s*=/);
+    check(
+      `Drawer 不再写 width=（antd 6 用 size），违规 ${drawerWidth.length} 处`,
+      drawerWidth.length === 0,
+      drawerWidth.join('、') || undefined,
+    );
+    const alertMessage = offenders('Alert', /\bmessage\s*=/);
+    check(
+      `Alert 不再写 message=（antd 6 用 title），违规 ${alertMessage.length} 处`,
+      alertMessage.length === 0,
+      alertMessage.join('、') || undefined,
+    );
+    // 防呆：扫描面必须真的覆盖到这两个组件，否则上面两条会退化成空转
+    const counted = (tag: string): number => scanned.reduce((n, s) => n + jsxAttrs(s.src, tag).length, 0);
+    check(
+      `弃用属性守卫确实扫到了组件（${files.length} 个 tsx，Drawer ${counted('Drawer')} 处、Alert ${counted('Alert')} 处）`,
+      counted('Drawer') > 0 && counted('Alert') > 0,
+    );
   }
 
   // ---------- 版本号单一事实源（0.1.78）----------

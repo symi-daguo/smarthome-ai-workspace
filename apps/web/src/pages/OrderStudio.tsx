@@ -683,7 +683,7 @@ export function OrderStudio(): ReactNode {
                     type="info"
                     showIcon
                     icon={<RobotOutlined />}
-                    message={<Space size={8}><span>AI 建议</span>{current.coachAdviceAt ? <Text type="secondary" style={{ fontSize: 11 }}>{new Date(current.coachAdviceAt).toLocaleString('zh-CN')}</Text> : null}</Space>}
+                    title={<Space size={8}><span>AI 建议</span>{current.coachAdviceAt ? <Text type="secondary" style={{ fontSize: 11 }}>{new Date(current.coachAdviceAt).toLocaleString('zh-CN')}</Text> : null}</Space>}
                     description={advice}
                     style={{ marginBottom: 14 }}
                   />

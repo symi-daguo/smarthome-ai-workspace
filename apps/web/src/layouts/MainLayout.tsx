@@ -750,7 +750,7 @@ export function MainLayout(): ReactNode {
           placement="left"
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
-          width={280}
+          size={280}
           styles={{ body: { padding: 0, background: token.colorBgContainer } }}
           closable={false}
         >

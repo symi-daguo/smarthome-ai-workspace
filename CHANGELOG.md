@@ -2,6 +2,40 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.3.6] - 2026-12-01
+
+**端到端重验剩下的四条。** 1.3.5 已通过的部分不动。
+
+### 1. 任务球无条件轮询（`TaskBall.tsx`）
+
+`/api/canvas/tasks` 要 `content:read`，但任务球对整个布局渲染、挂载即拉取：
+没有该权限的角色每次整页加载先吃一次 403，之后还按 60 秒空闲节奏与失败退避（最长 5 分钟）
+一直重打。现在按当前租户的 `effectivePermissions` 判断 —— 无权限不请求、不排程（并停掉
+可能在跑的定时器）、连浮球入口都不渲染。
+
+### 2–3. antd 6 弃用属性清零
+
+- `Drawer width → size`：`PlanStudio.tsx`、`ImageCanvas.tsx`（1.3.5 已改）与移动端抽屉
+  `MainLayout.tsx` 三处，复审只找到两处，第三处在主布局里。
+- `Alert message → title`：`Quota.tsx`、`OrderStudio.tsx`、`ImageStudio.tsx` 各一处。
+
+### 4. `/favicon.ico` 404
+
+模板只声明了 `icon.svg`，浏览器/外链探测仍会请求 `/favicon.ico` 并拿到 404。补 32×32
+`public/favicon.ico`（品牌紫圆角 + 白色房子，与 `icon.svg` 同一视觉），并在 `index.html`
+里声明 `<link rel="icon" href="/favicon.ico" sizes="32x32" />`。
+
+### 防回归
+
+smoke 新增静态守卫：扫 `apps/web/src` 下全部 `.tsx`，`Drawer` 不得再出现 `width=`、
+`Alert` 不得再出现 `message=`（按组件名限定，普通 div 与 Modal 的 `width` 不受影响）。
+属性扫描按花括号配平，不会因为属性里的箭头函数 `=>` 提前截断；另有一条断言确认扫描面
+真的覆盖到这两个组件，避免守卫退化成空转。
+
+### 验证
+
+typecheck / build / smoke / 五道 check 全跑。
+
 ## [1.3.5] - 2026-12-01
 
 **1.3.3 + 1.3.4 复审不通过的八条。** 已经真闭环的（软删两处、唯一键冲突、rolePermission 主路径、

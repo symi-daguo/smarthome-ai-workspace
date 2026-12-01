@@ -66,7 +66,7 @@ export function Quota(): ReactNode {
         showIcon
         icon={<CheckCircleFilled />}
         style={{ marginBottom: 20 }}
-        message="你已解锁全部能力"
+        title="你已解锁全部能力"
         description={
           <Space orientation="vertical" size={4}>
             <Text>
