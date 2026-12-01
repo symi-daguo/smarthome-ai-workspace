@@ -19,6 +19,7 @@ import { TokenService } from '../billing/token.service.js';
 import { LlmService } from '../llm/llm.service.js';
 import { ModelConfigService } from '../llm/model-config.service.js';
 import { generateViaComfyui, generateViaMinimax, generateViaOpenai } from '../media/image-provider.js';
+import { resolveStoredPath, uploadRoot } from '../media/upload-paths.js';
 import type { CreatePlanDto } from './plans.schemas.js';
 import { buildQuoteSummary, quotePointsOf, type QuoteSummary } from './plan-quote.js';
 
@@ -270,7 +271,8 @@ export class PlansService {
   ) {}
 
   private uploadDir(): string {
-    return this.config.get<string>('UPLOAD_DIR', 'uploads');
+    // 绝对值：产物路径只相对 UPLOAD_DIR 根（1.3.8），不能再看进程 CWD
+    return uploadRoot(this.config.get<string>('UPLOAD_DIR', 'uploads'));
   }
 
   /**
@@ -622,7 +624,7 @@ export class PlansService {
      * 出成横版时，交付册里「原图 vs 效果图」并排会明显不像同一套房。
      * 读不到尺寸（格式不认识）就维持原来的 16:9，不猜。
      */
-    const sourceSize = await this.readImageHead(join(this.uploadDir(), original.filePath));
+    const sourceSize = await this.readImageHead(resolveStoredPath(this.uploadDir(), original.filePath));
     const target = pickImageSize(sourceSize);
     const prompt = [
       `${styleName}风格的高端精装修顶视平面图（top-down floorplan render）`,

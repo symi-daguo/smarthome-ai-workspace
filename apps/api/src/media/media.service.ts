@@ -22,6 +22,7 @@ import { generateViaMinimaxVideo, generateViaOpenaiVideo } from './video-provide
 import { fetchUpstream, UPSTREAM_TIMEOUT_MS } from '../common/upstream-timeout.js';
 import { isUniqueViolation } from '../common/prisma-error.js';
 import { IdempotencyService } from '../common/idempotency.service.js';
+import { resolveStoredPath, uploadRoot } from './upload-paths.js';
 
 /**
  * 产物配额（字节）：UPLOAD_QUOTA_MB（MB）。
@@ -214,8 +215,14 @@ export class MediaService {
     private readonly idem: IdempotencyService,
   ) {}
 
+  /**
+   * UPLOAD_DIR 的绝对根。
+   *
+   * 1.3.8 起必须返回**绝对路径**：以前直接把配置里的相对值（`uploads`）拿去 join，
+   * 于是产物能不能读取决于进程 CWD —— 换启动目录就整片 404。解析只在 upload-paths 里做。
+   */
   private uploadDir(): string {
-    return this.config.get<string>('UPLOAD_DIR', 'uploads');
+    return uploadRoot(this.config.get<string>('UPLOAD_DIR', 'uploads'));
   }
 
   /**
@@ -347,15 +354,14 @@ export class MediaService {
     };
   }
 
-  /** 相对路径 -> 绝对路径，并阻止路径穿越 */
+  /**
+   * 存储值 -> 绝对路径，并阻止路径穿越。
+   *
+   * 兼容 1.3.7 及以前的旧值（`uploads/...`）：有前缀就显式裁掉再 join，
+   * 与写入规范（不带前缀）共用 upload-paths 里的同一份规则 —— 不靠「试哪个路径存在」来猜。
+   */
   resolveSafe(rel: string): string {
-    const root = this.uploadDir();
-    const abs = join(root, rel);
-    // 必须带目录分隔符再比前缀：只比 `join(root)` 时，
-    // root=/data/uploads 而路径是 /data/uploads-backup/x（前缀确实匹配）就能通过 ——
-    // `../uploads-backup/x` 经 join 归一化后正是这个形态，等于能读/写 uploads 之外的目录。
-    if (!abs.startsWith(join(root) + sep)) throw new BadRequestException('BAD_PATH');
-    return abs;
+    return resolveStoredPath(this.uploadDir(), rel);
   }
 
   /** provider 返回的内存图片/视频写入本地卷 */
@@ -765,7 +771,7 @@ export class MediaService {
     // 注意这里**不扣 token** —— 上传不消耗模型算力，扣 token 会破坏「上传免费」的语义。
     await this.assertUploadWithinQuota(tenantId, file.buffer.length);
     const ext = (file.mimeType ?? '').includes('png') ? 'png' : 'jpg';
-    const rel = `uploads/${this.dayDir()}/${randomUUID()}.${ext}`;
+    const rel = `${this.dayDir()}/${randomUUID()}.${ext}`;
     const abs = join(this.uploadDir(), rel);
     await mkdir(join(abs, '..'), { recursive: true });
     await writeFile(abs, file.buffer);
@@ -975,7 +981,7 @@ export class MediaService {
     await this.assertUploadWithinQuota(tenantId, file.buffer.length);
     const mime = file.mimeType || 'video/mp4';
     const ext = mime.includes('webm') ? 'webm' : mime.includes('quicktime') ? 'mov' : 'mp4';
-    const rel = `uploads/${this.dayDir()}/${randomUUID()}.${ext}`;
+    const rel = `${this.dayDir()}/${randomUUID()}.${ext}`;
     const abs = join(this.uploadDir(), rel);
     await mkdir(join(abs, '..'), { recursive: true });
     await writeFile(abs, file.buffer);

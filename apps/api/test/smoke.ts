@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../src/app.module.js';
 import { SCENE_KEYS } from '../src/orders/orders.schemas.js';
@@ -21,6 +23,13 @@ import { pickImageSize } from '../src/plans/plans.service.js';
 import { probeImageSize } from '../src/common/image-size.js';
 import { buildSkeleton } from '../src/plans/plans.service.js';
 import { PERMISSIONS, WRITE_IMPLIES_READ } from '../src/rbac/permissions.js';
+import { migrateUploadPrefix } from '../src/media/migrate-upload-prefix.js';
+import {
+  isLegacyStoredPath,
+  resolveStoredPath,
+  toCanonicalStoredPath,
+  uploadRoot,
+} from '../src/media/upload-paths.js';
 import { rankLocalChunks } from '../src/knowledge/knowledge-doc.service.js';
 import { fetchUpstream, UPSTREAM_TIMEOUT_MS } from '../src/common/upstream-timeout.js';
 import { BrandSiteService } from '../src/layout/brand-site.service.js';
@@ -311,6 +320,7 @@ async function main(): Promise<void> {
   app.setGlobalPrefix('api');
   await app.listen(0, '127.0.0.1');
   const base = await app.getUrl();
+  const prisma = app.get(PrismaService);
 
   const health = await request<{ status: string }>(base, '/api/health');
   check('health 200 且 status=ok', health.status === 200 && health.body.status === 'ok');
@@ -1070,6 +1080,99 @@ async function main(): Promise<void> {
     && delOk.body.softDeleted === true && delOk.body.fileKept === true);
   const delAgain = await request(base, `/api/media/assets/${upAsset2.id}`, { ...auth0, method: 'DELETE' });
   check('已删资产再删 404', delAgain.status === 404);
+
+  // ---------- 产物路径规范（1.3.8）：相对 UPLOAD_DIR、不带 uploads/ 前缀 ----------
+  // 以前 filePath 里带 `uploads/`，只有「CWD=apps/api 且 UPLOAD_DIR=./uploads」时
+  // join 出来的相对路径才指得到文件；换启动目录或换挂载就整片 404。
+  {
+    const root = uploadRoot(process.env.UPLOAD_DIR);
+    // ① 写入侧：新行相对根目录、无前缀，物理文件就在 <根>/<filePath>
+    const fdPath = new FormData();
+    fdPath.append('file', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type: 'image/png' }), 'path-spec.png');
+    const upPath = await fetch(`${base}/api/media/uploads`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${regA.body.token}` },
+      body: fdPath,
+    });
+    const upPathBody = (await upPath.json()) as { id: string };
+    const rowPath = await prisma.mediaAsset.findUnique({ where: { id: upPathBody.id }, select: { filePath: true } });
+    const stored = rowPath?.filePath ?? '';
+    check(
+      '上传写入的 filePath 是相对 UPLOAD_DIR 的路径（不带 uploads/ 前缀）',
+      upPath.status === 201 && stored.length > 0 && !stored.startsWith('uploads/') && !stored.startsWith('/'),
+      stored,
+    );
+    check(
+      '新值按「绝对根 + filePath」解析到物理文件',
+      existsSync(join(root, stored)) && resolveStoredPath(root, stored) === join(root, stored),
+    );
+    const fileNew = await fetch(`${base}/api/media/assets/${upPathBody.id}/file?token=${regA.body.token}`);
+    check('新值可读：GET /api/media/assets/:id/file 200', fileNew.status === 200);
+
+    // ② 旧值兼容：库里换成 uploads/<filePath>，物理文件不动 —— 仍读同一个文件
+    await prisma.mediaAsset.update({ where: { id: upPathBody.id }, data: { filePath: `uploads/${stored}` } });
+    const fileLegacy = await fetch(`${base}/api/media/assets/${upPathBody.id}/file?token=${regA.body.token}`);
+    check(
+      '旧值（uploads/ 前缀）仍解析到同一个文件：200',
+      fileLegacy.status === 200
+        && isLegacyStoredPath(`uploads/${stored}`)
+        && toCanonicalStoredPath(`uploads/${stored}`) === stored,
+      `status=${fileLegacy.status}`,
+    );
+
+    // ③ 迁移：旧值 + 旧物理布局（<根>/uploads/...）→ 文件挪到规范位置、库里前缀消失
+    const legacyRel = `2020-01-01/legacy-${Date.now()}.png`;
+    mkdirSync(join(root, 'uploads', '2020-01-01'), { recursive: true });
+    writeFileSync(join(root, 'uploads', legacyRel), Buffer.from('89504e470d0a1a0a', 'hex'));
+    const legacyRow = await prisma.mediaAsset.create({
+      data: {
+        tenantId: tenantA, kind: 'image', title: '旧布局产物', filePath: `uploads/${legacyRel}`,
+        mimeType: 'image/png', sizeBytes: 8,
+      },
+    });
+    // 上一轮清理已经物理回收的软删行：文件不存在，迁移必须整行跳过
+    const goneRel = `2020-01-01/gone-${Date.now()}.png`;
+    const goneRow = await prisma.mediaAsset.create({
+      data: {
+        tenantId: tenantA, kind: 'image', title: '文件已回收', filePath: `uploads/${goneRel}`,
+        mimeType: 'image/png', sizeBytes: 8, deletedAt: new Date(),
+      },
+    });
+    const mig = await migrateUploadPrefix(prisma as unknown as Parameters<typeof migrateUploadPrefix>[0], { root });
+    const legacyAfter = await prisma.mediaAsset.findUnique({
+      where: { id: legacyRow.id }, select: { filePath: true, deletedAt: true },
+    });
+    const goneAfter = await prisma.mediaAsset.findUnique({
+      where: { id: goneRow.id }, select: { filePath: true, deletedAt: true },
+    });
+    check(
+      '迁移：旧值前缀被裁掉，文件挪到规范位置',
+      mig.rewritten >= 1 && legacyAfter?.filePath === legacyRel
+        && !existsSync(join(root, 'uploads', legacyRel)) && existsSync(join(root, legacyRel)),
+      `rewritten=${mig.rewritten} filePath=${legacyAfter?.filePath}`,
+    );
+    check(
+      '迁移：文件已不存在的行整行跳过（值不动、deletedAt 不动）',
+      mig.skippedMissing >= 1 && goneAfter?.filePath === `uploads/${goneRel}`
+        && goneAfter?.deletedAt instanceof Date,
+      `skippedMissing=${mig.skippedMissing}`,
+    );
+    check(
+      '迁移后存活行不再带 uploads/ 前缀',
+      (await prisma.mediaAsset.count({ where: { filePath: { startsWith: 'uploads/' }, deletedAt: null } })) === 0,
+    );
+
+    // ④ 换工作目录：子进程 CWD=/tmp、只给绝对根，仍解析到同一个文件
+    const helperUrl = pathToFileURL(join(process.cwd(), 'dist/src/media/upload-paths.js')).href;
+    const out = execFileSync(
+      process.execPath,
+      ['--input-type=module', '-e',
+        `const m = await import(${JSON.stringify(helperUrl)});`
+        + `process.stdout.write(m.resolveStoredPath(m.uploadRoot(${JSON.stringify(root)}), ${JSON.stringify(`uploads/${stored}`)}));`],
+      { cwd: '/tmp', encoding: 'utf8' },
+    );
+    check('换工作目录（CWD=/tmp）仍解析到同一个绝对路径且文件存在', out === join(root, stored) && existsSync(out), out);
+  }
   // 软删的证明必须落在库里：行还在（deletedAt 有值），文件路径没变，快照还原才救得回来。
   // 同时 clientRequestId 必须释放，否则同一个幂等键重放会命中一条看不见的行。
   const softRow = await app.get(PrismaService).mediaAsset.findUnique({ where: { id: upAsset2.id } });
@@ -1236,7 +1339,6 @@ async function main(): Promise<void> {
 
   // 模型配置中心：RBAC 生效（viewer 无 platform:billing:manage → 403；tenant_admin 自部署默认可配置）
   // ---------- 模型配置在线编辑 + 持久化（临时把 A 提为 super_admin） ----------
-  const prisma = app.get(PrismaService);
 
   // ---------- 删除素材：被方案引用时必须拒绝（否则方案当场裂图） ----------
   // 原实现只查「启用产品 imageUrl」，方案户型图/渲染图/交付包/灯光场景源图/用户头像全都没保护：

@@ -2,6 +2,7 @@ import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config';
 import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { uploadRoot } from '../media/upload-paths.js';
 
 /**
  * 方案讲解音频：把讲稿文本合成成可播放的音频，供交付包与智能体取用。
@@ -101,7 +102,7 @@ export class NarrationAudioService {
   }
 
   private dir(): string {
-    return join(this.config.get<string>('UPLOAD_DIR', 'uploads'), 'narration');
+    return join(uploadRoot(this.config.get<string>('UPLOAD_DIR', 'uploads')), 'narration');
   }
 
   private fileNameFor(planId: string, versionNo: number): string {

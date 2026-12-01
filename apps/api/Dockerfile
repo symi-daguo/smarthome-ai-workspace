@@ -43,5 +43,5 @@ RUN pnpm --filter @app/api prisma:generate && pnpm --filter @app/api build
 
 EXPOSE 3080
 
-# 启动时：应用迁移（prisma migrate deploy）-> 幂等种子 -> 启动服务
-CMD ["sh", "-c", "pnpm --filter @app/api prisma:deploy && node apps/api/dist/prisma/seed.js && node apps/api/dist/src/main.js"]
+# 启动时：应用迁移（prisma migrate deploy）-> 产物路径规范化（幂等，1.3.8）-> 幂等种子 -> 启动服务
+CMD ["sh", "-c", "pnpm --filter @app/api prisma:deploy && node apps/api/dist/prisma/migrate-upload-prefix.js && node apps/api/dist/prisma/seed.js && node apps/api/dist/src/main.js"]

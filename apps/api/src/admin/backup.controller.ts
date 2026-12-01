@@ -22,6 +22,7 @@ import { PermissionsGuard } from '../rbac/permissions.guard.js';
 import { RequirePermissions } from '../rbac/require-permissions.decorator.js';
 import { MediaService } from '../media/media.service.js';
 import { parseDaysQuery } from '../common/days-param.js';
+import { uploadRoot } from '../media/upload-paths.js';
 
 /**
  * 数据备份与存储治理（仅 platform:billing:manage，自部署即 tenant_admin）：
@@ -349,7 +350,7 @@ export class BackupController {
     // 之前只写不删，反复导出几次就能把宿主磁盘吃掉几百 MB，
     // 而且这些文件还会被 Docker 构建上下文带进镜像。
     try {
-      const dir = join(this.config.get<string>('UPLOAD_DIR', 'uploads'), 'backups');
+      const dir = join(uploadRoot(this.config.get<string>('UPLOAD_DIR', 'uploads')), 'backups');
       await mkdir(dir, { recursive: true });
       await writeFile(join(dir, `backup-${stamp}.json`), json);
       await this.pruneBackups(dir, 3);

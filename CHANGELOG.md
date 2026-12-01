@@ -2,6 +2,49 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.3.8] - 2026-12-01
+
+**产物路径形态**：库里还有 101 条存活记录的 `filePath` 带 `uploads/` 前缀，只有在
+「CWD=`apps/api` 且 `UPLOAD_DIR=./uploads`」时才不 404，换启动目录或换挂载就整片失效。
+
+### 规范
+
+- 库里的 `filePath` 一律存**相对 UPLOAD_DIR 根目录**的路径：正斜杠、不带 `uploads/` 前缀，
+  如 `2026-12-01/3f2a.png`；物理位置 = `join(绝对根, filePath)`。
+- 根目录只在 `uploadRoot()`（[upload-paths.ts](apps/api/src/media/upload-paths.ts)）解析一次，
+  `MediaService` / `plans` / `narration-audio` / `plan-package` / `backup` 全部改走它，
+  不再各自 `config.get('UPLOAD_DIR')` 后拼相对路径。
+
+### 迁移
+
+`apps/api/prisma/migrate-upload-prefix.ts`（容器启动链里跟在 `prisma migrate deploy` 之后，
+也可手动 `pnpm --filter @app/api prisma:migrate-uploads`）：
+
+- 只处理确实以 `uploads/` 开头的行；
+- **先挪文件、后改库**：旧代码把文件落在 `<根>/uploads/...`，只改库等于把能用的行改成 404；
+- 目标已在规范位置（重复执行）→ 只改库；源与目标都不存在（上一轮清理已物理回收的软删行）
+  → 整行跳过，`deletedAt` 一律不动。
+- 本地库实跑：**命中 162 行 → 改写并挪动 139、文件缺失跳过 23**。
+
+### 读取兼容
+
+`resolveStoredPath()` 对旧值**显式裁掉前缀**再 join，不靠「试哪个路径存在」来猜：
+迁移漏改一条时文件已被挪到规范位置，旧值照样读得到；判定只认前缀，读哪个文件可预期。
+
+### 写入
+
+上传接口（图片/视频）不再把 `uploads/` 写进 `filePath`，新行一律是规范值。
+
+### smoke
+
+新增 8 条：新值可读、文件落在 `<根>/<filePath>`、旧值（`uploads/` 前缀）仍读同一个文件、
+迁移裁前缀并挪文件、迁移跳过文件缺失的行且不动 `deletedAt`、迁移后存活行无前缀、
+子进程 `CWD=/tmp` 仍解析到同一绝对路径。
+
+### 验证
+
+typecheck / build / smoke（722/722）/ 五道 check 全跑。
+
 ## [1.3.7] - 2026-12-01
 
 **1.3.5/1.3.6 复审剩下的四条。** 密钥脱敏、清洗迁移、缺表兼容、`ok` 语义、TokenCenter、

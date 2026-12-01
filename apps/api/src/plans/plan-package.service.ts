@@ -5,6 +5,7 @@ import JSZip from 'jszip';
 import { mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { MediaService } from '../media/media.service.js';
+import { uploadRoot } from '../media/upload-paths.js';
 import { PlansService } from './plans.service.js';
 
 /**
@@ -54,7 +55,7 @@ export class PlanPackageService {
   ) {}
 
   private packageDir(): string {
-    return join(this.config.get<string>('UPLOAD_DIR', 'uploads'), 'plan-packages');
+    return join(uploadRoot(this.config.get<string>('UPLOAD_DIR', 'uploads')), 'plan-packages');
   }
 
   /** 中文文件名必须按 RFC 5987 编码，否则老浏览器会把 UTF-8 当 Latin-1 存成乱码 */
