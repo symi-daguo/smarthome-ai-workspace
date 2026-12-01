@@ -1903,6 +1903,34 @@ async function main(): Promise<void> {
     benchPruneNoConfirm.status === 400
       && (benchPruneNoConfirm.body as { message?: string })?.message === 'PRUNE_CONFIRM_REQUIRED',
   );
+  // 1.3.5：`days` 的解析口径 —— 空串/纯空白按缺省（默认保留期），负数与非数字直接 400。
+  // 空串曾经走 Number('') = 0，把「没传参数」变成「清空全部超期内容」。
+  const benchPruneEmpty = await request<{ removed: number }>(base, '/api/benchmark/prune?days=', {
+    ...authA,
+    method: 'POST',
+    body: JSON.stringify({ confirmToken: 'PRUNE' }),
+  });
+  check(
+    'prune days= 空串按缺省保留期处理（不当 0 立即清空）',
+    benchPruneEmpty.status === 201 && benchPruneEmpty.body.removed === 0,
+    `removed=${benchPruneEmpty.body?.removed}`,
+  );
+  const benchPruneNeg = await request(base, '/api/benchmark/prune?days=-1', {
+    ...authA,
+    method: 'POST',
+    body: JSON.stringify({ confirmToken: 'PRUNE' }),
+  });
+  check(
+    'prune days 负数直接 400（钳成 0 等于填错就全删）',
+    benchPruneNeg.status === 400 && (benchPruneNeg.body as { message?: string })?.message === 'DAYS_INVALID',
+  );
+  const benchPruneAlpha = await request(base, '/api/benchmark/prune?days=abc', {
+    ...authA,
+    method: 'POST',
+    body: JSON.stringify({ confirmToken: 'PRUNE' }),
+  });
+  check('prune days 非数字直接 400（不静默按缺省吞掉）', benchPruneAlpha.status === 400);
+
   const benchPrune = await request<{ removed: number }>(base, '/api/benchmark/prune?days=0', {
     ...authA,
     method: 'POST',
@@ -2397,6 +2425,36 @@ async function main(): Promise<void> {
     });
     const stillD = await prisma.mediaAsset.findUnique({ where: { id: upD.id } });
     check('beforeDays=30 不动刚软删的产物（阈值生效）', c30.status === 201 && Boolean(stillD));
+
+    // 1.3.5：空串 / 纯空白按缺省（30 天）处理。
+    // 修复前 `?beforeDays=` 走 Number('') = 0，一次「清缓存」的调用会把刚上传的产物全删掉。
+    const cEmpty = await request<{ deleted: number }>(base, '/api/admin/storage/cleanup?beforeDays=', {
+      ...authD, method: 'POST', body: JSON.stringify({ confirmToken: 'CLEANUP' }),
+    });
+    const stillEmpty = await prisma.mediaAsset.findUnique({ where: { id: upD.id } });
+    check(
+      'beforeDays= 空串按缺省处理（不会立即回收）',
+      cEmpty.status === 201 && Boolean(stillEmpty),
+      `status=${cEmpty.status} deleted=${cEmpty.body?.deleted}`,
+    );
+    const cBlank = await request<{ deleted: number }>(base, '/api/admin/storage/cleanup?beforeDays=%20%20', {
+      ...authD, method: 'POST', body: JSON.stringify({ confirmToken: 'CLEANUP' }),
+    });
+    const stillBlank = await prisma.mediaAsset.findUnique({ where: { id: upD.id } });
+    check('beforeDays= 纯空白同样按缺省处理', cBlank.status === 201 && Boolean(stillBlank));
+
+    // 负数与非数字：400。以前钳成 0，等于「参数填错 = 全删」。
+    const cNeg = await request(base, '/api/admin/storage/cleanup?beforeDays=-1', {
+      ...authD, method: 'POST', body: JSON.stringify({ confirmToken: 'CLEANUP' }),
+    });
+    check(
+      'beforeDays 负数直接 400（不钳成 0）',
+      cNeg.status === 400 && (cNeg.body as { message?: string })?.message === 'BEFORE_DAYS_INVALID',
+    );
+    const cAlpha = await request(base, '/api/admin/storage/cleanup?beforeDays=abc', {
+      ...authD, method: 'POST', body: JSON.stringify({ confirmToken: 'CLEANUP' }),
+    });
+    check('beforeDays 非数字直接 400', cAlpha.status === 400);
 
     const c0 = await request<{ deleted: number }>(base, '/api/admin/storage/cleanup?beforeDays=0', {
       ...authD, method: 'POST', body: JSON.stringify({ confirmToken: 'CLEANUP' }),
@@ -4712,7 +4770,7 @@ async function main(): Promise<void> {
       });
       check('还原必须校验二次确认串（防手滑调错快照）', badConfirm.status === 400);
 
-      const restored = await request<{ ok: boolean; restored: Record<string, number> }>(
+      const restored = await request<{ ok: boolean; failures: { table: string; key: string; reason: string }[]; restored: Record<string, number> }>(
         base, `/api/agent/snapshots/${snap.body.id}/restore`,
         { method: 'POST', ...authA, body: JSON.stringify({ confirm: snap.body.id.slice(0, 8) }) },
       );
@@ -4721,6 +4779,12 @@ async function main(): Promise<void> {
         '按快照还原后数据回到操作前',
         restored.status === 201 && restored.body.ok === true && after.body.length === before
           && after.body.some((x) => x.id === victim.id),
+      );
+      // 1.3.5：ok 必须由 failures 推导，不然 Agent 只读 ok 会把「三条没回去」当成完整回滚
+      check(
+        '完整还原时 ok=true 且 failures 为空（ok 与 failures 一致）',
+        restored.body.failures?.length === 0,
+        `failures=${JSON.stringify(restored.body.failures ?? [])}`,
       );
 
       // 同一份快照不允许反复还原，避免把后续正确操作也一起冲掉
@@ -4760,6 +4824,32 @@ async function main(): Promise<void> {
     check('快照不落明文 apiKey（只保留 hasKey 标记）', !JSON.stringify(snapRow?.data ?? {}).includes('sk-snapshot-plain-1234'));
     const dump = await request<unknown>(base, '/api/admin/backup', authA);
     check('备份导出与快照同一脱敏口径（不含明文 apiKey）', !JSON.stringify(dump.body).includes('sk-snapshot-plain-1234'));
+    // 1.3.5：快照整表不导出。data 是整租户行副本，导出去只会把历史明文 Key 带进下载文件与 uploads/backups。
+    const dumpTables = (dump.body as { tables?: Record<string, unknown> }).tables ?? {};
+    check(
+      '备份导出不带快照数据（changeSnapshot 为空数组）',
+      Array.isArray(dumpTables.changeSnapshot) && (dumpTables.changeSnapshot as unknown[]).length === 0,
+      `changeSnapshot=${Array.isArray(dumpTables.changeSnapshot) ? (dumpTables.changeSnapshot as unknown[]).length : 'not-array'}`,
+    );
+
+    // 1.3.5：comfyApiKey 与 apiKey 是同一类凭据，只删 apiKey 等于脱敏漏了一半
+    await request(base, '/api/admin/model-config/image', {
+      ...authA, method: 'PUT',
+      body: JSON.stringify({ provider: 'comfyui', comfyBaseUrl: 'http://127.0.0.1:9', comfyApiKey: 'comfy-plain-9012' }),
+    });
+    const snapComfy = await request<{ id: string }>(base, '/api/agent/snapshots', {
+      method: 'POST', ...authA, body: JSON.stringify({ label: '删 Comfy 配置前' }),
+    });
+    const comfySnapRow = await prisma.changeSnapshot.findUnique({ where: { id: snapComfy.body.id }, select: { data: true } });
+    const comfyText = JSON.stringify(comfySnapRow?.data ?? {});
+    const imageSetting = ((comfySnapRow?.data as Record<string, { scope?: string; config?: { hasComfyKey?: boolean } }[]>)?.modelSetting ?? [])
+      .find((r) => r.scope === 'image');
+    check(
+      '快照不落明文 comfyApiKey（投影改为 hasComfyKey 标记）',
+      !comfyText.includes('comfy-plain-9012') && imageSetting?.config?.hasComfyKey === true,
+      `hasComfyKey=${String(imageSetting?.config?.hasComfyKey)}`,
+    );
+    await request(base, '/api/admin/model-config/image', { ...authA, method: 'DELETE' });
 
     // 删配置 → 重存同一 scope（id 变了）。按 id upsert 会撞 scope 唯一约束（P2002），整次还原 500
     await request(base, '/api/admin/model-config/chat', { ...authA, method: 'DELETE' });
@@ -4811,6 +4901,58 @@ async function main(): Promise<void> {
     );
     // 还原后角色仍在（快照里有），收拾掉避免留垃圾
     await request(base, `/api/team/roles/${created.body.id}`, { method: 'DELETE', ...authA });
+  }
+
+  // ---------- 旧快照缺表：跳过写与删，不能把自定义角色当「快照外的新行」删掉（1.3.5） ----------
+  {
+    const staleName = `旧快照角色-${Date.now()}`;
+    const madeRole = await request<{ id: string }>(base, '/api/team/roles', {
+      method: 'POST', ...authA,
+      body: JSON.stringify({ name: staleName, description: '冒烟：旧快照缺表', permissions: ['quote:read'] }),
+    });
+    const snapStale = await request<{ id: string }>(base, '/api/agent/snapshots', {
+      method: 'POST', ...authA, body: JSON.stringify({ label: '模拟 1.3.1 快照' }),
+    });
+    // 把快照改成 1.3.1 的形态：没有 role / rolePermission / planPageImage 这三张表
+    const rawSnap = await prisma.changeSnapshot.findUnique({ where: { id: snapStale.body.id }, select: { data: true } });
+    const legacy = { ...(rawSnap?.data as Record<string, unknown>) };
+    delete legacy.role;
+    delete legacy.rolePermission;
+    delete legacy.planPageImage;
+    await prisma.changeSnapshot.update({ where: { id: snapStale.body.id }, data: { data: legacy as never } });
+    // 快照之后又建一个角色：缺表时无从判断谁该删，两个都必须留着
+    const newerRole = await request<{ id: string }>(base, '/api/team/roles', {
+      method: 'POST', ...authA,
+      body: JSON.stringify({ name: `${staleName}-新增`, description: '冒烟：快照之后新增', permissions: ['quote:read'] }),
+    });
+    const restoredStale = await request<{
+      ok: boolean;
+      failures: { table: string; key: string; reason: string }[];
+      warning: string;
+    }>(
+      base, `/api/agent/snapshots/${snapStale.body.id}/restore`,
+      { method: 'POST', ...authA, body: JSON.stringify({ confirm: snapStale.body.id.slice(0, 8) }) },
+    );
+    const tpls = await request<{ id: string }[]>(base, '/api/team/role-templates', authA);
+    const keptIds = new Set(tpls.body.map((r) => r.id));
+    check(
+      '旧快照缺表：跳过而不是当空表，自定义角色一个不删',
+      restoredStale.status === 201 && keptIds.has(madeRole.body.id) && keptIds.has(newerRole.body.id),
+      `status=${restoredStale.status} made=${keptIds.has(madeRole.body.id)} newer=${keptIds.has(newerRole.body.id)}`,
+    );
+    const missingTables = (restoredStale.body.failures ?? []).filter((f) => f.reason === 'SNAPSHOT_TABLE_MISSING');
+    check(
+      '缺表逐张记进 failures（SNAPSHOT_TABLE_MISSING，含 role）',
+      missingTables.length >= 3 && missingTables.some((f) => f.table === 'role'),
+      missingTables.map((f) => f.table).join(',') || '无',
+    );
+    check(
+      '还原不完整时 ok=false，且 warning 写明未写回条数',
+      restoredStale.body.ok === false && /不完整/.test(restoredStale.body.warning ?? ''),
+      `ok=${restoredStale.body.ok}`,
+    );
+    await request(base, `/api/team/roles/${madeRole.body.id}`, { method: 'DELETE', ...authA });
+    await request(base, `/api/team/roles/${newerRole.body.id}`, { method: 'DELETE', ...authA });
   }
 
   // ---------- 全量审计 ----------
@@ -5463,41 +5605,73 @@ async function main(): Promise<void> {
     );
   }
 
-  // ---------- 前端「无权限不请求」的静态门控（1.3.4）----------
+  // ---------- 前端「无权限不请求」的静态门控（1.3.4，1.3.5 改位置断言）----------
   // 这些是前端行为，HTTP 级 smoke 测不到；但可以让「门控代码被删掉」当场变红。
+  //
+  // 不做「表内容 / 有这个函数」式的子串检查：那种断言只证明表还在，
+  // 证明不了「先判权限、后发请求」——把请求写到门控前面照样能匹配上，403 依旧。
+  // 所以这里一律用位置断言：门控标识符必须出现在**它守护的那次请求**之前。
+  // （不能按「文件首个 api(」判：MainLayout 上方还有顶栏额度胶囊的请求、
+  //   KnowledgeBase 上方还有外部知识库配置的请求，它们与本门控无关。）
   {
     const readSrc = (rel: string): string => readFileSync(join(process.cwd(), rel), 'utf8');
+    /** 门控标识符在该文件里出现，且排在它守护的请求之前 */
+    const gateBeforeRequest = (src: string, gate: string, request: string): boolean => {
+      const g = src.indexOf(gate);
+      const r = src.indexOf(request);
+      return g >= 0 && r > g;
+    };
+
+    // 菜单页与路由权限表必须一一对应：PAGES 里多加一个页面而忘了配权限，
+    // 结果是「能进页面、表单全渲染、一保存就 403」。
     const permsSrc = readSrc('../web/src/lib/permissions.ts');
-    check(
-      '菜单与路由共用同一份权限表（知识库=read、模型配置=平台管理）',
-      permsSrc.includes("'/knowledge': 'knowledge:read'")
-        && permsSrc.includes("'/model-config': 'platform:billing:manage'")
-        && permsSrc.includes("'/order': 'order:read'"),
-    );
+    const routeTable = permsSrc.match(/export const ROUTE_PERMISSIONS[\s\S]*?\n\};/)?.[0] ?? '';
     const appSrc = readSrc('../web/src/App.tsx');
+    const pagesBlock = appSrc.match(/const PAGES[\s\S]*?\n\];/)?.[0] ?? '';
+    const pagePaths = [...pagesBlock.matchAll(/\{\s*path:\s*'([^']+)'/g)].map((m) => m[1]);
+    const uncovered = pagePaths.filter((p) => !routeTable.includes(`'/${p}'`));
     check(
-      '路由级守卫：无权限跳 403 页（不是进去再 403）',
-      appSrc.includes('function Guard') && appSrc.includes('ROUTE_PERMISSIONS[') && appSrc.includes('path="forbidden"'),
+      `PAGES 每个 path 都出现在 ROUTE_PERMISSIONS（${pagePaths.length} 条，缺 ${uncovered.length}）`,
+      pagePaths.length > 0 && uncovered.length === 0,
+      uncovered.length ? `缺：${uncovered.join('、')}` : undefined,
     );
+    check(
+      '路由渲染确实把表里的权限交给 Guard（不是只声明一张表）',
+      /<Guard perm=\{ROUTE_PERMISSIONS\[/.test(appSrc),
+    );
+
     const layoutSrc = readSrc('../web/src/layouts/MainLayout.tsx');
     check(
       '侧栏历史按 content:read 条件请求 /api/plans',
-      layoutSrc.includes('canReadPlans') && /if \(!canReadPlans\)/.test(layoutSrc),
+      /if \(!canReadPlans\)/.test(layoutSrc) && gateBeforeRequest(layoutSrc, 'canReadPlans', "'/api/plans'"),
     );
+
     const tokenSrc = readSrc('../web/src/pages/TokenCenter.tsx');
     check(
       '个人中心无 tenant:billing:view 时不请求额度/账本',
-      tokenSrc.includes('canViewBilling') && tokenSrc.includes('if (!canViewBilling) return;'),
+      /if \(!canViewBilling\) return;/.test(tokenSrc)
+        && gateBeforeRequest(tokenSrc, 'canViewBilling', "'/api/tenants/current/tokens'"),
     );
+    // 1.3.5：本页门控曾用 `memberships.some(...)`（跨租户口径）——
+    // 在 A 租户是管理员、切到 B 租户只读时仍会打 /api/admin/storage 吃 403。
+    check(
+      '个人中心门控按当前租户的 effectivePermissions，不再用跨租户 memberships.some',
+      !tokenSrc.includes('memberships.some(')
+        && tokenSrc.includes("permSet.has('platform:billing:manage')"),
+    );
+
     const kbSrc = readSrc('../web/src/pages/KnowledgeBase.tsx');
     check(
       '知识库无 content:extract 时不请求提取文档、不渲染该区块',
-      kbSrc.includes('canExtract') && kbSrc.includes('if (!canExtract)'),
+      /if \(!canExtract\)/.test(kbSrc)
+        && gateBeforeRequest(kbSrc, 'canExtract', "'/api/content/extractions/documents'"),
     );
+
     const cfgSrc = readSrc('../web/src/lib/configStore.tsx');
     check(
       '模型配置摘要按 platform:billing:manage 门控（非管理员每页不再吃 403）',
-      cfgSrc.includes('canReadModelConfig') && cfgSrc.includes('if (!canReadModelConfig)'),
+      /if \(!canReadModelConfig\)/.test(cfgSrc)
+        && gateBeforeRequest(cfgSrc, 'canReadModelConfig', "'/api/admin/model-config'"),
     );
   }
 

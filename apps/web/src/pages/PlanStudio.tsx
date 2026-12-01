@@ -2175,7 +2175,7 @@ const [editing, setEditing] = useState<{
       ) : null}
 
       {/* 历史方案抽屉 */}
-      <Drawer open={historyOpen} onClose={() => setHistoryOpen(false)} title="历史方案" width={440}>
+      <Drawer open={historyOpen} onClose={() => setHistoryOpen(false)} title="历史方案" size={440}>
         {history.length === 0 ? (
           <Text type="secondary">暂无历史方案</Text>
         ) : (

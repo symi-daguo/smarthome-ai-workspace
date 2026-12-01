@@ -21,6 +21,7 @@ import { TenantGuard } from '../tenants/tenant.guard.js';
 import { PermissionsGuard } from '../rbac/permissions.guard.js';
 import { RequirePermissions } from '../rbac/require-permissions.decorator.js';
 import { MediaService } from '../media/media.service.js';
+import { parseDaysQuery } from '../common/days-param.js';
 
 /**
  * 数据备份与存储治理（仅 platform:billing:manage，自部署即 tenant_admin）：
@@ -106,7 +107,9 @@ const BACKUP_TABLE_SPECS: BackupTableSpec[] = [
   { table: 'imageTurn', scope: 'own', clear: true, write: 'create' },
   { table: 'generationJob', scope: 'own', clear: true, write: 'create' },
   { table: 'apiKey', scope: 'own', clear: true, write: 'create' },
-  { table: 'changeSnapshot', scope: 'own', clear: true, write: 'create' },
+  // 快照是本地还原点，data 里是整个租户的行副本（历史快照还可能含明文 Key）。
+  // 导出不带它（下面对 changeSnapshot 直接输出空数组），恢复也不清空本地还原点。
+  { table: 'changeSnapshot', scope: 'own', clear: false, write: 'skip', note: '本地还原点不随备份走' },
   { table: 'knowledgeDoc', scope: 'own', clear: true, write: 'create' },
   { table: 'idempotencyRecord', scope: 'own', clear: true, write: 'create' },
   { table: 'benchmarkAccount', scope: 'own', clear: true, write: 'create' },
@@ -310,6 +313,12 @@ export class BackupController {
     // 子表要靠父行的 id 圈定范围，所以父表必须先导出来（清单本身就是父表在前）
     const parentIds: Record<string, string[]> = {};
     for (const spec of BACKUP_TABLE_SPECS) {
+      // 快照不导出：data 是整个租户的行副本，导出既没有恢复价值，
+      // 又会把历史快照里残留的明文 Key 一起带进下载文件与 uploads/backups。
+      if (spec.table === 'changeSnapshot') {
+        tables[spec.table] = [];
+        continue;
+      }
       const where = scopeWhere(spec, tenantId, parentIds);
       let rows: unknown[];
       if (where === null) {
@@ -683,11 +692,10 @@ export class BackupController {
     // 与 backup/restore 同一口径：破坏性操作必须显式确认，缺了就是 400
     if (body?.confirmToken !== 'CLEANUP') throw new BadRequestException('CLEANUP_CONFIRM_REQUIRED');
     const tenantId = user.activeTenantId as string;
-    // 0 是合法值（立即回收），不能用 `|| 30` —— 那会把 0 当假值吞成 30 天，
-// 调用方传 0 想立刻清理，实际一条都没删。与 benchmark/prune 保持同一口径：
-// 只有「缺省 / 非数字」才走默认值。
-    const parsedDays = beforeDaysRaw === undefined ? Number.NaN : Number(beforeDaysRaw);
-    const beforeDays = Number.isFinite(parsedDays) ? Math.max(0, parsedDays) : 30;
+    // 0 是合法值（清空全部未引用产物，含刚上传的），不能用 `|| 30` —— 那会把 0 当假值吞成 30 天，
+    // 调用方传 0 想立刻清理，实际一条都没删。空串/纯空白按缺省处理（30 天），
+    // 负数与非数字直接 400：钳成 0 等于「填错了 = 全删了」。
+    const beforeDays = parseDaysQuery(beforeDaysRaw, 'BEFORE_DAYS_INVALID') ?? 30;
     const cutoff = new Date(Date.now() - beforeDays * 86_400_000);
     const select = { id: true, filePath: true, sizeBytes: true } as const;
     const softDeleted = await this.prisma.mediaAsset.findMany({

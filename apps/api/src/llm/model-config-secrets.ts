@@ -14,15 +14,23 @@
 export function stripProjectionFields(config: unknown): Record<string, unknown> {
   const out = { ...((config ?? {}) as Record<string, unknown>) };
   delete out.hasKey;
+  delete out.hasComfyKey;
   return out;
 }
 
-/** 单个 scope 配置投影：去掉 apiKey，标出是否曾经配过 */
+/**
+ * 单个 scope 配置投影：去掉所有密钥，只标出「是否配过」。
+ *
+ * 必须同时处理 `comfyApiKey`：ComfyUI 的 Key 与对话模型 Key 是同一类凭据，
+ * 只删 `apiKey` 等于「修了一半」，明文照样进快照与备份文件。
+ */
 export function redactScopeConfig(config: unknown): Record<string, unknown> {
   const rest = { ...((config ?? {}) as Record<string, unknown>) };
   const hadKey = Boolean(rest.apiKey);
+  const hadComfyKey = Boolean(rest.comfyApiKey);
   delete rest.apiKey;
-  return { ...rest, hasKey: hadKey };
+  delete rest.comfyApiKey;
+  return { ...rest, hasKey: hadKey, hasComfyKey: hadComfyKey };
 }
 
 /** ModelSetting 行投影：scope 是唯一键，id 不参与业务语义，不落快照 */

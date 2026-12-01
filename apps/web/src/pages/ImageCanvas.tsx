@@ -555,7 +555,7 @@ export function ImageCanvas(): ReactNode {
       </div>
 
       {/* 历史对话 */}
-      <Drawer title="历史对话" open={historyOpen} onClose={() => setHistoryOpen(false)} width={380}>
+      <Drawer title="历史对话" open={historyOpen} onClose={() => setHistoryOpen(false)} size={380}>
         {conversations.length === 0 ? (
           <Empty description="还没有历史对话" />
         ) : (

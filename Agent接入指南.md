@@ -106,12 +106,29 @@ POST /api/agent/snapshots {label}          → 拿 snapshotId
 
 **撤不回的**：已花掉的模型调用费、已由外部 API 生成的图片/视频、已发出的通知。快照只还原数据库行。
 
+**快照还原不回滚密钥**：快照里的模型配置（`modelSetting` / `modelProfile`）存的是脱敏投影，
+只有 `hasKey` / `hasComfyKey` 标记，没有 `apiKey` / `comfyApiKey`。还原时按 `scope` / `name` 合并，
+库里现有的密钥保持不变；配置行整行被删掉后重建才需要重新填 Key。
+
+还原响应里的 `ok` 只在**完整回滚**时为 `true`（`failures` 为空）。有行没写回时 `ok=false`，
+`failures[]` 逐条给出 `{ table, key, reason }`，其中 `SNAPSHOT_TABLE_MISSING` 表示
+这份快照是旧版本（1.3.1 及更早）打的、本来就没有这张表 —— 此时该表的写回与删除都跳过，
+不会把本租户的自定义角色当「快照外的新行」删掉。**只读 `ok` 判断成败就够，别忽略 `failures`。**
+
 两个清理端点额外要求**显式确认串**（与备份恢复同一口径），缺了直接 400：
 
 | 接口 | 必填 body |
 |---|---|
 | `POST /api/benchmark/prune` | `{"confirmToken":"PRUNE"}` |
 | `POST /api/admin/storage/cleanup` | `{"confirmToken":"CLEANUP"}` |
+
+天数参数（`prune` 的 `days`、`cleanup` 的 `beforeDays`）口径一致：
+
+| 传值 | 行为 |
+|---|---|
+| 缺省 / 空串 / 纯空白 | 按默认保留期（prune 90 天、cleanup 30 天） |
+| `0` | **清空全部**未引用产物（cleanup）／全部超期内容（prune）—— `cleanup` 会连刚上传的未引用产物一起删 |
+| 负数 / 非数字 | 400（`DAYS_INVALID` / `BEFORE_DAYS_INVALID`），不钳成 0 |
 
 产物单条删除已改**软删**（行打标、物理文件保留），快照还原能连文件一起恢复；
 `storage/cleanup` 是唯一真正 unlink 文件的地方，响应里带 `irreversible: true`，**不可回滚**。

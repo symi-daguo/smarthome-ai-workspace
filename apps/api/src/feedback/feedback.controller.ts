@@ -37,7 +37,7 @@ export class FeedbackController {
    *
    * 以前这里挂的是 cs:read —— 写动作挂在读权限上，等于「能看就能写」，
    * cs:write 那个 action 全程没人校验，成了纯装饰。现在读写分开：
-   * 看（列表/详情）要 cs:read，提交与删除要 cs:write。
+   * 看（列表/详情）要 cs:read，提交要 cs:write；删除要 cs:delete 且仅提交者本人。
    */
   @RequirePermissions('cs:write')
   @Post()

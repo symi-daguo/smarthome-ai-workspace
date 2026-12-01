@@ -536,7 +536,8 @@ export class AgentService {
     confirm: string,
     dropNewer: boolean,
   ): Promise<{
-    ok: true;
+    /** 只有 failures 为空才是完整回滚；有缺表/冲突时是 false，调用方别只看这个字段就以为成功了 */
+    ok: boolean;
     restored: Record<string, number>;
     removed: Record<string, number>;
     /** 单行还原失败明细（唯一约束冲突等）：不让整次还原 500，但要如实说明哪条没回去 */
@@ -608,7 +609,16 @@ export class AgentService {
         const roleFirst = direct.filter((t) => t.table === 'role');
         const writeOrder = [...roleFirst, ...direct.filter((t) => t.table !== 'role'), ...children, ...global];
         for (const spec of writeOrder) {
-          const rows = data[spec.table] ?? [];
+          const rows = data[spec.table];
+          // 「快照里没有这张表」≠「这张表是空的」：
+          // 1.3.1 及更早的快照不含 role/rolePermission/planPageImage，
+          // 当成空表处理会把本租户的自定义角色连授权一起删光（还可能撞 Membership 外键）。
+          // 缺表就跳过 upsert 与 dropNewer，并在 failures 里留一条，让调用方知道这次不是完整回滚。
+          if (!Array.isArray(rows)) {
+            failures.push({ table: spec.table, key: '-', reason: 'SNAPSHOT_TABLE_MISSING' });
+            restored[spec.table] = 0;
+            continue;
+          }
           const model = db[spec.table];
           let okRows = 0;
           for (let i = 0; i < rows.length; i += 1) {
@@ -643,10 +653,12 @@ export class AgentService {
           // 正确做法是按 (roleId, permissionId) 键集合比对，删掉快照里没有的组合。
           const tenantRoles = await db.role.findMany({ where: { tenantId }, select: { id: true } });
           const tenantRoleIds = tenantRoles.map((r) => String(r.id));
-          if (tenantRoleIds.length === 0) {
+          // 旧快照没有 rolePermission 表：不能当成「一条授权都没有」去清空，
+          // 那等于把自定义角色的权限删光。缺表就整块跳过（write 阶段已记 SNAPSHOT_TABLE_MISSING）。
+          if (!Array.isArray(data.rolePermission) || tenantRoleIds.length === 0) {
             removed.rolePermission = 0;
           } else {
-            const keepGrants = new Set((data.rolePermission ?? []).map((r) => `${String(r.roleId)}:${String(r.permissionId)}`));
+            const keepGrants = new Set(data.rolePermission.map((r) => `${String(r.roleId)}:${String(r.permissionId)}`));
             const currentGrants = await db.rolePermission.findMany({
               where: { roleId: { in: tenantRoleIds } },
               select: { roleId: true, permissionId: true },
@@ -665,7 +677,9 @@ export class AgentService {
             // 已经在上面按复合键处理过，跳过通用的「按父行 id」分支
             if (spec.table === 'rolePermission') continue;
             if (spec.scope === 'direct') {
-              const keep = (data[spec.table] ?? []).map((r) => String(r.id));
+              // 快照里没有这张表就什么都不删（旧快照兼容）
+              if (!Array.isArray(data[spec.table])) continue;
+              const keep = data[spec.table].map((r) => String(r.id));
               const where = keep.length === 0 ? { tenantId } : { tenantId, id: { notIn: keep } };
               const res = await db[spec.table].deleteMany({ where });
               removed[spec.table] = res.count;
@@ -676,6 +690,8 @@ export class AgentService {
               // 所以先把「本租户当前的父行 id」查出来，删除条件取交集：
               //   fk ∈ 本租户当前父行 且 fk ∉ 快照里的父行
               // 别的租户的父行 id 不在本租户集合里，永远匹配不上。
+              // 子表或父表在快照里缺失时，无法判断「哪些是新增的」，跳过删除
+              if (!Array.isArray(data[spec.table]) || !Array.isArray(data[spec.parent!])) continue;
               const parentModel = db[spec.parent!];
               const currentParents = await parentModel.findMany({ where: { tenantId }, select: { id: true } });
               const currentIds = currentParents.map((r) => String(r.id));
@@ -684,7 +700,7 @@ export class AgentService {
                 removed[spec.table] = 0;
                 continue;
               }
-              const keep = (data[spec.parent!] ?? []).map((r) => String(r.id));
+              const keep = data[spec.parent!].map((r) => String(r.id));
               // keep 为空 = 快照里根本没有这些父行 → 本租户现有的子行全是「快照之后才有的」，全删。
               // （原来的 `in: ['__none__']` 是条永远匹配不上的假条件，等于「新建父行的子行永远删不掉」）
               const where = keep.length === 0
@@ -704,7 +720,12 @@ export class AgentService {
     );
 
     this.logger.warn(`快照已还原 snapshot=${id} tenant=${tenantId} actor=${tenantId} removed=${JSON.stringify(removed)} failures=${failures.length}`);
-    // failures 只加不改：老调用方忽略它即可；有失败行时由它说明「哪几条没回去、为什么」
-    return { ok: true, restored, removed, failures, warning: CAPABILITY_NOTE };
+    // failures 只加不改：老调用方忽略它即可；有失败行时由它说明「哪几条没回去、为什么」。
+    // ok 必须由 failures 推导：否则 Agent 只读 ok 会把「三条没回去」当成完整回滚。
+    const ok = failures.length === 0;
+    const warning = ok
+      ? CAPABILITY_NOTE
+      : `${CAPABILITY_NOTE}\n本次还原不完整：${failures.length} 处未写回（见 failures，缺表为 SNAPSHOT_TABLE_MISSING）。`;
+    return { ok, restored, removed, failures, warning };
   }
 }

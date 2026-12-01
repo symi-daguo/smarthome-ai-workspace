@@ -140,18 +140,25 @@ export function TokenCenter(): ReactNode {
   const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
   const [storage, setStorage] = useState<StorageStat | null>(null);
   const [cleaning, setCleaning] = useState(false);
-  const isAdmin = user?.memberships.some((m) => m.permissions.includes('platform:billing:manage')) ?? false;
+  /**
+   * 本页所有门控都只看**当前租户**的权限。
+   *
+   * 以前用的是「在任意租户的 memberships 里找权限」的口径：只要这个人在**某个**租户里是管理员就算数。
+   * 用户 A 租户是管理员、切到 B 租户只读时，存储治理与桌面端设置照旧打请求，直接吃 403。
+   */
+  const permSet = useMemo(() => effectivePermissions(user), [user]);
+  const isAdmin = permSet.has('platform:billing:manage');
   /**
    * 额度与账本要 tenant:billing:view。以前这张卡对所有人渲染、进入页面就发两个请求，
    * 设计与只读角色各吃两次 403，还把英文错误码直接印在页面上。
    * 现在没权限就不请求、只显示一句权限说明。
    */
-  const canViewBilling = useMemo(() => effectivePermissions(user).has('tenant:billing:view'), [user]);
+  const canViewBilling = permSet.has('tenant:billing:view');
   // 费率写入走 PATCH /api/tenants/current，后端要的是 tenant:member:manage。
   // 这张卡原来对所有人渲染：销售/设计师点「保存费率」必得 403，还不知道为什么。
-  const canSetRate = user?.memberships.some((m) => m.permissions.includes('tenant:member:manage')) ?? false;
-  /** 是不是租户/平台管理员（管理员账号本身要能改手机号，也才谈得上「换人管」） */
-  const isTenantAdmin = user?.memberships.some((m) => m.roleKey === 'super_admin' || m.roleKey === 'tenant_admin') ?? false;
+  const canSetRate = permSet.has('tenant:member:manage');
+  /** 租户管理员能力（团队与接入）：同样只按当前租户权限判，不再看角色 key */
+  const isTenantAdmin = permSet.has('tenant:member:manage');
   /** 部署级品牌（含 desktop 标记）：桌面端才显示「桌面端设置」入口 */
   const branding = useBranding();
   /** 桌面端设置的当前值（令牌只有「是否已配置」） */

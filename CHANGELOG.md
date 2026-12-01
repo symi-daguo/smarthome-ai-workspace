@@ -2,6 +2,77 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.3.5] - 2026-12-01
+
+**1.3.3 + 1.3.4 复审不通过的八条。** 已经真闭环的（软删两处、唯一键冲突、rolePermission 主路径、
+反馈授权收紧）不动，本版只修下面这些：
+
+### 1. 脱敏漏了 `comfyApiKey`（高）
+
+`redactScopeConfig` 只 `delete apiKey`，ComfyUI 的 `comfyApiKey` 是同一类凭据，仍然明文进
+`ChangeSnapshot.data`、进备份文件、进 `uploads/backups`。现在两个 Key 一起删，投影分别给
+`hasKey` 与 `hasComfyKey`，`stripProjectionFields` 同步清掉这两个标记。
+
+### 2. 导出的快照整表原样带出（中高）
+
+`GET /api/admin/backup` 把 `changeSnapshot` 整表导出，而脱敏只作用于 `modelSetting` / `modelProfile`
+两行、管不到快照里的 `data` —— 1.3.3 之前的历史快照会连明文 Key 一起进下载文件与 `uploads/backups`。
+
+- 导出时 `changeSnapshot` 一律输出空数组（`data` 只是本地还原点的副本，导出没有恢复价值）。
+- 历史数据补一条一次性清洗迁移 `20261201120000_redact_snapshot_secrets`：递归删掉
+  `data` 里**任意层级**的 `apiKey` / `comfyApiKey`（本地库命中 **129 行 / 共 330 份快照**）。
+  清洗不可逆，升级前请先导出备份；`uploads/backups` 下的旧文件不受迁移影响，需运维手工清理。
+
+### 3. `beforeDays=` 空串变成立即回收（中）
+
+`Number('') = 0`，`?beforeDays=` 一次「清缓存」调用会把刚上传的未引用产物全删掉（修复前的
+`|| 30` 恰好兜住了它）。改为共用 `parseDaysQuery()`：缺省 / 空串 / 纯空白按默认值，
+负数与非数字直接 400（`BEFORE_DAYS_INVALID` / `DAYS_INVALID`），不再钳成 0。`benchmark/prune` 同改。
+
+### 4. 旧快照缺表被当成空表（中）
+
+`data[spec.table] ?? []` 把「快照里没有这张表」当成「这张表是空的」：1.3.1 及更早的快照不含
+`role` / `rolePermission` / `planPageImage`，还原会删光本租户自定义角色，还可能因 `Membership.role`
+无 `onDelete` 撞外键让整次还原 500。现在缺表时跳过 upsert 与 `dropNewer`，并在 `failures` 记
+`SNAPSHOT_TABLE_MISSING`。
+
+### 5. 还原恒返回 `ok: true`（中）
+
+失败只进 `failures`，Agent 或前端只读 `ok` 会把「三条没回去」当成完整回滚。改为
+`ok = failures.length === 0`，并在 `warning` 里写明未写回条数。
+
+### 6. 个人中心门控仍是跨租户口径（中）
+
+`TokenCenter.tsx` 的 `isAdmin` / `canSetRate` / `isTenantAdmin` 用的是 `memberships.some(...)`：
+在 A 租户是管理员、切到 B 租户只读时仍会打 `/api/admin/storage` 吃 403。三处统一改成
+当前租户的 `effectivePermissions(user)`。
+
+### 7. smoke 的静态门控断言只查了「表本身」（中）
+
+六条断言里的两条查的是权限表内容与 `App.tsx` 有没有 `function Guard`，证明不了「先判权限、后发请求」；
+也没覆盖第 6 条那条旧口径。改成：
+
+- `PAGES` 每个 path 都必须出现在 `ROUTE_PERMISSIONS`，且路由渲染确实把表里的权限交给 `Guard`；
+- 门控断言改为**位置断言**：门控标识符必须出现在它守护的那次请求之前（`/api/plans`、
+  `/api/tenants/current/tokens`、`/api/content/extractions/documents`、`/api/admin/model-config`）；
+- 新增「`TokenCenter` 不再出现 `memberships.some(`」。
+
+### 8. 零碎
+
+`ImageCanvas.tsx`、`PlanStudio.tsx` 各剩一处 Drawer `width=` 改 `size`；
+`feedback.controller.ts` 里「提交与删除要 cs:write」的注释改正（删除是 `cs:delete` 且仅作者本人）。
+
+### 文档
+
+`Agent接入指南.md` 写清两条语义：`beforeDays=0` 等于清空全部未引用产物（含刚上传的）、
+「快照还原不回滚密钥」；`运维手册.md` 同步 `beforeDays` 传值表。
+
+### 验证
+
+typecheck / build / smoke / 五道 check 全跑。smoke 新增：`beforeDays` 空串与纯空白按缺省、
+负数与非数字 400（cleanup / prune 各一组）、旧快照缺表跳过且角色一个不删、`ok` 与 `failures` 一致、
+导出不含快照数据、快照不含明文 `comfyApiKey`。
+
 ## [1.3.4] - 2026-12-01
 
 **端到端验证报出的七条。** 1.3.3 已通过的部分不动，本版只修下面这些：
