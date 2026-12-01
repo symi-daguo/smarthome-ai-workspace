@@ -2,6 +2,57 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.3.7] - 2026-12-01
+
+**1.3.5/1.3.6 复审剩下的四条。** 密钥脱敏、清洗迁移、缺表兼容、`ok` 语义、TokenCenter、
+TaskBall 门控六项判定通过，不动。
+
+### 1. 静态守卫本身不够硬（中）
+
+上一版的守卫能被三处「合法写法」绕过，本轮把它做实：
+
+- **引号状态**：`jsxAttrs` 的花括号配平遇到引号里的 `>` 会提前截断。库里已有实证
+  `ModelConfig.tsx:465` 的 `title="配置优先级：本页保存的在线配置 > .env 默认值。"`，
+  这次恰好没漏检，但 `<Drawer title="导出 > 明细" width={800}>` 就会静默漏检。
+  现在逐字符扫描时同时维护引号状态（`"` `'` 反引号内不判 `>`，反引号里的 `${}` 不影响
+  花括号深度），并在扫描前剥掉行注释与块注释。
+- **防呆口径**：原来只数「标签个数」，注释里留一句旧写法就能凑数。现在只统计
+  **剥注释后、且至少带一个属性**的标签（本文库 Drawer/Alert 基本不带 `key`，用「有属性」
+  等价表达「真实使用点」），注释里的旧写法不再计入。
+- **门控位置**：`gateBeforeRequest` 原来比的是全局首次 `indexOf` 匹配的请求路径字符串，
+  注释里先出现该路径就会误判，且不知道比较的是哪一次请求。改为「门控必须出现在
+  **它所在组件**里第一处 `api(` / `api<类型>(` 之前」，并先剥注释。
+  （不能按「文件首个 api(」判：MainLayout 上方的顶栏额度胶囊、KnowledgeBase 上方的
+  外部知识库卡片都是别的组件，它们的请求本来就在前面。）
+
+### 2. `parseDaysQuery` 遇到重复参数会 500（低）
+
+`?beforeDays=1&beforeDays=2` 传给控制器的是 `string[]`，`raw.trim()` 抛 TypeError 变成 500。
+改为 `typeof raw !== 'string'` 时直接 400（`BEFORE_DAYS_INVALID` / `DAYS_INVALID`）。
+
+### 3. 清洗迁移的验证口径可复现（中低）
+
+「129 行 / 330 份 / 残留 0」标注为**命中行数**口径，并给出可复制查询：
+
+```sql
+SELECT count(*) FROM "ChangeSnapshot"
+ WHERE data::text ~* '"(apiKey|comfyApiKey)"\s*:';
+```
+
+迁移只动数据库，**`uploads/backups` 旧文件不在范围内**；这一条与清理命令写进
+《运维手册》的升级清单。
+
+### 4. `effectivePermissions` 的 fail-open（低）
+
+`activeTenantId` 有值却匹配不到成员关系时，原来 `?? memberships[0]` 会退回第一条成员关系——
+等于给不属于当前租户的人发权限。改为回退空集；只有完全没有 `activeTenantId` 时才用第一条。
+
+### 验证
+
+typecheck / build / smoke / 五道 check 全跑。守卫有效性另做自证：临时插入
+`<Drawer title="导出 > 明细" width={800}>` 后 smoke 当场变红（Drawer 违规 1 处），
+删掉后恢复绿。
+
 ## [1.3.6] - 2026-12-01
 
 **端到端重验剩下的四条。** 1.3.5 已通过的部分不动。
@@ -54,8 +105,21 @@ typecheck / build / smoke / 五道 check 全跑。
 
 - 导出时 `changeSnapshot` 一律输出空数组（`data` 只是本地还原点的副本，导出没有恢复价值）。
 - 历史数据补一条一次性清洗迁移 `20261201120000_redact_snapshot_secrets`：递归删掉
-  `data` 里**任意层级**的 `apiKey` / `comfyApiKey`（本地库命中 **129 行 / 共 330 份快照**）。
-  清洗不可逆，升级前请先导出备份；`uploads/backups` 下的旧文件不受迁移影响，需运维手工清理。
+  `data` 里**任意层级**的 `apiKey` / `comfyApiKey`。
+  本地库执行前按下面的口径统计：**命中 129 行（全表共 330 行快照）**，这里说的 129 是
+  「命中行数」，不是「含密钥的字段数」；执行后同一查询返回 `0`。
+
+  可复现的判定与核对（在目标库上先查再迁，迁完再查一次）：
+
+  ```sql
+  -- 命中行数：data 里还有 "apiKey": / "comfyApiKey": 字段的行
+  SELECT count(*) FROM "ChangeSnapshot"
+   WHERE data::text ~* '"(apiKey|comfyApiKey)"\s*:';
+  ```
+
+  清洗不可逆，升级前请先导出备份。
+  **`uploads/backups` 下的旧导出文件不在本迁移范围内**（迁移只动数据库），
+  旧版本导出过备份的部署需手工清理这些文件 —— 已写进《运维手册》的部署清单。
 
 ### 3. `beforeDays=` 空串变成立即回收（中）
 

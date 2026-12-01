@@ -1930,6 +1930,17 @@ async function main(): Promise<void> {
     body: JSON.stringify({ confirmToken: 'PRUNE' }),
   });
   check('prune days 非数字直接 400（不静默按缺省吞掉）', benchPruneAlpha.status === 400);
+  // 1.3.7：重复传参 → string[]，不能因为 raw.trim() 抛 TypeError 变成 500
+  const benchPruneArr = await request(base, '/api/benchmark/prune?days=1&days=2', {
+    ...authA,
+    method: 'POST',
+    body: JSON.stringify({ confirmToken: 'PRUNE' }),
+  });
+  check(
+    'prune days 重复传参（string[]）直接 400，不是 500',
+    benchPruneArr.status === 400 && (benchPruneArr.body as { message?: string })?.message === 'DAYS_INVALID',
+    `status=${benchPruneArr.status}`,
+  );
 
   const benchPrune = await request<{ removed: number }>(base, '/api/benchmark/prune?days=0', {
     ...authA,
@@ -2455,6 +2466,15 @@ async function main(): Promise<void> {
       ...authD, method: 'POST', body: JSON.stringify({ confirmToken: 'CLEANUP' }),
     });
     check('beforeDays 非数字直接 400', cAlpha.status === 400);
+    // 1.3.7：`?beforeDays=1&beforeDays=2` 到控制器是 string[]，raw.trim() 会抛 TypeError 变 500
+    const cArr = await request(base, '/api/admin/storage/cleanup?beforeDays=1&beforeDays=2', {
+      ...authD, method: 'POST', body: JSON.stringify({ confirmToken: 'CLEANUP' }),
+    });
+    check(
+      'beforeDays 重复传参（string[]）直接 400，不是 500',
+      cArr.status === 400 && (cArr.body as { message?: string })?.message === 'BEFORE_DAYS_INVALID',
+      `status=${cArr.status}`,
+    );
 
     const c0 = await request<{ deleted: number }>(base, '/api/admin/storage/cleanup?beforeDays=0', {
       ...authD, method: 'POST', body: JSON.stringify({ confirmToken: 'CLEANUP' }),
@@ -5605,26 +5625,50 @@ async function main(): Promise<void> {
     );
   }
 
-  // ---------- 前端「无权限不请求」的静态门控（1.3.4，1.3.5 改位置断言）----------
+  // ---------- 前端「无权限不请求」的静态门控（1.3.4，1.3.5 位置断言，1.3.7 修口径）----------
   // 这些是前端行为，HTTP 级 smoke 测不到；但可以让「门控代码被删掉」当场变红。
   //
   // 不做「表内容 / 有这个函数」式的子串检查：那种断言只证明表还在，
   // 证明不了「先判权限、后发请求」——把请求写到门控前面照样能匹配上，403 依旧。
-  // 所以这里一律用位置断言：门控标识符必须出现在**它守护的那次请求**之前。
-  // （不能按「文件首个 api(」判：MainLayout 上方还有顶栏额度胶囊的请求、
-  //   KnowledgeBase 上方还有外部知识库配置的请求，它们与本门控无关。）
+  // 所以这里一律用位置断言。三条口径（1.3.7 修正）：
+  //   ① 扫描前先剥掉行注释与块注释 —— 注释里写一句 /api/xxx 不该参与位置比较；
+  //   ② 比的是「门控 vs 它所在组件里第一处请求调用」，不是全局首次 indexOf：
+  //      MainLayout 上方的顶栏额度胶囊、KnowledgeBase 上方的外部知识库卡片都是**别的组件**，
+  //      它们的请求排在前头，与这门控无关，按文件级首个 api( 判会误伤；
+  //   ③ 请求调用按 `api(` / `api<类型>(` 两种写法识别。
   {
     const readSrc = (rel: string): string => readFileSync(join(process.cwd(), rel), 'utf8');
-    /** 门控标识符在该文件里出现，且排在它守护的请求之前 */
-    const gateBeforeRequest = (src: string, gate: string, request: string): boolean => {
-      const g = src.indexOf(gate);
-      const r = src.indexOf(request);
-      return g >= 0 && r > g;
+    /** 去掉行注释与块注释（`http://` 里的 `//` 前面是冒号，不会被误伤） */
+    const stripComments = (src: string): string =>
+      src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+    /** 门控所在的顶层组件起点（往前找最近的 `function Xxx` 声明） */
+    const componentStart = (src: string, at: number): number => {
+      const re = /^(?:export\s+(?:default\s+)?)?function\s+[A-Za-z_$]/gm;
+      let start = 0;
+      for (let m = re.exec(src); m && m.index < at; m = re.exec(src)) start = m.index;
+      return start;
     };
+    /** 门控标识符出现，且排在**它所在组件**里第一处请求调用之前 */
+    const gateBeforeFirstRequest = (rawSrc: string, gate: string): boolean => {
+      const src = stripComments(rawSrc);
+      const at = src.indexOf(gate);
+      if (at < 0) return false;
+      const from = componentStart(src, at);
+      const apiAt = src.slice(from).search(/\bapi\s*[<(]/);
+      return apiAt === -1 || from + apiAt > at;
+    };
+
+    const permsSrc = readSrc('../web/src/lib/permissions.ts');
+    // 1.3.7：activeTenantId 有值却匹配不到成员关系时回退空集（fail-closed），不能再退回第一条
+    check(
+      'effectivePermissions 在租户匹配不到成员时回退空集（fail-closed）',
+      !permsSrc.includes('?? user?.memberships[0]')
+        && permsSrc.includes('user?.memberships.find((m) => m.tenantId === active)')
+        && permsSrc.includes(': user?.memberships[0]'),
+    );
 
     // 菜单页与路由权限表必须一一对应：PAGES 里多加一个页面而忘了配权限，
     // 结果是「能进页面、表单全渲染、一保存就 403」。
-    const permsSrc = readSrc('../web/src/lib/permissions.ts');
     const routeTable = permsSrc.match(/export const ROUTE_PERMISSIONS[\s\S]*?\n\};/)?.[0] ?? '';
     const appSrc = readSrc('../web/src/App.tsx');
     const pagesBlock = appSrc.match(/const PAGES[\s\S]*?\n\];/)?.[0] ?? '';
@@ -5643,14 +5687,14 @@ async function main(): Promise<void> {
     const layoutSrc = readSrc('../web/src/layouts/MainLayout.tsx');
     check(
       '侧栏历史按 content:read 条件请求 /api/plans',
-      /if \(!canReadPlans\)/.test(layoutSrc) && gateBeforeRequest(layoutSrc, 'canReadPlans', "'/api/plans'"),
+      /if \(!canReadPlans\)/.test(layoutSrc) && gateBeforeFirstRequest(layoutSrc, 'canReadPlans'),
     );
 
     const tokenSrc = readSrc('../web/src/pages/TokenCenter.tsx');
     check(
       '个人中心无 tenant:billing:view 时不请求额度/账本',
       /if \(!canViewBilling\) return;/.test(tokenSrc)
-        && gateBeforeRequest(tokenSrc, 'canViewBilling', "'/api/tenants/current/tokens'"),
+        && gateBeforeFirstRequest(tokenSrc, 'canViewBilling'),
     );
     // 1.3.5：本页门控曾用 `memberships.some(...)`（跨租户口径）——
     // 在 A 租户是管理员、切到 B 租户只读时仍会打 /api/admin/storage 吃 403。
@@ -5664,14 +5708,14 @@ async function main(): Promise<void> {
     check(
       '知识库无 content:extract 时不请求提取文档、不渲染该区块',
       /if \(!canExtract\)/.test(kbSrc)
-        && gateBeforeRequest(kbSrc, 'canExtract', "'/api/content/extractions/documents'"),
+        && gateBeforeFirstRequest(kbSrc, 'canExtract'),
     );
 
     const cfgSrc = readSrc('../web/src/lib/configStore.tsx');
     check(
       '模型配置摘要按 platform:billing:manage 门控（非管理员每页不再吃 403）',
       /if \(!canReadModelConfig\)/.test(cfgSrc)
-        && gateBeforeRequest(cfgSrc, 'canReadModelConfig', "'/api/admin/model-config'"),
+        && gateBeforeFirstRequest(cfgSrc, 'canReadModelConfig'),
     );
 
     // 1.3.6：任务球无条件轮询 /api/canvas/tasks，无 content:read 的角色每次整页加载吃 403，
@@ -5681,7 +5725,7 @@ async function main(): Promise<void> {
       '任务球无 content:read 时不请求、不排程、不渲染入口',
       /if \(!canReadTasks\) return null;/.test(ballSrc)
         && /if \(!canReadTasks\) return;/.test(ballSrc)
-        && gateBeforeRequest(ballSrc, 'canReadTasks', "'/api/canvas/tasks'"),
+        && gateBeforeFirstRequest(ballSrc, 'canReadTasks'),
     );
   }
 
@@ -5695,11 +5739,17 @@ async function main(): Promise<void> {
       readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? walkTsx(join(dir, e.name)) : e.name.endsWith('.tsx') ? [join(dir, e.name)] : [],
       );
+    /** 去掉行注释与块注释：注释里留一句旧写法不该被当成使用点 */
+    const stripComments = (src: string): string =>
+      src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
     /**
      * 取出 `<Tag ...>` 的属性文本。
      *
      * 不能用 `/<Tag[^>]*>/`：属性里的箭头函数 `onClose={() => setOpen(false)}` 自带 `>`，
-     * 正则会提前截断标签，恰好把后面的 width 漏掉。这里按花括号配平，扫到真正的标签结尾。
+     * 正则会提前截断标签，恰好把后面的 width 漏掉。这里逐个字符扫，并维护两层状态：
+     *   - 花括号深度：`{}` 里的一切（含箭头函数的 `>`）都不是标签结尾；
+     *   - 引号状态：`title="配置优先级：本页保存的在线配置 > .env 默认值。"` 里的 `>` 也不是。
+     * 少了引号状态，`<Drawer title="导出 > 明细" width={800}>` 会在这里静默漏检。
      */
     const jsxAttrs = (src: string, tag: string): string[] => {
       const out: string[] = [];
@@ -5708,11 +5758,23 @@ async function main(): Promise<void> {
       while (m) {
         let i = m.index + m[0].length;
         let depth = 0;
+        let quote: string | null = null;
         for (; i < src.length; i += 1) {
           const ch = src[i];
-          if (ch === '{') depth += 1;
-          else if (ch === '}') depth -= 1;
-          else if (ch === '>' && depth === 0) break;
+          if (quote) {
+            // 反引号里的 ${} 不参与深度：字符串里的花括号与 > 都不该影响标签边界
+            if (ch === quote && src[i - 1] !== '\\') quote = null;
+            continue;
+          }
+          if (ch === '"' || ch === "'" || ch === '`') {
+            quote = ch;
+          } else if (ch === '{') {
+            depth += 1;
+          } else if (ch === '}') {
+            depth -= 1;
+          } else if (ch === '>' && depth === 0) {
+            break;
+          }
         }
         out.push(src.slice(m.index + m[0].length, i));
         m = re.exec(src);
@@ -5720,7 +5782,8 @@ async function main(): Promise<void> {
       return out;
     };
     const files = walkTsx(webSrcRoot);
-    const scanned = files.map((f) => ({ rel: f.slice(webSrcRoot.length + 1), src: readFileSync(f, 'utf8') }));
+    // 统一用剥掉注释后的源码扫描：注释里的旧写法不再算使用点
+    const scanned = files.map((f) => ({ rel: f.slice(webSrcRoot.length + 1), src: stripComments(readFileSync(f, 'utf8')) }));
     const offenders = (tag: string, attr: RegExp): string[] =>
       scanned
         .filter(({ src }) => jsxAttrs(src, tag).some((a) => attr.test(a)))
@@ -5737,8 +5800,11 @@ async function main(): Promise<void> {
       alertMessage.length === 0,
       alertMessage.join('、') || undefined,
     );
-    // 防呆：扫描面必须真的覆盖到这两个组件，否则上面两条会退化成空转
-    const counted = (tag: string): number => scanned.reduce((n, s) => n + jsxAttrs(s.src, tag).length, 0);
+    // 防呆：扫描面必须真的覆盖到这两个组件，否则上面两条会退化成空转。
+    // 只数「剥注释后、且至少带一个属性」的标签 —— 注释里留一句 `<Drawer message=…>`
+    // 不会再被算进来（本文库 Drawer/Alert 基本不带 key，用「有属性」等价表达「真实使用点」）。
+    const counted = (tag: string): number =>
+      scanned.reduce((n, s) => n + jsxAttrs(s.src, tag).filter((a) => a.trim().length > 0).length, 0);
     check(
       `弃用属性守卫确实扫到了组件（${files.length} 个 tsx，Drawer ${counted('Drawer')} 处、Alert ${counted('Alert')} 处）`,
       counted('Drawer') > 0 && counted('Alert') > 0,

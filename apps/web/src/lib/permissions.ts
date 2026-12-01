@@ -21,7 +21,12 @@ export const IMPLIED_BY_WRITE: Record<string, string> = {
 
 /** 当前租户的有效权限（写/删/管理隐含读） */
 export function effectivePermissions(user: UserProfile | null | undefined): Set<string> {
-  const membership = user?.memberships.find((m) => m.tenantId === user.activeTenantId) ?? user?.memberships[0];
+  const active = user?.activeTenantId;
+  // activeTenantId 有值却找不到对应成员关系 = 数据不一致或越权切换租户，回退空集（fail-closed）。
+  // 以前这里无条件 `?? memberships[0]`，等于给一个不属于当前租户成员身份的人发权限。
+  const membership = active
+    ? user?.memberships.find((m) => m.tenantId === active)
+    : user?.memberships[0];
   const set = new Set(membership?.permissions ?? []);
   for (const [action, read] of Object.entries(IMPLIED_BY_WRITE)) if (set.has(action)) set.add(read);
   return set;

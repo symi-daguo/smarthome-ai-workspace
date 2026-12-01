@@ -7,8 +7,12 @@ import { BadRequestException } from '@nestjs/common';
  *   空串曾经被 `Number('')` 转成 0，把「没传」变成「立即全部回收」。
  * - 负数、非数字：直接 400。钳成 0 会把「传错了」静默变成「全删了」。
  */
-export function parseDaysQuery(raw: string | undefined, code: string): number | undefined {
-  if (raw === undefined || raw.trim() === '') return undefined;
+export function parseDaysQuery(raw: unknown, code: string): number | undefined {
+  // `?beforeDays=1&beforeDays=2` 到了这里是 string[]：非字符串一律 400，
+  // 不能让 raw.trim() 抛 TypeError 变成 500。
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== 'string') throw new BadRequestException(code);
+  if (raw.trim() === '') return undefined;
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0) throw new BadRequestException(code);
   return n;
