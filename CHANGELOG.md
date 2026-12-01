@@ -2,6 +2,91 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.3.1] - 2026-12-01
+
+**本版只改 `pnpm-workspace.yaml` 的 `overrides`：把审计报出的间接依赖顶到已修复版本，
+不动任何直接依赖，不改业务代码。** 直接依赖的版本与 1.3.0 完全一致。
+
+### 为什么用 overrides 而不是升直接依赖
+
+这 11 条漏洞全部落在**传递依赖**上（express > body-parser、prisma > effect 之类），
+直接依赖本身没有新版本可用，或者新版本里依然钉着旧的下限。升直接依赖要么升不动，
+要么为了一个补丁把整个大版本换掉 —— 都不划算。`overrides` 是精确到「包@版本」的选择器，
+只把出问题的那一份顶上去，其余解析结果不动。
+
+### 消掉的 11 条（1.3.0 复查是 10 条，收尾时 audit 又新报 1 条 minimatch）
+
+| 严重度 | 包 | 原版本 | 顶到 | 链路 | 影响面 |
+| --- | --- | --- | --- | --- | --- |
+| high | body-parser | 2.3.0 | 2.4.0 | api > @nestjs/platform-express > express | 运行时 |
+| high | effect | 3.20.0 | 3.22.1 | api > prisma > @prisma/config | 开发期（CLI） |
+| moderate | qs | 6.16.0 | 6.16.1 | express / body-parser 两条链路 | 运行时 |
+| moderate | fast-uri | 3.1.8 | 3.1.9 | api > prisma > @prisma/dev > ajv | 开发期（CLI） |
+| moderate | minimatch | 9.0.9 / 10.2.6 | 11.0.9 | desktop > electron-builder > app-builder-lib / @electron/universal | 打包期 |
+| low | dompurify | 3.4.15 / 3.4.16 | 3.4.17 | web > @ant-design/x > mermaid | 运行时 |
+
+`dompurify` 原来就有一条 override（3.4.15 → 3.4.16），本版跟着上游把目标抬到 3.4.17。
+
+### minimatch 跨大版本顶上去的兼容性核实
+
+这条公告的修复版只发在 11.x，9.x / 10.x 没有补丁，所以必须跨大版本。升级前先确认了两个
+消费者都只用 11.x 支持的 API：
+
+- `@electron/universal`：`import { minimatch } from 'minimatch'` —— 命名导入，11.x 有。
+- `app-builder-lib`：`new minimatch.Minimatch(pattern, { dot: true })` —— 类导出，11.x 有。
+
+实测（对已安装的 11.0.9）：
+
+```text
+minimatch 版本: 11.0.9
+@electron/universal 用法 { minimatch }(): true
+app-builder-lib 用法 new Minimatch().match(): true
+正向 dist/main.js: true | 反向 src/a.ts: false
+filter 可用: true
+app-builder-lib 可加载: true
+```
+
+**未覆盖**：真的跑一次 electron-builder 打包。minimatch 在打包里只用于文件匹配，
+两条调用点都已按真实用法验证；`dist:mac` 需要证书，留给发版前真机执行。
+
+### 验证
+
+| 命令 | 结果 |
+| --- | --- |
+| `pnpm install --no-frozen-lockfile`（overrides 变了，需先重算 lockfile） | 通过 |
+| `pnpm install --frozen-lockfile`（CI 口径复验） | 通过，`Already up to date` |
+| `pnpm typecheck` | 全部通过 |
+| `pnpm build` | api / web / desktop 三个包全部成功 |
+| `pnpm --filter @app/api smoke` | 670 / 670 通过（版本号三处一致 root/api/web=1.3.1） |
+| `pnpm check:docs` | 全部通过 |
+| `pnpm check:brand` | 全部通过 |
+| `pnpm check:templates` | 143 PASS / 0 FAIL |
+| `pnpm check:pptx` | 全部通过（6 项） |
+| `pnpm check:backup` | 通过 21 项，失败 0 项 |
+| `pnpm audit`（官方 registry，含 dev） | **No known vulnerabilities found** |
+| `pnpm audit --production` | **No known vulnerabilities found** |
+
+### 必须记住的一件事：overrides 是临时措施，不是长期方案
+
+这些 override 把传递依赖**钉死在今天这个版本**。代价是：上游后续再发安全修复时，
+只要直接依赖没跟着抬下限，项目就永远停在今天这个值上 —— 钉死本身会变成新的风险源。
+
+所以：**每次升级直接依赖时，都要回头逐条复查这些 override 是否还必要**，
+`@nestjs/express` 自己把 body-parser 抬到 2.4+、prisma 自己把 effect 抬到 3.22+、
+electron-builder 自己把 minimatch 抬到 11+ 之后，对应那一行必须删掉。
+删不掉就等于长期放弃那一段的自动安全更新。
+
+### 遗留项
+
+- **exceljs 4.4.0 已停止维护，本版只登记、不动代码**：
+  - 最后一次正式发布距今 **711 天**（最新只有一个 2024-12-20 的 prerelease，无正式版跟进）。
+  - 它还拖进 **三个早已废弃的包**：`unzipper@0.10` → `fstream@1.0` → `rimraf@2.0`，
+    以及同链路的 `inflight@1.0` / `glob@7`。这些包的废弃与已知问题不会有人修。
+  - 本项目只用一个能力：读 XLSX 的首个工作表转文本（`p1-upload.ts` 的 `parseXlsx`）。
+  - 候选替代：**`read-excel-file`（MIT、只读、体积小、无废弃传递依赖）**。
+  - 替换属独立变更（要连带迁移既有 XLSX 解析用例），**不在本版做**，下一版单独评估。
+- 1.3.0 遗留的 TypeScript 7 / pnpm 12 / Electron 打包公证三项，状态未变，仍在等上游或等专门一版。
+
 ## [1.3.0] - 2026-12-01
 
 **本版只做技术栈核实与依赖升级：不改业务逻辑、不动 git 历史、不 push、不打 tag。**
