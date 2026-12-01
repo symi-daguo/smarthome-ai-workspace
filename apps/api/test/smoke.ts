@@ -223,12 +223,13 @@ function stable(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-async function request<T>(base: string, path: string, init?: RequestInit): Promise<{ status: number; body: T }> {
+async function request<T>(base: string, path: string, init?: RequestInit): Promise<{ status: number; body: T; headers: Headers }> {
   const res = await fetch(`${base}${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
   });
-  return { status: res.status, body: (await res.json().catch(() => null)) as T };
+  // headers 一并返回：409 的 Retry-After 这类响应头只能在原始响应上断言
+  return { status: res.status, body: (await res.json().catch(() => null)) as T, headers: res.headers };
 }
 
 /**
@@ -3015,8 +3016,224 @@ async function main(): Promise<void> {
     const emptyQuoteExport = await requestText(base, `/api/quotes/00000000-0000-0000-0000-000000000000/export?format=csv`, authA);
     check('导出不存在的报价单 404', emptyQuoteExport.status === 404);
 
+    // ---------- 1.3.10：1.3.9 审查发现的问题逐条钉住 ----------
+
+    // H1：改抬头不收计价口径 —— 单改口径不重算会写出「口径工程价、金额指导价」的单
+    const patchMode = await request<{ code?: string; issues?: unknown }>(base, `/api/quotes/${quoteId}`, {
+      ...authA, method: 'PATCH', body: JSON.stringify({ priceMode: 'project' }),
+    });
+    check(
+      'H1 改抬头传 priceMode 被 400 拒，并指向整单替换',
+      patchMode.status === 400 && JSON.stringify(patchMode.body).includes('priceMode')
+        && JSON.stringify(patchMode.body).includes('PUT /api/quotes/{id}/content'),
+      `status=${patchMode.status} body=${JSON.stringify(patchMode.body)}`,
+    );
+    const afterPatchMode = await request<{ priceMode: string; revision: number }>(base, `/api/quotes/${quoteId}`, authA);
+    check('H1 被拒的口径修改没有落库（仍是 retail、revision 不变）',
+      afterPatchMode.body.priceMode === 'retail' && afterPatchMode.body.revision === 1);
+
+    // 整单替换里改口径：行标准价与合计在同一次提交里一起换成工程价
+    const toProject = await request<{
+      priceMode: string; revision: number;
+      items: { listUnitPriceCents: number; unitPriceCents: number }[];
+      totals: { deviceSubtotalCents: number; grandTotalCents: number };
+    }>(base, `/api/quotes/${quoteId}/content`, {
+      ...authA,
+      method: 'PUT',
+      body: JSON.stringify({
+        revision: 1,
+        priceMode: 'project',
+        items: [
+          { productId: pA.body.id, qty: 3, unitPriceCents: 9000, room: '客厅' },
+          { productId: pB.body.id, qty: 1, room: '全屋' },
+        ],
+        fees: [{ name: '系统调试费', mode: 'percent', rateBp: 350 }],
+        roomOrder: ['客厅', '全屋'],
+      }),
+    });
+    check(
+      'H1 整单替换改口径：标准价按工程价重算（100/500 → 80/450），合计同步',
+      toProject.status === 200 && toProject.body.priceMode === 'project' && toProject.body.revision === 2
+        && toProject.body.items[0]?.listUnitPriceCents === 8_000 && toProject.body.items[0]?.unitPriceCents === 9_000
+        && toProject.body.items[1]?.listUnitPriceCents === 45_000
+        && toProject.body.totals.deviceSubtotalCents === 72_000 && toProject.body.totals.grandTotalCents === 74_520,
+      `status=${toProject.status} totals=${JSON.stringify(toProject.body?.totals)} items=${JSON.stringify(toProject.body?.items)}`,
+    );
+
+    // M3：整单替换成功即追加一条版本行（1.3.9 有表无写入路径）
+    const versionRows = await prisma.quoteVersion.findMany({ where: { quoteId }, orderBy: { revision: 'asc' } });
+    const v1 = versionRows.find((v) => v.revision === 1);
+    check(
+      'M3 整单替换追加版本行：revision / 合计 / 操作人 / 时间 / 内容快照齐全',
+      versionRows.length === 2 && versionRows[1]?.revision === 2
+        && !!v1 && v1.grandTotalCents === 79_695 && v1.createdById === memberA.userId && v1.createdAt instanceof Date
+        && (v1.snapshot as { totals?: { grandTotalCents?: number } }).totals?.grandTotalCents === 79_695,
+      `versions=${versionRows.map((v) => v.revision).join(',')}`,
+    );
+
+    // M4：谈定价标记看「有没有显式给」，与标准价数值相同也要标记（与页面导出的 * 同口径）
+    const samePrice = await request<{ items: { priceOverridden: boolean; unitPriceCents: number }[] }>(
+      base, `/api/quotes/${quoteId}/content`, {
+        ...authA,
+        method: 'PUT',
+        body: JSON.stringify({ revision: 2, items: [{ productId: pA.body.id, qty: 1, unitPriceCents: 8_000, room: '客厅' }] }),
+      },
+    );
+    check(
+      'M4 显式给谈定价即标记（金额恰好等于标准价 80 元也算）',
+      samePrice.status === 200 && samePrice.body.items[0]?.unitPriceCents === 8_000
+        && samePrice.body.items[0]?.priceOverridden === true,
+      JSON.stringify(samePrice.body?.items?.[0]),
+    );
+
+    // H2：金额入参上限收敛 + 总额溢出返回 400（不许 500，也不改列类型）
+    const overSchema = await request<{ code?: string }>(base, `/api/quotes/${quoteId}/content`, {
+      ...authA, method: 'PUT', body: JSON.stringify({ revision: 3, items: [{ name: '天价面板', qty: 1, unitPriceCents: 200_000_000 }] }),
+    });
+    check('H2 单个金额入参超上限在 schema 就 400（不是写库 500）',
+      overSchema.status === 400 && overSchema.body.code === 'VALIDATION_FAILED', `status=${overSchema.status} body=${JSON.stringify(overSchema.body)}`);
+    const overQty = await request<{ code?: string }>(base, `/api/quotes/${quoteId}/content`, {
+      ...authA, method: 'PUT', body: JSON.stringify({ revision: 3, items: [{ name: '超量面板', qty: 100_000, unitPriceCents: 100 }] }),
+    });
+    check('H2 数量超上限在 schema 就 400', overQty.status === 400 && !!overQty.body.code, `status=${overQty.status}`);
+    const overTotal = await request<{ code?: string }>(base, `/api/quotes/${quoteId}/content`, {
+      ...authA, method: 'PUT', body: JSON.stringify({
+        revision: 3, items: [{ name: '超总额面板', qty: 9_999, unitPriceCents: 100_000_000 }],
+      }),
+    });
+    check('H2 行小计 / 合计超 int4 返回 400 QUOTE_AMOUNT_OVERFLOW',
+      overTotal.status === 400 && overTotal.body.code === 'QUOTE_AMOUNT_OVERFLOW',
+      `status=${overTotal.status} body=${JSON.stringify(overTotal.body)}`);
+    const afterOverflow = await request<{ revision: number; items: unknown[] }>(base, `/api/quotes/${quoteId}`, authA);
+    check('H2 溢出请求没有改动数据（revision 与行数不变）',
+      afterOverflow.body.revision === 3 && afterOverflow.body.items.length === 1);
+
+    // planImageAssetId：必须存在、未删除、属于本租户
+    const badPlan = await request<{ code?: string }>(base, `/api/quotes/${quoteId}/content`, {
+      ...authA,
+      method: 'PUT',
+      body: JSON.stringify({ revision: 3, items: [{ productId: pA.body.id, qty: 1 }], planImageAssetId: randomUUID() }),
+    });
+    check('户型底图必须存在且属于本租户（否则 400 PLAN_IMAGE_NOT_FOUND）',
+      badPlan.status === 400 && badPlan.body.code === 'PLAN_IMAGE_NOT_FOUND', `status=${badPlan.status}`);
+
+    // M2：导出口径逐处对齐页面导出（行序 / 第二行三价 / 返利小数位 / XLS 副标题 / 附表位置 / 公式中和）
+    const m2 = await request<{ id: string }>(base, '/api/quotes', {
+      ...authA, method: 'POST', body: JSON.stringify({ title: '导出对齐验证', priceMode: 'retail' }),
+    });
+    const m2save = await request(base, `/api/quotes/${m2.body.id}/content`, {
+      ...authA,
+      method: 'PUT',
+      body: JSON.stringify({
+        revision: 0,
+        items: [
+          // 客厅 → 卧室 → 客厅：行序不是按房间连续的，用来验「不重新分桶」
+          { productId: pA.body.id, qty: 1, unitPriceCents: 10_000, room: '客厅' },
+          { name: '客户自备面板', qty: 2, unitPriceCents: 5_000, room: '卧室' },
+          { productId: pA.body.id, qty: 1, room: '客厅' },
+          // 以 = 开头的名字：导出必须中和，不能被 Excel 当公式执行
+          { name: '=1+1', qty: 1, unitPriceCents: 1_000, room: '' },
+        ],
+        fees: [{ name: '上门安装费', mode: 'fixed', fixedAmountCents: 20_000 }],
+        roomOrder: ['客厅', '卧室'],
+      }),
+    });
+    check('导出对齐用的报价单已保存', m2save.status === 200, `status=${m2save.status} body=${JSON.stringify(m2save.body).slice(0, 200)}`);
+    const m2csv = await requestText(base, `/api/quotes/${m2.body.id}/export?format=csv`, authA);
+    const firstLamp = m2csv.body.indexOf('冒烟报价灯带');
+    const panelAt = m2csv.body.indexOf('客户自备面板');
+    const lastLamp = m2csv.body.lastIndexOf('冒烟报价灯带');
+    check(
+      'M2 行序＝已保存的行序（客厅→卧室→客厅 不被按房间重新分桶）',
+      m2csv.status === 200 && firstLamp >= 0 && panelAt > firstLamp && lastLamp > panelAt,
+      `first=${firstLamp} panel=${panelAt} last=${lastLamp}`,
+    );
+    check(
+      'M2 第二行三级价格与页面同列同序（指导/工程/经销 三个数）',
+      m2csv.body.includes('"指导/工程/经销","100/80/60"'),
+      m2csv.body.split('\n').find((l) => l.includes('经销成本单价')) ?? '(缺第二行)',
+    );
+    check(
+      'M2 返利与页面同口径保留一位小数（18.00 元 → "18.0"、9.00 → "9.0"）',
+      m2csv.body.includes('"一级返利(按进货额)","12.0"') && m2csv.body.includes('"二级返利(按进货额)","6.0"'),
+      m2csv.body.split('\n').find((l) => l.includes('返利(按进货额)')) ?? '(缺返利行)',
+    );
+    check(
+      'M2 费用附表排在合计行之前（与页面导出的块顺序一致）',
+      m2csv.body.indexOf('"服务及其他费用"') > 0 && m2csv.body.indexOf('"服务及其他费用"') < m2csv.body.indexOf('"对外报价合计"'),
+    );
+    check('M2 谈定价标记进导出（显式按标准价谈定也打 *）', m2csv.body.includes('"100*"'), m2csv.body.split('\n')[2] ?? '');
+    check('M2 以 = + - @ 开头的文本被中和（前置单引号，防 CSV 公式注入）',
+      m2csv.body.includes('"\'=1+1"'), m2csv.body.split('\n').find((l) => l.includes('=1+1')) ?? '(缺行)');
+    const m2xls = await requestText(base, `/api/quotes/${m2.body.id}/export?format=xls`, authA);
+    check(
+      'M2 XLS 抬头第四格是导出时间（与页面一致，不再写报价单号）',
+      m2xls.status === 200 && m2xls.body.includes('导出时间：') && !m2xls.body.includes('报价单号'),
+      m2xls.body.slice(0, 400),
+    );
+
+    // H3：409 回报的必须是**当前** revision，否则按提示重提还是 409。
+    // 跑三轮：一轮里可能所有落败请求恰好在赢家提交之后才读到 revision，暴露不出旧值。
+    let raceWinners = 0;
+    let raceConflicts = 0;
+    let raceStale = 0;
+    let lastRev = 0;
+    for (let round = 0; round < 3; round += 1) {
+      const curRev = (await request<{ revision: number }>(base, `/api/quotes/${m2.body.id}`, authA)).body.revision;
+      const raceBody = JSON.stringify({ revision: curRev, items: [{ name: `并发行${round}`, qty: 1, unitPriceCents: 100 }] });
+      const race = await Promise.all([0, 1, 2, 3].map(() =>
+        request<{ code?: string; currentRevision?: number }>(base, `/api/quotes/${m2.body.id}/content`, { ...authA, method: 'PUT', body: raceBody })));
+      lastRev = (await request<{ revision: number }>(base, `/api/quotes/${m2.body.id}`, authA)).body.revision;
+      raceWinners += race.filter((r) => r.status === 200).length;
+      const conflicts = race.filter((r) => r.status === 409);
+      raceConflicts += conflicts.length;
+      raceStale += conflicts.filter((r) => r.body.currentRevision !== lastRev).length;
+    }
+    check('H3 同 revision 并发提交每轮恰好一次成功', raceWinners === 3, `winners=${raceWinners}/3`);
+    check(
+      'H3 冲突回报的 currentRevision 是当前值（不是提交前读到的旧值）',
+      raceConflicts === 9 && raceStale === 0,
+      `conflicts=${raceConflicts} stale=${raceStale}`,
+    );
+    const retryAfterConflict = await request(base, `/api/quotes/${m2.body.id}/content`, {
+      ...authA, method: 'PUT', body: JSON.stringify({ revision: lastRev, items: [{ name: '重提成功', qty: 1, unitPriceCents: 100 }] }),
+    });
+    check('H3 拿 409 给的 revision 重提即可成功（闭环）', retryAfterConflict.status === 200, `status=${retryAfterConflict.status}`);
+
+    // M1：在途重放改 409 + Retry-After（1.3.9 回的是 201 空壳）
+    const inFlightKey = `quote-${randomUUID()}`;
+    await prisma.idempotencyRecord.create({ data: { tenantId: tenantA, key: `quote-create:${inFlightKey}`, kind: 'quote-create' } });
+    const inFlight = await request<{ code?: string }>(base, '/api/quotes', {
+      ...authA, method: 'POST', body: JSON.stringify({ title: '在途重放验证', clientRequestId: inFlightKey }),
+    });
+    const inFlightCount = await prisma.quote.count({ where: { tenantId: tenantA, title: '在途重放验证' } });
+    check(
+      'M1 在途幂等重放 409 + Retry-After，且不建第二张单',
+      inFlight.status === 409 && inFlight.body.code === 'QUOTE_CREATE_IN_PROGRESS'
+        && inFlight.headers.get('retry-after') === '2' && inFlightCount === 0,
+      `status=${inFlight.status} retry-after=${inFlight.headers.get('retry-after')} count=${inFlightCount}`,
+    );
+    // 幂等键带 kind 前缀：同一 clientRequestId 由「建」与将来的「改/删」各记一把键
+    const prefixed = await prisma.idempotencyRecord.findUnique({
+      where: { idempotency_tenant_key: { tenantId: tenantA, key: `quote-create:${reqKey}` } },
+    });
+    check('M1 幂等键写入时带 quote-create: 前缀', !!prefixed);
+    // 兼容 1.3.9 的无前缀旧键：升级后同一个 clientRequestId 再来不能建第二张
+    const legacyKey = `quote-legacy-${randomUUID()}`;
+    await prisma.idempotencyRecord.create({ data: { tenantId: tenantA, key: legacyKey, kind: 'quote-create', result: { id: quoteId } } });
+    const legacyReplay = await request<{ id?: string; deduped?: boolean }>(base, '/api/quotes', {
+      ...authA, method: 'POST', body: JSON.stringify({ title: '旧键重放验证', clientRequestId: legacyKey }),
+    });
+    const legacyCount = await prisma.quote.count({ where: { tenantId: tenantA, title: '旧键重放验证' } });
+    check(
+      'M1 无前缀旧键仍按重复提交处理（回放旧结果、不再建单）',
+      legacyReplay.body.id === quoteId && legacyReplay.body.deduped === true && legacyCount === 0,
+      `body=${JSON.stringify(legacyReplay.body)} count=${legacyCount}`,
+    );
+
     // 清理本块造的数据（阶段 1 没有删除端点，直接走库）
-    await prisma.quote.deleteMany({ where: { id: { in: [quoteId, idem1.body.id] } } });
+    await prisma.idempotencyRecord.deleteMany({ where: { tenantId: tenantA, key: { in: [`quote-create:${inFlightKey}`, legacyKey] } } });
+    await prisma.quote.deleteMany({ where: { id: { in: [quoteId, idem1.body.id, m2.body.id] } } });
     await prisma.orderRequest.deleteMany({ where: { id: qOrder.body.id } });
     await prisma.product.deleteMany({ where: { id: { in: [pA.body.id, pB.body.id] } } });
   }

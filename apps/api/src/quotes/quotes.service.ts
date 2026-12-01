@@ -8,7 +8,9 @@ import {
   costUnitPriceCents,
   displayTotals,
   feeAmountCents,
+  firstInt4Overflow,
   listUnitPriceCents,
+  priceToCents,
   type CalcFee,
   type CalcItem,
   type QuoteFeeMode,
@@ -24,6 +26,34 @@ import {
   type QuoteListQueryDto,
   type QuotePatchDto,
 } from './quotes.schemas.js';
+
+/**
+ * 幂等键统一带 kind 前缀（1.3.10）：同一张单的「建」与将来的「改/删」不共用一把键，
+ * 也避免与 orders / media 等业务恰好同名的键互相顶掉。
+ */
+function quoteCreateKey(clientRequestId?: string): string | undefined {
+  return clientRequestId ? `quote-create:${clientRequestId}` : undefined;
+}
+
+/**
+ * 幂等键在途：同一个 clientRequestId 的**第一次请求还在写**。
+ *
+ * 1.3.9 这里返回 201 + 空壳 `{deduped:true}`：调用方拿到一个没有 id 的「创建成功」，
+ * 既没法继续操作，也看不出该不该重试。改为 409 + Retry-After，与 media 的
+ * GENERATION_IN_PROGRESS 同状态 —— 语义是「稍后按**同一个键**重试」，不是换个键重提。
+ */
+export class QuoteCreateInFlightException extends ConflictException {
+  readonly retryAfterSeconds: number;
+
+  constructor(retryAfterSeconds = 2) {
+    super({
+      code: 'QUOTE_CREATE_IN_PROGRESS',
+      message: '同一 clientRequestId 正在处理中，请稍后按同一个键重试（不要换键，否则会建出第二张单）',
+      retryAfterSeconds,
+    });
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
 
 /** 写库时已换算好的行（分 / 基点），与 CalcItem 合并成同一份结构 */
 interface ResolvedItem extends CalcItem {
@@ -252,16 +282,39 @@ export class QuotesService {
    * Agent 超时重试不该建出两张一模一样的报价单（客户会收到两份不同单号的报价）。
    */
   async create(tenantId: string, userId: string, dto: QuoteCreateDto) {
-    const claim = await this.idem.claim(tenantId, dto.clientRequestId, 'quote-create');
-    if (!claim.fresh) return { ...((claim.previous as Record<string, unknown> | null) ?? {}), deduped: true };
+    const legacy = await this.legacyReplay(tenantId, dto.clientRequestId);
+    if (legacy) return legacy;
+    const claim = await this.idem.claim(tenantId, quoteCreateKey(dto.clientRequestId), 'quote-create');
+    if (!claim.fresh) return this.replay(claim.previous);
     try {
       const out = await this.doCreate(tenantId, userId, dto);
-      await this.idem.complete(tenantId, dto.clientRequestId, 'quote-create', out);
+      await this.idem.complete(tenantId, quoteCreateKey(dto.clientRequestId), 'quote-create', out);
       return out;
     } catch (e) {
-      await this.idem.release(tenantId, dto.clientRequestId);
+      await this.idem.release(tenantId, quoteCreateKey(dto.clientRequestId));
       throw e;
     }
+  }
+
+  /** 重复提交：有结果就原样回放；还没有结果（第一次仍在写）则 409 + Retry-After */
+  private replay(previous: unknown): Record<string, unknown> {
+    const body = (previous as Record<string, unknown> | null) ?? null;
+    if (!body) throw new QuoteCreateInFlightException();
+    return { ...body, deduped: true };
+  }
+
+  /**
+   * 兼容 1.3.9 写下的**无前缀旧键**。
+   *
+   * 升级前同一个 clientRequestId 记在裸键上；升级后新键（`quote-create:` 前缀）
+   * 不会与它相撞 —— 不补这一步，弱网重试就会为同一个请求再建一张单。
+   * 只读查询：不抢占、不写入，旧记录过了保留期（7 天）自然失效。
+   */
+  private async legacyReplay(tenantId: string, clientRequestId?: string) {
+    if (!clientRequestId) return null;
+    const legacy = await this.idem.lookup(tenantId, clientRequestId);
+    if (!legacy) return null;
+    return this.replay(legacy.result);
   }
 
   private async doCreate(tenantId: string, userId: string, dto: QuoteCreateDto) {
@@ -305,7 +358,13 @@ export class QuotesService {
     throw lastError;
   }
 
-  /** 只改抬头（项目名 / 客户 / 计价口径），不动行与费用 */
+  /**
+   * 只改抬头（项目名 / 客户），不动行与费用。
+   *
+   * **不接 priceMode**（1.3.10）：口径决定每一行的标准单价与合计，单改口径不重算
+   * 就会写出「抬头写工程价、金额还是指导价」的自相矛盾单。换口径走 replaceContent，
+   * 那边在同一事务里按新口径重算并 +1 revision。schema 已给出可读的 400。
+   */
   async updateHeader(tenantId: string, userId: string, id: string, dto: QuotePatchDto) {
     const r = await this.prisma.quote.updateMany({
       where: { id, tenantId },
@@ -313,7 +372,6 @@ export class QuotesService {
         ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
         ...(dto.customerName !== undefined ? { customerName: dto.customerName.trim() } : {}),
         ...(dto.customerPhone !== undefined ? { customerPhone: dto.customerPhone.trim() } : {}),
-        ...(dto.priceMode !== undefined ? { priceMode: dto.priceMode } : {}),
         updatedById: userId,
       },
     });
@@ -353,7 +411,10 @@ export class QuotesService {
         ? listUnitPriceCents(product, priceMode as QuotePriceMode)
         : Math.trunc(input.listUnitPriceCents ?? input.unitPriceCents ?? 0);
       const unitPrice = Math.trunc(input.unitPriceCents ?? listCents);
-      const overridden = input.unitPriceCents !== undefined && unitPrice !== listCents;
+      // 谈定价标记看「有没有显式给」而不是「给的值是否不同」（1.3.10）：
+      // 页面导出的 * 就是这么判的（unitPrice != null），
+      // 业务上「按标准价谈定」同样是一次逐项谈定，标记不能因为金额碰巧相等就消失。
+      const overridden = input.unitPriceCents !== undefined;
 
       const costCents = product
         ? costUnitPriceCents(product)
@@ -396,10 +457,14 @@ export class QuotesService {
    *
    * 为什么整单替换而不是行级 CRUD：行级改法要求调用方「先读、逐行改、再核对」，
    * 多轮调用且中间态会被并发覆盖。整单替换一次写对、天然幂等。
+   *
+   * 也是**唯一能改计价口径**的入口（1.3.10）：口径、行价、合计在同一事务里一起换，
+   * 不会出现「抬头写工程价、金额是指导价」这种两条腿走路的单。
    */
   async replaceContent(tenantId: string, userId: string, id: string, dto: QuoteContentDto) {
     const existing = await this.mustGet(tenantId, id);
-    const items = await this.resolveItems(tenantId, existing.priceMode, dto.items);
+    const priceMode = (dto.priceMode ?? existing.priceMode) as QuotePriceMode;
+    const items = await this.resolveItems(tenantId, priceMode, dto.items);
 
     // 费用金额先算设备小计，再逐项取整（与前端「逐项算完再累加」一致）
     const deviceSubtotal = items.reduce((s, it) => s + it.subtotalCents, 0);
@@ -417,6 +482,14 @@ export class QuotesService {
       };
     });
     const totals = computeTotals(items, fees);
+    // 写库前判 int4：金额列是 INTEGER，越界时 Postgres 抛 22003，对外就是 500
+    this.assertAmountsFitInt4(items, fees, totals);
+
+    const planImageAssetId = dto.planImageAssetId === undefined
+      ? undefined
+      : await this.resolvePlanImage(tenantId, dto.planImageAssetId);
+    const roomOrder = dto.roomOrder ?? jsonArray<string>(existing.roomOrder);
+    const planLabels = dto.planLabels ?? jsonArray<{ room: string; x: number; y: number }>(existing.planLabels);
 
     await this.prisma.$transaction(async (tx) => {
       // 用 updateMany + revision 条件做原子抢占：
@@ -425,18 +498,23 @@ export class QuotesService {
         where: { id, tenantId, revision: dto.revision },
         data: {
           revision: { increment: 1 },
+          priceMode,
           ...totals,
           ...(dto.roomOrder !== undefined ? { roomOrder: dto.roomOrder as unknown as Prisma.InputJsonValue } : {}),
           ...(dto.planLabels !== undefined ? { planLabels: dto.planLabels as unknown as Prisma.InputJsonValue } : {}),
-          ...(dto.planImageAssetId !== undefined ? { planImageAssetId: dto.planImageAssetId } : {}),
+          ...(planImageAssetId !== undefined ? { planImageAssetId } : {}),
           updatedById: userId,
         },
       });
       if (claimed.count === 0) {
+        // 冲突时**重读**当前 revision 再回报（1.3.10）。
+        // 回开事务前读到的旧值，会让调用方照着提示重提、又撞一次 409（1.3.9 的 bug）。
+        const now = await tx.quote.findFirst({ where: { id, tenantId }, select: { revision: true } });
+        if (!now) throw new NotFoundException('QUOTE_NOT_FOUND');
         throw new ConflictException({
           code: 'QUOTE_REVISION_CONFLICT',
-          message: `报价单已被修改（当前 revision=${existing.revision}），请重新读取后再提交`,
-          currentRevision: existing.revision,
+          message: `报价单已被修改（当前 revision=${now.revision}），请重新读取后再提交`,
+          currentRevision: now.revision,
         });
       }
       await tx.quoteItem.deleteMany({ where: { quoteId: id } });
@@ -460,15 +538,102 @@ export class QuotesService {
           })),
         });
       }
+      // 版本快照：整单替换成功即追加一条（1.3.10）。
+      // 1.3.9 建了 QuoteVersion 表却没有任何写入路径，详情里的「版本摘要」永远是空的。
+      // 本版只补「内容快照 / revision / 操作人 / 时间」；阶段 2 的定稿与分享链接不做。
+      await tx.quoteVersion.create({
+        data: {
+          tenantId,
+          quoteId: id,
+          revision: dto.revision + 1,
+          priceMode,
+          currency: existing.currency,
+          grandTotalCents: totals.grandTotalCents,
+          createdById: userId,
+          snapshot: {
+            title: existing.title,
+            customerName: existing.customerName,
+            customerPhone: existing.customerPhone,
+            priceMode,
+            currency: existing.currency,
+            revision: dto.revision + 1,
+            items,
+            fees,
+            totals,
+            planImageAssetId: planImageAssetId !== undefined ? planImageAssetId : existing.planImageAssetId,
+            roomOrder,
+            planLabels,
+          } as unknown as Prisma.InputJsonValue,
+        },
+      });
     });
 
     return this.detail(tenantId, id);
   }
 
-  /** 导出报价单文件（CSV / HTML 表格 .xls），口径与前端本地导出一致 */
+  /**
+   * 金额与件数写库前的 int4 判定。
+   *
+   * 入参 schema 只把**单个金额**收到业务上限；「单价 × 数量 × 行数」仍可能把行小计、
+   * 合计或返利顶出 int4。JS 的双精度不会报错，Postgres 会抛 `22003` → 对外 500。
+   * 这里提前取各列的最大值与合计值判一次，越界返回 400 并指出是哪个字段。
+   */
+  private assertAmountsFitInt4(items: ResolvedItem[], fees: ResolvedFee[], totals: QuoteTotals): void {
+    const maxOf = (values: number[]): number => values.reduce((a, b) => Math.max(a, b), 0);
+    const bad = firstInt4Overflow({
+      listUnitPriceCents: maxOf(items.map((i) => i.listUnitPriceCents)),
+      unitPriceCents: maxOf(items.map((i) => i.unitPriceCents)),
+      costUnitPriceCents: maxOf(items.map((i) => i.costUnitPriceCents)),
+      subtotalCents: maxOf(items.map((i) => i.subtotalCents)),
+      costSubtotalCents: maxOf(items.map((i) => i.costSubtotalCents)),
+      fixedAmountCents: maxOf(fees.map((f) => f.fixedAmountCents)),
+      amountCents: maxOf(fees.map((f) => f.amountCents)),
+      deviceSubtotalCents: totals.deviceSubtotalCents,
+      feeTotalCents: totals.feeTotalCents,
+      grandTotalCents: totals.grandTotalCents,
+      costTotalCents: totals.costTotalCents,
+      profitCents: totals.profitCents,
+      rebateL1Cents: totals.rebateL1Cents,
+      rebateL2Cents: totals.rebateL2Cents,
+      rebateDesignerCents: totals.rebateDesignerCents,
+      deviceCount: totals.deviceCount,
+    });
+    if (!bad) return;
+    throw new BadRequestException({
+      code: 'QUOTE_AMOUNT_OVERFLOW',
+      message: `报价金额或数量超出可存储范围（${bad}），请降低单价或数量后重试`,
+    });
+  }
+
+  /**
+   * 户型底图校验：必须存在、未被软删、且属于本租户。
+   * 不校验就能把别的租户的图挂到自己单上，导出时等于越权读取他人的图。
+   * 传 null 表示清空底图。跨租户与不存在都返回同一个 400，不泄漏资源是否存在。
+   */
+  private async resolvePlanImage(tenantId: string, assetId: string | null): Promise<string | null> {
+    if (!assetId) return null;
+    const asset = await this.prisma.mediaAsset.findFirst({
+      where: { id: assetId, tenantId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!asset) {
+      throw new BadRequestException({
+        code: 'PLAN_IMAGE_NOT_FOUND',
+        message: 'planImageAssetId 不存在、已删除或不属于当前租户',
+      });
+    }
+    return asset.id;
+  }
+
+  /**
+   * 导出报价单文件（CSV / HTML 表格 .xls）。
+   * 格式按页面导出逐列对齐（1.3.10），未对齐的只剩「页面开分组视图」这一种情形，
+   * 见 quote-export.service.ts 的头注释。
+   */
   async export(tenantId: string, id: string, format: 'csv' | 'xls') {
     const quote = await this.mustGet(tenantId, id);
     const items: ExportItem[] = quote.items.map((it) => ({
+      productId: it.productId,
       name: it.name,
       sku: it.sku,
       barcode: it.barcode,
@@ -515,8 +680,22 @@ export class QuotesService {
       : [];
     const categoryLabels = Object.fromEntries(defs.map((d) => [d.key, d.label]));
 
+    // 三级价格：CSV 每行第二格要按「指导/工程/经销」三档写（与页面导出同列同序）。
+    // 页面拿的是内存里的产品对象；接口只能按 productId 现查（公共库 + 本租户，与 resolveItems 同口径）。
+    const productIds = [...new Set(items.map((i) => i.productId).filter((v): v is string => Boolean(v)))];
+    const products = productIds.length
+      ? await this.prisma.product.findMany({
+          where: { id: { in: productIds }, OR: [{ tenantId: null }, { tenantId }] },
+          select: { id: true, priceRetail: true, priceProject: true, priceDealer: true },
+        })
+      : [];
+    const productPrices = Object.fromEntries(products.map((p) => [p.id, {
+      retailCents: priceToCents(p.priceRetail),
+      projectCents: priceToCents(p.priceProject),
+      dealerCents: priceToCents(p.priceDealer),
+    }]));
+
     const input: QuoteExportInput = {
-      quoteNo: quote.quoteNo,
       title: quote.title,
       customerName: quote.customerName,
       priceMode: quote.priceMode,
@@ -527,6 +706,7 @@ export class QuotesService {
       roomOrder: jsonArray<string>(quote.roomOrder),
       planLabels: jsonArray<{ room: string; x: number; y: number }>(quote.planLabels),
       categoryLabels,
+      productPrices,
     };
 
     return {

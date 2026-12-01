@@ -98,6 +98,20 @@ export class IdempotencyService {
       .catch((e: unknown) => this.logger.warn(`幂等记录清理失败 tenant=${tenantId}: ${String(e)}`));
   }
 
+  /**
+   * 只读查询一个键的记录：不抢占、不写入、不做保留期清理。
+   *
+   * 用途是**兼容历史上别的键形态**（例：quotes 在 1.3.10 给键加了 `quote-create:` 前缀，
+   * 需要能查到 1.3.9 写下裸键的记录），所以它不能顺手建行 —— 查询不该改变状态。
+   */
+  async lookup(tenantId: string, key: string): Promise<{ result: unknown } | null> {
+    const row = await this.prisma.idempotencyRecord.findUnique({
+      where: { idempotency_tenant_key: { tenantId, key } },
+      select: { result: true },
+    });
+    return row ?? null;
+  }
+
   /** 执行成功后回填结果摘要，便于重复提交时原样返回 */
   async complete(tenantId: string, key: string | undefined, kind: string, result: unknown): Promise<void> {
     if (!key) return;

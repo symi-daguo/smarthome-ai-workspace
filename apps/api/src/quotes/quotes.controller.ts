@@ -7,7 +7,7 @@ import { ZodValidationPipe } from '../common/zod.pipe.js';
 import { PermissionsGuard } from '../rbac/permissions.guard.js';
 import { RequirePermissions } from '../rbac/require-permissions.decorator.js';
 import { TenantGuard } from '../tenants/tenant.guard.js';
-import { QuotesService } from './quotes.service.js';
+import { QuotesService, QuoteCreateInFlightException } from './quotes.service.js';
 import {
   quoteContentSchema,
   quoteCreateSchema,
@@ -27,6 +27,9 @@ import {
  * 权限三档分离：看用 quote:read（财务只看不改价）、改用 quote:write、
  * 删用 quote:delete（阶段 2 才开删除端点，权限点已在 1.3.2 就位）。
  * 数据按租户隔离，跨租户一律 404。
+ *
+ * 计价口径只能通过 `PUT /{id}/content` 改（整单替换时连带重算）；
+ * `PATCH /{id}` 只改抬头，传 priceMode 会被 400 拒绝（1.3.10）。
  */
 @UseGuards(AuthGuard('jwt'), TenantGuard, PermissionsGuard)
 @Controller('quotes')
@@ -45,11 +48,23 @@ export class QuotesController {
   /**
    * 新建报价单。只带 orderId 时会从订单带出客户名与电话；
    * 重试请复用 clientRequestId，否则会建出两张不同单号的单。
+   *
+   * 同一个 clientRequestId 的首次请求还在写时返回 409 + Retry-After（1.3.10）：
+   * Nest 的异常对象带不出响应头，只能在这里补一次。
    */
   @RequirePermissions('quote:write')
   @Post()
-  create(@CurrentUser() user: AuthProfile & { activeTenantId?: string }, @Body(new ZodValidationPipe(quoteCreateSchema)) dto: QuoteCreateDto) {
-    return this.quotes.create(user.activeTenantId as string, user.id, dto);
+  async create(
+    @CurrentUser() user: AuthProfile & { activeTenantId?: string },
+    @Body(new ZodValidationPipe(quoteCreateSchema)) dto: QuoteCreateDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    try {
+      return await this.quotes.create(user.activeTenantId as string, user.id, dto);
+    } catch (e) {
+      if (e instanceof QuoteCreateInFlightException) res.setHeader('Retry-After', String(e.retryAfterSeconds));
+      throw e;
+    }
   }
 
   /** 导出放在 :id 之前声明：路径更具体，避免以后加嵌套路由时被抢匹配 */
@@ -77,7 +92,10 @@ export class QuotesController {
     return this.quotes.detail(user.activeTenantId as string, id);
   }
 
-  /** 只改抬头（项目名 / 客户 / 计价口径），不动行与费用 */
+  /**
+   * 只改抬头（项目名 / 客户 / 电话），不动行与费用。
+   * 计价口径**不在这里改**（1.3.10）：单改口径不重算，会得到「口径写工程价、金额是指导价」的单。
+   */
   @RequirePermissions('quote:write')
   @Patch(':id')
   update(
@@ -89,8 +107,8 @@ export class QuotesController {
   }
 
   /**
-   * 整单替换内容（items + fees + 房间顺序 + 标注）。
-   * revision 乐观锁：不匹配返回 409，调用方应重读后决定，不自动覆盖。
+   * 整单替换内容（items + fees + 房间顺序 + 标注），也是唯一能改计价口径的入口。
+   * revision 乐观锁：不匹配返回 409 并带上**当前** revision，调用方应重读后决定，不自动覆盖。
    */
   @RequirePermissions('quote:write')
   @Put(':id/content')

@@ -15,7 +15,17 @@ export const QUOTE_FEE_MODES = ['fixed', 'percent', 'none'] as const;
 export const QUOTE_MAX_ITEMS = 200;
 export const QUOTE_MAX_FEES = 50;
 
-const cents = z.number().int().min(0).max(100_000_000_000);
+/**
+ * 单个金额入参上限（分）：100 万元。
+ *
+ * 不取 int4 上限（2_147_483_647 分 ≈ 2147 万元）而取业务上限，是因为
+ * 「一个单价 2000 万元」只可能是调用方单位搞错（把元当分传了 100 倍），
+ * 让它当场 400 比落库后再解释便宜。**行小计与整单合计**仍可能因为「单价 × 数量 × 行数」
+ * 超过 int4 —— 那部分由 computeTotals 之后的溢出判定兜住（见 quotes.service 的 assertInt4）。
+ */
+export const QUOTE_MAX_CENTS = 100_000_000;
+
+const cents = z.number().int().min(0).max(QUOTE_MAX_CENTS);
 const basisPoints = z.number().int().min(0).max(10_000);
 
 export const quoteCreateSchema = z.object({
@@ -29,15 +39,33 @@ export const quoteCreateSchema = z.object({
   clientRequestId: z.string().max(80).optional(),
 });
 
+/**
+ * 只改抬头：项目名 / 客户 / 电话。
+ *
+ * **刻意不提供改 priceMode（1.3.10）**：计价口径决定每一行的标准单价与合计，
+ * 只改口径不重算就会写出「抬头写工程价、金额还是指导价」的自相矛盾单。
+ * 换口径必须走 `PUT /{id}/content`，在同一事务里按新口径重算行价与合计并 +1 revision。
+ * 这里把 priceMode 显式声明出来只为给出可读的 400，而不是静默忽略。
+ */
 export const quotePatchSchema = z
-  .object({
+  .strictObject({
     title: z.string().max(120).optional(),
     customerName: z.string().max(64).optional(),
     customerPhone: z.string().max(32).optional(),
     priceMode: z.enum(QUOTE_PRICE_MODES).optional(),
   })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), {
-    message: '没有要修改的字段',
+  .superRefine((v, ctx) => {
+    if (v.priceMode !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['priceMode'],
+        message: '计价口径不能单独改：行单价与合计需要按新口径重算，请改用 PUT /api/quotes/{id}/content 整单替换',
+      });
+      return;
+    }
+    if (v.title === undefined && v.customerName === undefined && v.customerPhone === undefined) {
+      ctx.addIssue({ code: 'custom', message: '没有要修改的字段' });
+    }
   });
 
 /**
@@ -94,10 +122,16 @@ export const quoteLabelSchema = z.object({
 export const quoteContentSchema = z.object({
   /** 必传，取自详情；不匹配说明有人改过，返回 409 让调用方重读 */
   revision: z.number().int().min(0),
+  /**
+   * 计价口径。整单替换是**唯一**能改口径的入口（1.3.10）：
+   * 行价与合计会在同一事务里按新口径重算，不会出现「口径与金额两条腿走路」。
+   */
+  priceMode: z.enum(QUOTE_PRICE_MODES).optional(),
   items: z.array(quoteItemSchema).max(QUOTE_MAX_ITEMS),
   fees: z.array(quoteFeeSchema).max(QUOTE_MAX_FEES).optional(),
   roomOrder: z.array(z.string().max(32)).max(100).optional(),
   planLabels: z.array(quoteLabelSchema).max(100).optional(),
+  /** 户型底图：必须存在、未删除且属于本租户（公共库概念不适用于用户上传的图） */
   planImageAssetId: z.string().uuid().nullable().optional(),
 });
 

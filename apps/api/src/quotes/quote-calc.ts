@@ -1,11 +1,14 @@
 import { quoteUnitPrice } from '../plans/plan-quote.js';
 
 /**
- * 报价金额与比率的**唯一实现**。
+ * 报价金额与比率的服务端实现。
  *
- * 为什么必须只有一处：前端 QuoteStudio 自己算一遍、后端再算一遍，两边口径一旦分叉，
- * 同一张单在屏幕上和在导出的 CSV 里就是两个数（plan-quote.ts 已经为这种事记过一次事故）。
- * 本文件是服务端唯一实现；阶段 3 前端改为只渲染服务端 totals。
+ * 为什么集中在文件里：前端 QuoteStudio 自己算一遍、后端再算一遍，两边口径一旦分叉，
+ * 同一张单在屏幕上和在导出文件里就是两个数（plan-quote.ts 已经为这种事记过一次事故）。
+ *
+ * **本版（1.3.10）还没收口到一处**：前端 QuoteStudio 仍保留自己的 totals 与本地导出，
+ * 后端这份是「写库与接口导出的唯一实现」。前端改为只渲染服务端 totals、
+ * 删掉本地那份计算与导出，是**阶段 3** 的事 —— 在那之前不要对外宣称「唯一实现」。
  *
  * 单位规则（写死，不允许各处自行换算）：
  *   金额  整数分    落库时 元 × 100，这是**唯一换算点**
@@ -137,6 +140,29 @@ export function centsToYuan(cents: number): string {
   const sign = n < 0 ? '-' : '';
   const abs = Math.abs(n);
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+}
+
+/**
+ * PostgreSQL `INTEGER`（int4）上限。
+ *
+ * 报价的金额列全是 int4。入参 schema 已经把单个金额收到业务上限，
+ * 但「单价 × 数量 × 行数」仍然可能把行小计或整单合计顶出 int4 ——
+ * JS 的 number 是双精度、不会报错，直接写库则是 Postgres `22003` 溢出，
+ * 对外表现为 500。所以**写库前必须自己判一次**，越界返回 400。
+ */
+export const INT4_MAX = 2_147_483_647;
+
+/**
+ * 找出第一个超出 int4 的字段名；全部安全时返回 null。
+ *
+ * 返回字段名而不是 boolean：4xx 的正文要能指出是哪个金额顶了上限，
+ * 否则调用方只能盲猜「是不是我数量给大了」。
+ */
+export function firstInt4Overflow(values: Record<string, number>): string | null {
+  for (const [field, value] of Object.entries(values)) {
+    if (!Number.isFinite(value) || Math.abs(Math.trunc(value)) > INT4_MAX) return field;
+  }
+  return null;
 }
 
 /** 金额的展示投影：Agent 与前端都不用自己除 100 */

@@ -3,17 +3,26 @@ import type { QuoteTotals } from './quote-calc.js';
 /**
  * 报价单文件导出（CSV / HTML 表格 .xls）。
  *
- * 原则是**先照抄前端，不改格式**：同样的列顺序、同样的「改单价打 *」、
- * 同样的附表（费用、户型图坐标、口径说明）。阶段 1 前端本地导出仍然保留，
- * 所以这里的输出必须能和它逐列对上，否则「页面导一份、接口导一份」又是两个数。
+ * 原则是**按页面导出逐列对齐**：同样的列顺序与行序、同样的「改单价打 *」、
+ * 同样的三级价格写法、同样的返利小数位、同样的 XLS 抬头。1.3.9 首版有四处
+ * 与页面对不上（行序、第二行价格个数、返利小数位、XLS 副标题），1.3.10 逐处改齐，
+ * 每一处都在 smoke 里有独立断言。
+ *
+ * 仍存的一处差异（写清楚，免得再被当成「一致」）：页面切到「按房间分组」视图时，
+ * 页面导出会先按房间重排；接口没有「当前是哪个视图」这个上下文，一律按已保存的
+ * **行序（sortOrder）**输出 —— 那正是页面默认（未分组）视图的顺序，也是用户
+ * 在分组视图里拖动房间后被页面写回的顺序。
  *
  * 不引入 xlsx 依赖：现在 Excel/WPS 能直接打开 .xls(HTML)，换成二进制格式只会
  * 增加依赖与中文编码风险，属于「为看不出差别的事引入风险」。
  *
- * 输入是「行 + 费用 + totals + 品类名表」，不直接读库 —— 便于用固定样例做对账。
+ * 输入是「行 + 费用 + totals + 品类名表 + 三级价格表」，不直接读库 ——
+ * 便于用固定样例做对账。
  */
 
 export interface ExportItem {
+  /** 产品 id：查三级价格用；产品已删（外键置空）时为 null */
+  productId: string | null;
   name: string;
   sku: string;
   barcode: string;
@@ -37,6 +46,13 @@ export interface ExportItem {
   sortOrder: number;
 }
 
+/** 产品的三级价格（分）：指导 / 工程 / 经销 */
+export interface ExportProductPrices {
+  retailCents: number;
+  projectCents: number;
+  dealerCents: number;
+}
+
 export interface ExportFee {
   name: string;
   mode: string;
@@ -53,7 +69,6 @@ export interface ExportLabel {
 }
 
 export interface QuoteExportInput {
-  quoteNo: string;
   title: string;
   customerName: string;
   priceMode: string;
@@ -65,6 +80,23 @@ export interface QuoteExportInput {
   planLabels: ExportLabel[];
   /** 品类 key → 中文名（品类字典是租户可自定义的，不能在前端写死） */
   categoryLabels: Record<string, string>;
+  /** 产品 id → 三级价格（页面导出用的是产品对象上的三档；接口按 id 现查） */
+  productPrices: Record<string, ExportProductPrices>;
+}
+
+/**
+ * 导出单元格内容的中和处理：以 `= + - @`、制表符、回车开头的文本
+ * 会被 Excel/WPS 当成公式（CSV 注入）。
+ *
+ * 只对**文本**加单引号前缀：金额是数字（或数字形态的字符串），
+ * 负号后面跟数字的（如毛利为负的 `-120.00`）必须原样保留，
+ * 加了前缀反而变成文本、求和全废。
+ */
+function neutralize(v: string): string {
+  if (!v) return v;
+  if (/^[=+@\t\r]/.test(v)) return `'${v}`;
+  if (/^-(?!\d)/.test(v)) return `'${v}`;
+  return v;
 }
 
 /** 分 → 导出单元格里的数字：整数元不带小数，否则两位；不带货币符号与千分位，方便 Excel 求和 */
@@ -104,28 +136,46 @@ function warrantyLabel(months: number): string {
 }
 
 /**
- * 导出行序：房间顺序优先（roomOrder），roomOrder 里没有的房间按首次出现顺序接在后面，
- * 没填房间的行整体留在末尾 —— 与前端 orderLinesByRooms 完全一致。
+ * 导出行序：**已保存的行序**（sortOrder）。
+ *
+ * 1.3.9 曾在这里按房间重新分桶（roomOrder 优先），于是「客厅/卧室/客厅」这种交错行
+ * 会被拆成「客厅/客厅/卧室」；而页面导出走的是页面自己的行数组，默认（未分组）
+ * 视图就是原始行序 —— 同一张单导两次行序不一样。
+ * 现在只按 sortOrder 输出：用户在分组视图里拖动房间时，页面已经顺手把新顺序
+ * 写回行数组，所以「按房间排过序」这件事本来就已经落在 sortOrder 里。
  */
-export function orderItems(items: ExportItem[], roomOrder: string[]): ExportItem[] {
-  const sorted = [...items].sort((a, b) => a.sortOrder - b.sortOrder);
-  const buckets = new Map<string, ExportItem[]>();
-  const nameless: ExportItem[] = [];
-  for (const it of sorted) {
-    const room = it.room.trim();
-    if (!room) { nameless.push(it); continue; }
-    const list = buckets.get(room) ?? [];
-    list.push(it);
-    buckets.set(room, list);
+export function orderItems(items: ExportItem[]): ExportItem[] {
+  return [...items].sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/** 返利金额文案：与页面导出一致，固定一位小数（1800 分 → "18.0"） */
+function rebateText(cents: number): string {
+  return (Math.trunc(Number(cents || 0)) / 100).toFixed(1);
+}
+
+/** XLS 抬头的时间戳：沿用页面同一个写法（zh-CN 本地化串），保证两边抬头逐字一致 */
+function exportTimeText(now: Date): string {
+  return now.toLocaleString('zh-CN');
+}
+
+/**
+ * 第二行的三级价格：`指导/工程/经销`（与页面导出同标签、同顺序、同个数）。
+ *
+ * 数据源是产品库当前的三档价（页面导出的也是产品对象上的三档）。
+ * 产品行被删掉（外键置空）时只剩报价行快照里的两档：
+ * 本单口径那一档用标准价，另一档无从得知 —— 如实用 `—` 表示，不编造数字。
+ */
+function priceTrio(item: ExportItem, input: QuoteExportInput): string {
+  const p = item.productId ? input.productPrices[item.productId] : undefined;
+  let retail: number | null = p ? p.retailCents : null;
+  let project: number | null = p ? p.projectCents : null;
+  if (!p) {
+    if (input.priceMode === 'project') project = item.listUnitPriceCents;
+    else retail = item.listUnitPriceCents;
   }
-  const out: ExportItem[] = [];
-  const done = new Set<string>();
-  for (const room of roomOrder) {
-    out.push(...(buckets.get(room) ?? []));
-    done.add(room);
-  }
-  for (const [room, list] of buckets) if (!done.has(room)) out.push(...list);
-  return [...out, ...nameless];
+  const dealer = p ? p.dealerCents : item.costUnitPriceCents;
+  const text = (v: number | null): string => (v === null ? '—' : plainCents(v));
+  return `${text(retail)}/${text(project)}/${text(dealer)}`;
 }
 
 /** 房间展示序列：roomOrder 去重后，再把只在行里出现过的房间按首次出现顺序补上 */
@@ -162,12 +212,12 @@ function labelRows(input: QuoteExportInput): LabelRow[] {
     .map((l) => ({ room: l.room, x: l.x, y: l.y, ...(stats.get(l.room) ?? { count: 0, subtotalCents: 0 }) }));
 }
 
-/** 生成 CSV（BOM + 与前端完全一致的列序与附表） */
+/** 生成 CSV（BOM + 与页面导出相同的列序、行序与附表顺序） */
 export function buildCsv(input: QuoteExportInput): string {
-  const esc = (v: string | number): string => `"${String(v).replace(/"/g, '""')}"`;
+  const esc = (v: string | number): string => `"${neutralize(String(v)).replace(/"/g, '""')}"`;
   const blanks = (n: number): string[] => Array.from({ length: n }, () => esc(''));
   const label = modeLabel(input.priceMode);
-  const ordered = orderItems(input.items, input.roomOrder);
+  const ordered = orderItems(input.items);
   const fees = [...input.fees].sort((a, b) => a.sortOrder - b.sortOrder);
   const labels = labelRows(input);
 
@@ -180,20 +230,13 @@ export function buildCsv(input: QuoteExportInput): string {
         esc(input.categoryLabels[it.category] ?? it.category), esc(it.name), esc(it.spec), esc(unitLabel(it)), it.qty,
         esc(`${plainCents(it.unitPriceCents)}${it.priceOverridden ? '*' : ''}`),
       ],
-      [esc(''), esc(''), esc('经销成本单价'), esc(moneyCents(it.costUnitPriceCents)), esc('标准/经销'), esc(`${plainCents(it.listUnitPriceCents)}/${plainCents(it.costUnitPriceCents)}`),
+      [esc(''), esc(''), esc('经销成本单价'), esc(moneyCents(it.costUnitPriceCents)), esc('指导/工程/经销'), esc(priceTrio(it, input)),
         esc('返点%（一/二/设计师）'), esc(`${percentText(it.rebateL1Bp)}/${percentText(it.rebateL2Bp)}/${percentText(it.rebateDesignerBp)}`), esc('质保'), esc(warrantyLabel(it.warranty)), esc('')],
     ]),
   ];
 
-  rows.push([esc(''), esc('对外报价合计'), esc(moneyCents(input.totals.deviceSubtotalCents)), esc('服务费合计'), esc(moneyCents(input.totals.feeTotalCents)), esc('报价总计'), esc(moneyCents(input.totals.grandTotalCents)), ...blanks(4)]);
-  rows.push([esc(''), esc('经销成本合计'), esc(moneyCents(input.totals.costTotalCents)), esc('毛利合计'), esc(moneyCents(input.totals.profitCents)), esc(''), esc(''), ...blanks(4)]);
-  rows.push([
-    esc(''), esc('一级返利(按进货额)'), plainCents(input.totals.rebateL1Cents),
-    esc('二级返利(按进货额)'), plainCents(input.totals.rebateL2Cents),
-    esc('设计师返利(按成交额)'), plainCents(input.totals.rebateDesignerCents), ...blanks(4),
-  ]);
-
-  // 服务及其他费用：设备之外的必收项，必须随单导出，否则客户看到的报价单和屏幕对不上
+  // 服务及其他费用：设备之外的必收项，必须随单导出，否则客户看到的报价单和屏幕对不上。
+  // 位置与页面导出一致：排在合计行**之前**，客户先看到「设备 + 服务」再看到总计。
   if (fees.length) {
     rows.push([esc('附表'), esc('服务及其他费用'), esc('费用名称'), esc('计费方式'), esc('金额/比例'), esc('计费基数'), esc('本项金额'), ...blanks(4)]);
     for (const f of fees) {
@@ -201,11 +244,19 @@ export function buildCsv(input: QuoteExportInput): string {
         esc(''), esc(''), esc(f.name),
         esc(f.mode === 'fixed' ? '固定金额' : f.mode === 'percent' ? '按百分比' : '不另收费'),
         esc(f.mode === 'percent' ? `${percentText(f.rateBp)}%` : f.mode === 'none' ? '0' : plainCents(f.fixedAmountCents)),
-        esc(f.mode === 'percent' ? moneyCents(input.totals.deviceSubtotalCents) : ''),
+        esc(f.mode === 'percent' ? plainCents(input.totals.deviceSubtotalCents) : ''),
         plainCents(f.amountCents),
       ]);
     }
   }
+
+  rows.push([esc(''), esc('对外报价合计'), esc(moneyCents(input.totals.deviceSubtotalCents)), esc('服务费合计'), esc(moneyCents(input.totals.feeTotalCents)), esc('报价总计'), esc(moneyCents(input.totals.grandTotalCents)), ...blanks(4)]);
+  rows.push([esc(''), esc('经销成本合计'), esc(moneyCents(input.totals.costTotalCents)), esc('毛利合计'), esc(moneyCents(input.totals.profitCents)), esc(''), esc(''), ...blanks(4)]);
+  rows.push([
+    esc(''), esc('一级返利(按进货额)'), esc(rebateText(input.totals.rebateL1Cents)),
+    esc('二级返利(按进货额)'), esc(rebateText(input.totals.rebateL2Cents)),
+    esc('设计师返利(按成交额)'), esc(rebateText(input.totals.rebateDesignerCents)), ...blanks(4),
+  ]);
 
   // 户型图附表：坐标是归一化比例（0~1，左上角为原点），图本身另存 PNG 一起发给客户
   if (labels.length) {
@@ -223,13 +274,13 @@ export function buildCsv(input: QuoteExportInput): string {
 }
 
 /** 生成 HTML 表格套 .xls（Excel/WPS 可直接打开，但不是原生 xls 二进制格式） */
-export function buildXls(input: QuoteExportInput): string {
-  const esc = (v: string | number): string => String(v).replace(/[&<>]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'));
+export function buildXls(input: QuoteExportInput, now: Date = new Date()): string {
+  const esc = (v: string | number): string => neutralize(String(v)).replace(/[&<>]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'));
   const cell = (v: string | number, tag: 'td' | 'th'): string => `<${tag}>${esc(v)}</${tag}>`;
   const row = (cells: (string | number)[], tag: 'td' | 'th' = 'td'): string => `<tr>${cells.map((c) => cell(c, tag)).join('')}</tr>`;
   const head = (cells: (string | number)[], span: number): string => `<tr><th colspan="${span}">${esc(cells.join('　　'))}</th></tr>`;
   const label = modeLabel(input.priceMode);
-  const ordered = orderItems(input.items, input.roomOrder);
+  const ordered = orderItems(input.items);
   const fees = [...input.fees].sort((a, b) => a.sortOrder - b.sortOrder);
   const labels = labelRows(input);
   const title = input.title || '全屋智能';
@@ -239,7 +290,9 @@ export function buildXls(input: QuoteExportInput): string {
     `<title>${esc(title)}-报价单</title></head><body>`,
     '<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;font-family:sans-serif;font-size:12px">',
     head([`${title} 方案报价单`], 9),
-    head([`客户：${input.customerName || '未填写'}`, `计价口径：${label}`, `设备合计：${input.totals.deviceCount} 件`, `报价单号：${input.quoteNo}`], 9),
+    // 抬头四格按页面导出：客户 / 计价口径 / 设备合计 / 导出时间。
+    // 1.3.9 这里写的是「报价单号」，与页面那份对不上 —— 同一张单两种抬头。
+    head([`客户：${input.customerName || '未填写'}`, `计价口径：${label}`, `设备合计：${input.totals.deviceCount} 件`, `导出时间：${exportTimeText(now)}`], 9),
     row(['序号', '房间', '产品名称', '规格', '数量', '单位', '单价', '小计', '备注'], 'th'),
     ...ordered.map((it, i) => row([
       i + 1,
