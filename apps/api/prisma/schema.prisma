@@ -643,6 +643,9 @@ model Product {
    */
   pricingMode    String  @default("per_unit")
 
+  // 报价行引用（删除产品时置空，历史报价行靠自身快照继续可读）
+  quoteItems     QuoteItem[]
+
   @@index([category, sortOrder])
   @@index([tenantId, category])
   @@index([sku])
@@ -765,6 +768,8 @@ model OrderRequest {
   updatedAt   DateTime @updatedAt
 
   notes OrderNote[]
+  // 反向关系：订单详情能带出「这单报过几次价」。只产生 Prisma 关系、不产生数据库列
+  quotes Quote[]
 
   @@index([tenantId, status, createdAt])
 }
@@ -780,6 +785,161 @@ model OrderNote {
   order OrderRequest @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId, createdAt])
+}
+
+// ---------- 门店报价单（/quote 页面服务端化，1.3.9 阶段 1） ----------
+//
+// 背景：/quote 一直是纯前端页面，报价单只活在浏览器内存里，刷新即失；
+// 后端没有模型，Agent 读不到也生成不了 —— 「接单→报价→方案→成交」唯一的断链处。
+//
+// 金额一律**整数分**（前端「改单价」允许两位小数）；比率一律**整数万分比**。
+// 不使用浮点，避免合计出现 0.30000000000000004 这类值。
+// 产品库仍是整数元：两者之间**唯一换算点**在写库时的 元×100（见 quote-calc.ts）。
+
+model Quote {
+  id         String  @id @default(uuid())
+  tenantId   String
+  // 人可读单号：Q + yyyyMMdd + 4 位租户内当日序号；唯一约束兜底 + 失败重试
+  quoteNo    String
+  // 关联接单（可选）；订单删除时置空，报价单本身保留
+  orderId    String?
+  title      String  @default("")
+  // 客户快照：不建 Customer 主数据表（那是 CRM 重构），报价单自带联系方式
+  customerName  String @default("")
+  customerPhone String @default("")
+  // draft / issued / accepted / rejected / void（用 String 不建 enum，与 order.status 口径一致）
+  status     String  @default("draft")
+  // retail 官方指导价 / project 工程价
+  priceMode  String  @default("retail")
+  currency   String  @default("CNY")
+  // 内容版本号：每次内容变更 +1，用于乐观锁与版本快照对齐
+  revision   Int     @default(0)
+  // 合计缓存列（服务端 computeTotals 唯一实现后写入，读接口不必重算）
+  deviceSubtotalCents  Int @default(0)
+  feeTotalCents        Int @default(0)
+  grandTotalCents      Int @default(0)
+  // 内部字段：经销成本与毛利、三级返利测算。只在鉴权接口返回
+  costTotalCents       Int @default(0)
+  profitCents          Int @default(0)
+  rebateL1Cents        Int @default(0)
+  rebateL2Cents        Int @default(0)
+  rebateDesignerCents  Int @default(0)
+  deviceCount          Int @default(0)
+  // 户型底图：指向 MediaAsset.id，**不存 dataURL**（一张手机图几 MB，进 JSONB 会让备份体积失控）
+  planImageAssetId     String?
+  // 图上房间标签 [{room,x,y}]，x/y 为 0~1 归一化
+  planLabels           Json   @default("[]")
+  // 房间分组顺序，影响导出行序
+  roomOrder            Json   @default("[]")
+  createdById   String?
+  updatedById   String?
+  issuedAt      DateTime?
+  acceptedAt    DateTime?
+  rejectedAt    DateTime?
+  voidAt        DateTime?
+  voidReason    String  @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  order    OrderRequest?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  items    QuoteItem[]
+  fees     QuoteFee[]
+  versions QuoteVersion[]
+
+  @@unique([tenantId, quoteNo])
+  @@index([tenantId, status, updatedAt])
+  @@index([tenantId, orderId])
+  @@index([tenantId, customerName])
+}
+
+// 报价行：产品快照 + 本行成交价。产品改名改规格不会污染历史单
+model QuoteItem {
+  id       String  @id @default(uuid())
+  // 冗余 tenantId：备份与范围过滤用（子表也能按租户导出）
+  tenantId String
+  quoteId  String
+  productId String?
+  // —— 产品快照 ——
+  name      String @default("")
+  sku       String @default("")
+  barcode   String @default("")
+  snRule    String @default("")
+  spec      String @default("")
+  category  String @default("")
+  unit      String @default("台")
+  warranty  Int    @default(12)
+  // per_unit 按数量计价 / per_order 按本单总价（数量恒 1）
+  pricingMode String @default("per_unit")
+  qty       Int    @default(1)
+  // 下单时按当前口径取到的标准单价（快照）
+  listUnitPriceCents Int @default(0)
+  // 本行实际成交单价（含逐项谈定价）
+  unitPriceCents     Int @default(0)
+  priceOverridden    Boolean @default(false)
+  // 内部：经销成本单价与返点基点快照
+  costUnitPriceCents Int @default(0)
+  rebateL1Bp         Int @default(0)
+  rebateL2Bp         Int @default(0)
+  rebateDesignerBp   Int @default(0)
+  // 服务端算好落库，供排序与导出直接用
+  subtotalCents      Int @default(0)
+  costSubtotalCents  Int @default(0)
+  room      String @default("")
+  note      String @default("")
+  sortOrder Int    @default(0)
+
+  quote   Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([quoteId, sortOrder])
+  @@index([tenantId])
+}
+
+// 服务及其他费用：独立表而不是 Quote.fees JSON —— Agent 要能改单条费用，JSON 只能整份覆盖会丢更新
+model QuoteFee {
+  id       String @id @default(uuid())
+  tenantId String
+  quoteId  String
+  name     String @default("")
+  // fixed 固定金额 / percent 按设备小计百分比 / none 不另收费
+  mode     String @default("fixed")
+  // fixed 时的金额（分）
+  fixedAmountCents Int @default(0)
+  // percent 时的比率（万分比，3.5% → 350）
+  rateBp           Int @default(0)
+  // 服务端算好的本项金额（分）；percent 的基数是设备小计
+  amountCents      Int @default(0)
+  sortOrder        Int @default(0)
+
+  quote Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId, sortOrder])
+  @@index([tenantId])
+}
+
+// 版本快照：发给客户的那一版必须能原样重放（阶段 2 定稿时生成，本阶段建表不写入）
+model QuoteVersion {
+  id       String @id @default(uuid())
+  tenantId String
+  quoteId  String
+  // 与 Quote.revision 同值
+  revision Int
+  priceMode String @default("retail")
+  currency  String @default("CNY")
+  // 完整冻结体 {title,customerName,items[],fees[],totals,planImageAssetId,planLabels,roomOrder}
+  snapshot Json
+  // 版本列表要能直接显示金额而不解 JSON
+  grandTotalCents Int @default(0)
+  // 客户只读链接 token：挂在版本上，改稿不会让已发出的链接变成另一份内容
+  shareToken String? @unique
+  sharedAt   DateTime?
+  createdById String?
+  createdAt  DateTime @default(now())
+
+  quote Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@unique([quoteId, revision])
+  @@index([tenantId, createdAt])
 }
 
 // 保存的点位布局图纸

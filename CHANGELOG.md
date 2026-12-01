@@ -2,6 +2,66 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.3.9] - 2026-12-01
+
+**报价单从「浏览器内存」搬进数据库（阶段 1）**：`/quote` 页面此前没有任何持久化，
+刷新即失，Agent 既读不到历史报价、也没有结构化入口能生成一张报价单 ——
+「接单 → 报价 → 方案 → 成交」唯一断链的一环。
+
+本版只做**落得下来、读得出来**：建表 + 保存 + 按订单/客户查历史 + 导出。
+前端 QuoteStudio 与它的本地导出**一行未改**（阶段 3 才切换），零回归风险。
+
+### 数据模型（4 张新表，纯新增）
+
+- `Quote` / `QuoteItem` / `QuoteFee` / `QuoteVersion`，迁移
+  [20261201150000_quote_backend](apps/api/prisma/migrations/20261201150000_quote_backend/migration.sql)。
+- 金额一律**整数分**、比率一律**整数万分比**：前端「改单价」允许两位小数（129.9 元），
+  费用允许 `3.5%`，用浮点会让合计出现 `0.30000000000000004`。
+  产品库仍是整数元，两者之间**只有一个换算点**（`quote-calc.ts` 的 `priceToCents`）。
+- 客户不建主数据表：`customerName` + `customerPhone` 快照 + 可选 `orderId` 回溯来源订单。
+- `status` 用 TEXT 不建 enum（与 `order.status` 一致），新增状态不必做 enum 迁移。
+- 迁移对 `CREATE ... IF NOT EXISTS` 与 `DO $$ ... EXCEPTION WHEN duplicate_object` 双保险，
+  重复执行不会让 `migrate deploy` 挂掉把整个 api 拖死。
+
+### 接口（`/api/quotes`，6 条，全部租户隔离，跨租户 404）
+
+| 方法与路径 | 用途 | 权限 |
+| --- | --- | --- |
+| `GET /api/quotes` | 列表：`?status&orderId&customer&from&to&limit&cursor` | `quote:read` |
+| `POST /api/quotes` | 新建（可带 `orderId` 带出客户，`clientRequestId` 幂等） | `quote:write` |
+| `GET /api/quotes/{id}` | 详情：抬头 + 行 + 费用 + 合计（含 `display`）+ 版本摘要 | `quote:read` |
+| `PATCH /api/quotes/{id}` | 只改抬头 | `quote:write` |
+| `PUT /api/quotes/{id}/content` | 整单替换内容，`revision` 乐观锁，过期 409 | `quote:write` |
+| `GET /api/quotes/{id}/export` | 导出 `?format=csv\|xls`，口径与页面本地导出一致 | `quote:read` |
+
+- 不带 productId 的行是临时项（客户自带设备 / 一次性服务），`name` 必填；
+  带 productId 的行由服务端从产品库（公共库 + 本租户）取快照，客户端只给 id、数量与谈定价。
+- `pricingMode=per_order` 的行数量强制为 1，避免同一笔钱既按设备计一遍又按费用计一遍。
+- 幂等复用既有 `IdempotencyRecord`（`kind=quote-create`）：Agent 超时重试不会建出两张不同单号的报价。
+- 导出**不引入 `xlsx` 依赖**：继续用 HTML 表格套 `.xls`，现在 Excel/WPS 就能打开。
+
+### 权限
+
+`quote:read` / `quote:write` / `quote:delete` 三档在 1.3.2 已就位（含存量 `tenant_admin` 回填），
+本版**不新增 action**，只把报价接口按档挂上去：财务（`quote:read`）能看不能改，
+删除端点留到阶段 2 开放。
+
+### 备份与快照
+
+- 备份清单 36 → **40 张表**（`quote` + 三张子表）；漏掉子表会让恢复后「只剩抬头、行和费用凭空消失」。
+- 操作前快照 29 → **33 张表**：报价单是客户的成交凭证，删了必须能还原。
+
+### 能力清单
+
+`quote` 分组新增 6 条（177 → **183 条**，分组数仍 19），README 与《Agent 接入指南》的数字同步。
+
+### smoke
+
+新增 19 条：金额口径逐分相等（设备 770.00 + 费用 26.95 = 796.95）、
+成本/毛利/返利同口径、`per_order` 数量强制为 1、谈定价覆盖标记与 `*` 导出、
+`revision` 过期 409 且不落半份内容、按订单/客户查历史、幂等只建一张、跨租户 404、
+财务只读、viewer 403、CSV 带 BOM 与 XLS 类型、导出不存在 404、快照覆盖四张表。
+
 ## [1.3.8] - 2026-12-01
 
 **产物路径形态**：库里还有 101 条存活记录的 `filePath` 带 `uploads/` 前缀，只有在

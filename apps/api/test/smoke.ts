@@ -2835,10 +2835,198 @@ async function main(): Promise<void> {
   const orderAfterDel = await request(base, `/api/orders/${orderId}`, authA);
   check('删除接待线索后 404', orderAfterDel.status === 404);
 
+  // ---------- 报价单后端化（1.3.9 阶段 1）：保存 → 详情 → 历史 → 导出 ----------
+  // 这一块锁死的是「金额口径」：产品价是整数元、报价单是整数分，换算点只能有一处。
+  // 断言全部写死数字（不是用被测代码算期望值），否则算错了断言也跟着错。
+  {
+    const pA = await request<{ id: string }>(base, '/api/products/mine', {
+      ...authA,
+      method: 'POST',
+      body: JSON.stringify({
+        name: '冒烟报价灯带', category: 'light', unit: '米',
+        priceRetail: 100, priceProject: 80, priceDealer: 60,
+        rebateL1: 10, rebateL2: 5, rebateDesigner: 8, pricingMode: 'per_unit',
+      }),
+    });
+    const pB = await request<{ id: string }>(base, '/api/products/mine', {
+      ...authA,
+      method: 'POST',
+      body: JSON.stringify({
+        name: '冒烟整体安装', category: 'light', unit: '项',
+        priceRetail: 500, priceProject: 450, priceDealer: 0, pricingMode: 'per_order',
+      }),
+    });
+    check('报价用例产品已建（含 1 个按本单总价的产品）', pA.status === 201 && pB.status === 201);
+
+    const qOrder = await request<{ id: string }>(base, '/api/orders', {
+      ...authA, method: 'POST', body: JSON.stringify({ customer: '报价客户', phone: '13900001111' }),
+    });
+    const created = await request<{
+      id: string; quoteNo: string; status: string; revision: number; customerName: string; customerPhone: string;
+    }>(base, '/api/quotes', {
+      ...authA,
+      method: 'POST',
+      body: JSON.stringify({ orderId: qOrder.body.id, title: '140㎡三室两厅', priceMode: 'retail' }),
+    });
+    check(
+      '新建报价单：草稿态、单号 Q+日期+4 位序号、客户从订单带出',
+      created.status === 201 && created.body.status === 'draft' && /^Q\d{12}$/.test(created.body.quoteNo)
+        && created.body.customerName === '报价客户' && created.body.customerPhone === '13900001111' && created.body.revision === 0,
+      `status=${created.status} quoteNo=${created.body?.quoteNo} customer=${created.body?.customerName}`,
+    );
+    const quoteId = created.body.id;
+
+    // 3 米灯带（谈定价 90 元） + 1 项整体安装（按本单总价，数量应被强制成 1） + 3.5% 费用
+    const saved = await request<{
+      revision: number;
+      items: { qty: number; unitPriceCents: number; listUnitPriceCents: number; priceOverridden: boolean; subtotalCents: number }[];
+      fees: { amountCents: number; rateBp: number }[];
+      totals: {
+        deviceSubtotalCents: number; feeTotalCents: number; grandTotalCents: number; costTotalCents: number;
+        profitCents: number; rebateL1Cents: number; rebateL2Cents: number; rebateDesignerCents: number;
+        deviceCount: number; display: Record<string, string>;
+      };
+    }>(base, `/api/quotes/${quoteId}/content`, {
+      ...authA,
+      method: 'PUT',
+      body: JSON.stringify({
+        revision: 0,
+        items: [
+          { productId: pA.body.id, qty: 3, unitPriceCents: 9000, room: '客厅' },
+          { productId: pB.body.id, qty: 5, room: '全屋' },
+        ],
+        fees: [{ name: '系统调试费', mode: 'percent', rateBp: 350 }],
+        roomOrder: ['客厅', '全屋'],
+        planLabels: [{ room: '客厅', x: 0.25, y: 0.5 }],
+      }),
+    });
+    check(
+      '整单保存：设备 770.00 + 费用 26.95 = 总计 796.95（整数分，无浮点漂移）',
+      saved.status === 200
+        && saved.body.totals.deviceSubtotalCents === 77_000
+        && saved.body.totals.feeTotalCents === 2_695
+        && saved.body.totals.grandTotalCents === 79_695
+        && saved.body.totals.display.grandTotal === '796.95',
+      `status=${saved.status} totals=${JSON.stringify(saved.body?.totals)}`,
+    );
+    check(
+      '成本/毛利/返利按同一口径算：成本 630.00（B 无经销价按工程价回退）、毛利 166.95、返利 18.00/9.00/21.60',
+      saved.body.totals.costTotalCents === 63_000
+        && saved.body.totals.profitCents === 16_695
+        && saved.body.totals.rebateL1Cents === 1_800
+        && saved.body.totals.rebateL2Cents === 900
+        && saved.body.totals.rebateDesignerCents === 2_160,
+      JSON.stringify(saved.body?.totals),
+    );
+    check(
+      '按本单总价的行数量恒为 1（传 5 也只算 1 项）',
+      saved.body.items[1]?.qty === 1 && saved.body.totals.deviceCount === 4,
+      `qty=${saved.body.items[1]?.qty} count=${saved.body.totals.deviceCount}`,
+    );
+    check(
+      '谈定价覆盖标准价并打标记（标准 100 元 → 成交 90 元）',
+      saved.body.items[0]?.listUnitPriceCents === 10_000 && saved.body.items[0]?.unitPriceCents === 9_000
+        && saved.body.items[0]?.priceOverridden === true && saved.body.items[0]?.subtotalCents === 27_000,
+      JSON.stringify(saved.body.items[0]),
+    );
+    check('内容保存后 revision 自增到 1', saved.body.revision === 1);
+
+    // 乐观锁：拿旧 revision 再提交必须 409，而不是静默覆盖别人的改动
+    const stale = await request<{ code?: string; currentRevision?: number }>(base, `/api/quotes/${quoteId}/content`, {
+      ...authA,
+      method: 'PUT',
+      body: JSON.stringify({ revision: 0, items: [] }),
+    });
+    check(
+      '过期 revision 提交被拒（409 QUOTE_REVISION_CONFLICT 并带当前版本号）',
+      stale.status === 409 && stale.body.code === 'QUOTE_REVISION_CONFLICT' && stale.body.currentRevision === 1,
+      `status=${stale.status} body=${JSON.stringify(stale.body)}`,
+    );
+    const afterStale = await request<{ items: unknown[]; revision: number }>(base, `/api/quotes/${quoteId}`, authA);
+    check('被拒的提交没有改动任何数据（行还在、版本号不变）',
+      afterStale.body.items.length === 2 && afterStale.body.revision === 1);
+
+    // 抬头单独改：不动行与费用
+    const patched = await request<{ title: string; items: unknown[]; revision: number }>(base, `/api/quotes/${quoteId}`, {
+      ...authA, method: 'PATCH', body: JSON.stringify({ title: '140㎡三室两厅（改）' }),
+    });
+    check('只改抬头：标题生效、行与版本号不受影响',
+      patched.status === 200 && patched.body.title === '140㎡三室两厅（改）'
+        && patched.body.items.length === 2 && patched.body.revision === 1);
+
+    // 历史查询：按订单、按客户都能查到这一张
+    const byOrder = await request<{ count: number; rows: { id: string; grandTotalCents: number }[] }>(
+      base, `/api/quotes?orderId=${qOrder.body.id}`, authA,
+    );
+    check('按订单查历史：能查到这单报过几次价', byOrder.status === 200 && byOrder.body.rows.some((r) => r.id === quoteId && r.grandTotalCents === 79_695));
+    const byCustomer = await request<{ rows: { id: string }[] }>(base, '/api/quotes?customer=报价客户', authA);
+    check('按客户查历史：客户名模糊匹配', byCustomer.status === 200 && byCustomer.body.rows.some((r) => r.id === quoteId));
+
+    // 幂等：同一个 clientRequestId 连发两次只能有一张单
+    const reqKey = `quote-${randomUUID()}`;
+    const idemBody = JSON.stringify({ title: '幂等验证报价单', clientRequestId: reqKey });
+    const idem1 = await request<{ id: string }>(base, '/api/quotes', { ...authA, method: 'POST', body: idemBody });
+    const idem2 = await request<{ id: string; deduped?: boolean }>(base, '/api/quotes', { ...authA, method: 'POST', body: idemBody });
+    const idemCount = await prisma.quote.count({ where: { tenantId: tenantA, title: '幂等验证报价单' } });
+    check(
+      '同一 clientRequestId 重发只建一张（返回同一 id 且 deduped）',
+      idem1.status === 201 && idem2.body.id === idem1.body.id && idem2.body.deduped === true && idemCount === 1,
+      `count=${idemCount}`,
+    );
+
+    // 跨租户：拿别人的 id 读必须 404（不返回 403，不泄漏资源是否存在）
+    const phoneC = randomPhone();
+    const regC = await request<{ token: string }>(base, '/api/auth/register', {
+      method: 'POST', body: JSON.stringify({ phone: phoneC, password: 'Test@12345', displayName: '报价跨租户' }),
+    });
+    const crossQuote = await request(base, `/api/quotes/${quoteId}`, {
+      headers: { Authorization: `Bearer ${regC.body.token}` },
+    });
+    check('跨租户读报价单 404', crossQuote.status === 404);
+
+    // 只读岗位：财务能看不能改
+    const financeRole = await prisma.role.findUniqueOrThrow({ where: { key: 'finance' } });
+    await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: financeRole.id } });
+    const financeList = await request(base, '/api/quotes', { headers: { Authorization: `Bearer ${relogin.body.token}` } });
+    const financeWrite = await request(base, '/api/quotes', {
+      headers: { Authorization: `Bearer ${relogin.body.token}` },
+      method: 'POST',
+      body: JSON.stringify({ title: '财务不该建得出报价单' }),
+    });
+    check('财务能读报价单列表（quote:read）', financeList.status === 200);
+    check('财务不能建报价单（403，只有 quote:read）', financeWrite.status === 403);
+    await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: originalRoleId } });
+
+    // 导出：CSV 必须有 BOM、列与合计对得上；XLS 是 HTML 表格套壳
+    const csv = await requestText(base, `/api/quotes/${quoteId}/export?format=csv`, authA);
+    const bom = csv.bytes.subarray(0, 3).toString('hex') === 'efbbbf';
+    check(
+      '导出 CSV：带 BOM、含客户与合计金额、谈定价打 *',
+      csv.status === 200 && csv.contentType.includes('text/csv') && bom
+        && csv.body.includes('报价客户') && csv.body.includes('796.95') && csv.body.includes('90*'),
+      `status=${csv.status} type=${csv.contentType} bom=${bom}`,
+    );
+    const xls = await requestText(base, `/api/quotes/${quoteId}/export?format=xls`, authA);
+    check(
+      '导出 XLS：application/vnd.ms-excel + HTML 表格（不引入 xlsx 依赖）',
+      xls.status === 200 && xls.contentType.includes('ms-excel') && xls.body.includes('<table') && xls.body.includes('796.95'),
+      `status=${xls.status} type=${xls.contentType}`,
+    );
+    const emptyQuoteExport = await requestText(base, `/api/quotes/00000000-0000-0000-0000-000000000000/export?format=csv`, authA);
+    check('导出不存在的报价单 404', emptyQuoteExport.status === 404);
+
+    // 清理本块造的数据（阶段 1 没有删除端点，直接走库）
+    await prisma.quote.deleteMany({ where: { id: { in: [quoteId, idem1.body.id] } } });
+    await prisma.orderRequest.deleteMany({ where: { id: qOrder.body.id } });
+    await prisma.product.deleteMany({ where: { id: { in: [pA.body.id, pB.body.id] } } });
+  }
+
   // viewer 角色不可访问接单（RBAC 隔离）
   await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: viewerRole.id } });
   const viewerOrders = await request(base, '/api/orders', { headers: { Authorization: `Bearer ${relogin.body.token}` } });
   check('viewer 访问接单被拒（403）', viewerOrders.status === 403);
+  const viewerQuotes = await request(base, '/api/quotes', { headers: { Authorization: `Bearer ${relogin.body.token}` } });
+  check('viewer 访问报价单被拒（403，只读成员没有 quote:read）', viewerQuotes.status === 403);
 
   // tenant_admin 默认可访问接单（order:write）
   await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: (await prisma.role.findUniqueOrThrow({ where: { key: 'tenant_admin' } })).id } });
@@ -4873,6 +5061,12 @@ async function main(): Promise<void> {
       '快照覆盖新增的五张表（页型配图/角色/角色授权/模型配置档/模型设置）',
       ['planPageImage', 'role', 'rolePermission', 'modelProfile', 'modelSetting']
         .every((t) => typeof snap.body.counts[t] === 'number'),
+    );
+    // 1.3.9：报价单是客户的成交凭证，删了必须能还原 —— 连同它的行/费用/版本
+    check(
+      '快照覆盖报价单四张表（主表 + 行 + 费用 + 版本）',
+      ['quote', 'quoteItem', 'quoteFee', 'quoteVersion'].every((t) => typeof snap.body.counts[t] === 'number'),
+      JSON.stringify(Object.keys(snap.body.counts).filter((k) => k.startsWith('quote'))),
     );
     check(
       '快照明确声明撤不回已花额度与已生成媒体（不做万能后悔药暗示）',

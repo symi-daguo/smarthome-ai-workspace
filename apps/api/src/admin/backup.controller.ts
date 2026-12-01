@@ -73,6 +73,7 @@ type BackupTableSpec = {
  *   0.1.53 Agent 机器接入：apiKey/changeSnapshot
  *   0.1.75 本地资料库：knowledgeDoc　0.2.4 幂等记录：idempotencyRecord
  *   对标账号情报：benchmarkAccount/benchmarkContent/benchmarkInsight　方案页型配图：planPageImage
+ *   1.3.9 报价后端化：quote/quoteItem/quoteFee/quoteVersion
  */
 const BACKUP_TABLE_SPECS: BackupTableSpec[] = [
   // 身份骨架：不删（删了会级联清掉成员关系与额度流水），只按备份内容更新
@@ -117,6 +118,12 @@ const BACKUP_TABLE_SPECS: BackupTableSpec[] = [
   { table: 'benchmarkContent', scope: 'own', clear: true, write: 'create' },
   { table: 'benchmarkInsight', scope: 'own', clear: true, write: 'create' },
   { table: 'planPageImage', scope: 'own', clear: true, write: 'create' },
+  // 报价单（1.3.9）：主表 + 行 + 费用 + 版本快照。
+  // 漏掉任何一张，恢复后报价单就会「只剩抬头、行和费用凭空消失」。
+  { table: 'quote', scope: 'own', clear: true, write: 'create' },
+  { table: 'quoteItem', scope: 'child', parent: 'quote', fk: 'quoteId', clear: true, write: 'create' },
+  { table: 'quoteFee', scope: 'child', parent: 'quote', fk: 'quoteId', clear: true, write: 'create' },
+  { table: 'quoteVersion', scope: 'child', parent: 'quote', fk: 'quoteId', clear: true, write: 'create' },
 ];
 
 /** 备份/恢复涉及的表名（按依赖顺序：父表在前） */

@@ -108,6 +108,14 @@ export const OP_PERMISSIONS: Record<string, string[]> = {
   'POST /api/products/import': ['quote:write'],
   'POST /api/products/fetch-brand': ['quote:write'],
 
+  // 报价单（1.3.9）：读用 quote:read（财务只看不改价），写用 quote:write
+  'GET /api/quotes': ['quote:read'],
+  'POST /api/quotes': ['quote:write'],
+  'GET /api/quotes/{id}': ['quote:read'],
+  'PATCH /api/quotes/{id}': ['quote:write'],
+  'PUT /api/quotes/{id}/content': ['quote:write'],
+  'GET /api/quotes/{id}/export': ['quote:read'],
+
   'GET /api/orders': ['order:read'],
   'POST /api/orders': ['order:write'],
   'GET /api/orders/{id}': ['order:read'],
@@ -390,6 +398,17 @@ export const MANIFEST: ManifestGroup[] = [
           + '若你自己已经有抓取能力，用 import-format 契约自行取数后走 import 即可',
         risk: W,
       },
+      // —— 报价单（1.3.9 阶段 1：保存 + 历史 + 导出）——
+      // 金额字段一律 *Cents（整数分）；比率一律 *Bp（万分比）。详情里另有 totals.display 给人读。
+      { m: 'GET', p: '/api/quotes', d: '报价单列表（按状态/订单/客户/时间过滤，金额单位是分）', risk: R,
+        q: { orderId: '按接单查这单报过几次价', status: 'draft|issued|accepted|rejected|void', customer: '客户名或手机号（模糊）', from: '更新时间的起（ISO）', to: '更新时间的止（ISO）', limit: '默认 20，上限 100', cursor: '上一页返回的 nextCursor' } },
+      { m: 'POST', p: '/api/quotes', d: '新建报价单。只带 orderId 时会从订单带出客户名与电话；不带内容即草稿。重试请复用 clientRequestId', risk: W,
+        q: { orderId: '选填，关联接单', title: '项目名', customerName: '客户称呼', customerPhone: '选填', priceMode: 'retail|project', clientRequestId: '≤80 字符，防重试建出两张单' } },
+      { m: 'GET', p: '/api/quotes/{id}', d: '报价单详情：抬头 + 行 + 费用 + 合计（含 display）+ 版本摘要', risk: R },
+      { m: 'PATCH', p: '/api/quotes/{id}', d: '只改抬头（项目名/客户/计价口径），不动行与费用', risk: W },
+      { m: 'PUT', p: '/api/quotes/{id}/content', d: '★ 整单替换内容（items + fees + 房间顺序 + 户型标注）。按 revision 乐观锁，过期返回 409', risk: W,
+        q: { revision: '必传，取自详情；不匹配说明有人改过，请重读', items: '行数组，≤200 行；带 productId 由服务端快照产品信息，不带则是临时项（name 必填）', fees: '费用数组：mode=fixed 给 fixedAmountCents，mode=percent 给 rateBp' } },
+      { m: 'GET', p: '/api/quotes/{id}/export', d: '导出报价单文件（?format=csv|xls），返回文件下载；口径与页面本地导出一致', risk: R },
     ],
   },
   {

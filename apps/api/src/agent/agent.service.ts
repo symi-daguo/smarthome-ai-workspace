@@ -73,11 +73,17 @@ export const SNAPSHOT_TABLES: SnapshotTable[] = [
   { table: 'extractionJob', scope: 'direct' },
   { table: 'extractedDocument', scope: 'direct' },
   { table: 'orderRequest', scope: 'direct' },
+  // 报价单（1.3.9）：有删除端点（阶段 2 开放）且是客户的成交凭证，
+  // 删了必须能还原；行/费用/版本随主表一起进快照。
+  { table: 'quote', scope: 'direct' },
 
   { table: 'extractedField', scope: 'child', parent: 'extractedDocument', fk: 'documentId', upsertAfter: ['extractedDocument'], deleteAfter: ['extractedDocument'] },
   { table: 'extractionDeficiency', scope: 'child', parent: 'extractionJob', fk: 'jobId', upsertAfter: ['extractionJob'], deleteAfter: ['extractionJob'] },
   { table: 'reviewConfirmation', scope: 'child', parent: 'extractionJob', fk: 'jobId', upsertAfter: ['extractionJob'], deleteAfter: ['extractionJob'] },
   { table: 'orderNote', scope: 'child', parent: 'orderRequest', fk: 'orderId', upsertAfter: ['orderRequest'], deleteAfter: ['orderRequest'] },
+  { table: 'quoteItem', scope: 'child', parent: 'quote', fk: 'quoteId', upsertAfter: ['quote'], deleteAfter: ['quote'] },
+  { table: 'quoteFee', scope: 'child', parent: 'quote', fk: 'quoteId', upsertAfter: ['quote'], deleteAfter: ['quote'] },
+  { table: 'quoteVersion', scope: 'child', parent: 'quote', fk: 'quoteId', upsertAfter: ['quote'], deleteAfter: ['quote'] },
 
   // —— 1.3.2 补齐 ——
   { table: 'planPageImage', scope: 'direct' },

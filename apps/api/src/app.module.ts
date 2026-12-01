@@ -15,6 +15,7 @@ import { LlmModule } from './llm/llm.module.js';
 import { MediaModule } from './media/media.module.js';
 import { PlansModule } from './plans/plans.module.js';
 import { OrdersModule } from './orders/orders.module.js';
+import { QuotesModule } from './quotes/quotes.module.js';
 import { KnowledgeModule } from './knowledge/knowledge.module.js';
 import { LayoutModule } from './layout/layout.module.js';
 import { AgentsModule } from './agents/agents.module.js';
@@ -50,6 +51,8 @@ import { AuditInterceptor } from './agent/audit.interceptor.js';
     MediaModule,
     PlansModule,
     OrdersModule,
+    // 1.3.9：门店报价单后端化（阶段 1：保存 + 历史 + 导出）
+    QuotesModule,
     KnowledgeModule,
     LayoutModule,
     AgentsModule,

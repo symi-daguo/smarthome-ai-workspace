@@ -1,0 +1,124 @@
+import { z } from 'zod';
+
+/**
+ * 报价单接口入参。
+ *
+ * 金额字段一律 *Cents（整数分），比率一律 *Bp（万分比）——
+ * 命名本身就在提示单位，避免「传 129.9 到底算 129 元还是 129 分」这类 100 倍错误。
+ */
+
+export const QUOTE_STATUSES = ['draft', 'issued', 'accepted', 'rejected', 'void'] as const;
+export const QUOTE_PRICE_MODES = ['retail', 'project'] as const;
+export const QUOTE_FEE_MODES = ['fixed', 'percent', 'none'] as const;
+
+/** 单张单的行数上限：工程上限，不是业务统计 */
+export const QUOTE_MAX_ITEMS = 200;
+export const QUOTE_MAX_FEES = 50;
+
+const cents = z.number().int().min(0).max(100_000_000_000);
+const basisPoints = z.number().int().min(0).max(10_000);
+
+export const quoteCreateSchema = z.object({
+  /** 选填：关联接单。只带它时从订单带出客户名与电话 */
+  orderId: z.string().uuid().optional(),
+  title: z.string().max(120).optional(),
+  customerName: z.string().max(64).optional(),
+  customerPhone: z.string().max(32).optional(),
+  priceMode: z.enum(QUOTE_PRICE_MODES).optional(),
+  /** 幂等键：Agent 超时重试不该建出两张一模一样的报价单 */
+  clientRequestId: z.string().max(80).optional(),
+});
+
+export const quotePatchSchema = z
+  .object({
+    title: z.string().max(120).optional(),
+    customerName: z.string().max(64).optional(),
+    customerPhone: z.string().max(32).optional(),
+    priceMode: z.enum(QUOTE_PRICE_MODES).optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+    message: '没有要修改的字段',
+  });
+
+/**
+ * 报价行。
+ *
+ * 带 productId 的行由服务端读产品库做快照（名称/规格/价格/返点），客户端只需给 id、数量与谈定价；
+ * 不带 productId 的行是临时项（客户自带设备、一次性服务），名称必填、价格由调用方给分。
+ */
+export const quoteItemSchema = z.object({
+  productId: z.string().uuid().optional(),
+  name: z.string().max(120).optional(),
+  sku: z.string().max(64).optional(),
+  barcode: z.string().max(64).optional(),
+  snRule: z.string().max(64).optional(),
+  spec: z.string().max(240).optional(),
+  category: z.string().max(64).optional(),
+  unit: z.string().max(16).optional(),
+  warranty: z.number().int().min(0).max(1200).optional(),
+  pricingMode: z.enum(['per_unit', 'per_order']).optional(),
+  qty: z.number().int().min(1).max(9999),
+  /** 本行实际成交单价（分）。不传 = 按口径取标准价 */
+  unitPriceCents: cents.optional(),
+  /** 非产品行的标准单价快照（分）；产品行由服务端从产品库取，忽略此值 */
+  listUnitPriceCents: cents.optional(),
+  /** 非产品行的成本单价与返点（分 / 基点）；产品行同样由服务端取 */
+  costUnitPriceCents: cents.optional(),
+  rebateL1Bp: basisPoints.optional(),
+  rebateL2Bp: basisPoints.optional(),
+  rebateDesignerBp: basisPoints.optional(),
+  room: z.string().max(32).optional(),
+  note: z.string().max(500).optional(),
+});
+
+export const quoteFeeSchema = z.object({
+  name: z.string().min(1).max(64),
+  mode: z.enum(QUOTE_FEE_MODES),
+  fixedAmountCents: cents.optional(),
+  rateBp: basisPoints.optional(),
+});
+
+export const quoteLabelSchema = z.object({
+  room: z.string().min(1).max(32),
+  /** 归一化坐标（0~1，左上角为原点） */
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+});
+
+/**
+ * 整单替换内容。
+ *
+ * 为什么不是行级 CRUD：行级改法要求 Agent「先读、逐行改、再核对」，多轮调用且中间态会被并发覆盖。
+ * 整单替换一次写对、天然幂等，配 revision 乐观锁即可。
+ */
+export const quoteContentSchema = z.object({
+  /** 必传，取自详情；不匹配说明有人改过，返回 409 让调用方重读 */
+  revision: z.number().int().min(0),
+  items: z.array(quoteItemSchema).max(QUOTE_MAX_ITEMS),
+  fees: z.array(quoteFeeSchema).max(QUOTE_MAX_FEES).optional(),
+  roomOrder: z.array(z.string().max(32)).max(100).optional(),
+  planLabels: z.array(quoteLabelSchema).max(100).optional(),
+  planImageAssetId: z.string().uuid().nullable().optional(),
+});
+
+export const quoteListQuerySchema = z.object({
+  status: z.enum(QUOTE_STATUSES).optional(),
+  orderId: z.string().uuid().optional(),
+  customer: z.string().max(64).optional(),
+  from: z.string().max(40).optional(),
+  to: z.string().max(40).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  cursor: z.string().max(120).optional(),
+});
+
+export const quoteExportQuerySchema = z.object({
+  format: z.enum(['csv', 'xls']).optional(),
+});
+
+export type QuoteCreateDto = z.infer<typeof quoteCreateSchema>;
+export type QuotePatchDto = z.infer<typeof quotePatchSchema>;
+export type QuoteItemDto = z.infer<typeof quoteItemSchema>;
+export type QuoteFeeDto = z.infer<typeof quoteFeeSchema>;
+export type QuoteContentDto = z.infer<typeof quoteContentSchema>;
+export type QuoteListQueryDto = z.infer<typeof quoteListQuerySchema>;
+export type QuoteExportQueryDto = z.infer<typeof quoteExportQuerySchema>;
