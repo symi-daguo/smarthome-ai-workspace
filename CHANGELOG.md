@@ -2,6 +2,199 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.3.0] - 2026-12-01
+
+**本版只做技术栈核实与依赖升级：不改业务逻辑、不动 git 历史、不 push、不打 tag。**
+
+核实基准是 2026-12-01 当天的 `npm view <包> dist-tags` 与 `nodejs.org/dist/index.json`，
+不凭印象也不看二手文章。凡是「最新稳定版」，都以 registry 的 `latest` 标签为准 ——
+预发布（`rc` / `next`）不计入。
+
+### 版本核实：现状 / 最新稳定 / 动作
+
+| 组件 | 项目现状 | 最新稳定版 | 本版动作 |
+| --- | --- | --- | --- |
+| Node.js | 本机 26.13.1；`engines` >=24.19.0；CI 用 node@24 | 26.14.0（LTS「Lithium」，2026-11-30 发布） | 不动，见遗留项 |
+| pnpm | 11.28.6 | 12.25.1 | 不升，见遗留项 |
+| TypeScript | 6.0.3（api / web / desktop 三处） | 7.0.2 | 不升，硬阻塞见下 |
+| NestJS | core / common / platform-express 12.1.3，cli 12.0.12 | 12.6.3，cli 12.0.15 | 已升 |
+| Prisma | client / adapter-pg / prisma 7.10.1 | 7.10.1（`latest` 标签当前指向 8.0.0-rc.36，属预发布） | 不动，已是最新稳定 |
+| React | react / react-dom 19.3.1 | 19.3.1 | 已是最新 |
+| Vite | 8.3.6 | 8.4.0 | 已升 |
+| Electron | 44.9.0 | 45.5.0 | 已升 |
+| jsdom | 30.1.2 | 31.0.1 | 已升 |
+| lucide | 1.59.0 | 1.84.0 | 已升 |
+
+### 补丁与次版本升级（22 项，逐批跑 typecheck）
+
+| 包 | 原版本 | 新版本 | 落后类型 | 所属 |
+| --- | --- | --- | --- | --- |
+| @nestjs/core / common / platform-express | 12.1.3 | 12.6.3 | 次版本 | api |
+| @nestjs/config | 12.0.1 | 12.1.1 | 次版本 | api |
+| @nestjs/jwt | 12.0.4 | 12.0.5 | 补丁 | api |
+| @nestjs/passport | 12.0.1 | 12.0.2 | 补丁 | api |
+| @nestjs/swagger | 12.0.2 | 12.1.3 | 次版本 | api |
+| @nestjs/throttler | 6.7.1 | 6.8.0 | 次版本 | api |
+| @nestjs/cli | 12.0.12 | 12.0.15 | 补丁 | api |
+| @casl/ability | 7.0.2 | 7.1.3 | 次版本 | api |
+| argon2 | 0.45.1 | 0.45.2 | 补丁 | api |
+| pdfjs-dist | 6.4.299 | 6.5.438 | 次版本 | api |
+| @types/node | 26.6.6 | 26.6.11 | 补丁 | api / desktop |
+| @types/passport-jwt | 4.0.1 | 4.0.2 | 补丁 | api |
+| @types/multer | 2.2.0 | 2.3.0 | 次版本 | api |
+| antd | 6.6.6 | 6.7.2 | 次版本 | web |
+| @ant-design/x | 2.9.0 | 2.10.0 | 次版本 | web |
+| react-router-dom | 7.18.5 | 7.18.7 | 补丁 | web |
+| vite | 8.3.6 | 8.4.0 | 次版本 | web |
+| @vitejs/plugin-react | 6.1.2 | 6.3.0 | 次版本 | web |
+| @types/react | 19.3.0 | 19.3.3 | 补丁 | web |
+| electron-builder | 26.17.0 | 26.18.0 | 次版本 | desktop |
+
+NestJS 的 core / common / platform-express 三者共享同一个内部契约，按一组升级；
+其余按包逐个升级，每批升完立刻跑一次 typecheck，不攒到最后一次性对账。
+
+### 大版本评估
+
+#### TypeScript 6.0.3 → 7.0.2：不升（硬阻塞）
+
+`nest build` 不是去调 `tsc` 命令行，而是在进程内 `import * as ts from 'typescript'`，
+用 `createProgram` / `createIncrementalProgram` / `getPreEmitDiagnostics` 这些程序化 API
+完成编译（`@nestjs/cli/lib/compiler/compiler.js`）。TypeScript 7.0 是原生实现，
+官方发布说明明确写了 **7.0 不提供 API，API 预计 7.1 才回来**。
+
+实测（用 TypeScriptBinaryLoader 直接加载 7.0.2）：
+
+```text
+FATAL: The installed TypeScript version (7.0.2) does not expose the programmatic
+compiler API that the Nest CLI requires. TypeScript 7.0 ships the "tsc" executable
+only; the compiler API is expected to return in 7.1. Please install TypeScript 6
+(e.g. "npm i -D typescript@^6") until then.
+```
+
+另实测 `require('typescript')`（7.0.2）只剩 2 个导出，`createProgram` 为 `undefined`。
+**结论：升上去 `pnpm --filter @app/api build` 当场失败，不是风险而是必坏。**
+建议时机：TS 7.1 提供 API 后再升；若抢先要用 7.0 的编译速度，得把 api 的编译改成
+「swc / tsx 产出 + tsc 只做 `--noEmit` 类型检查」的两段式，那是一次独立改造，不在本版。
+
+#### Electron 44.9.0 → 45.5.0：已升
+
+官方 45 的三条破坏性变更逐条对照本项目：
+
+- **沙箱 preload 不再带 `Buffer` / `setImmediate` / `events`·`timers`·`url` 垫片** ——
+  本项目 `webPreferences` 是 `sandbox: true` 且**根本不加载 preload**（`main.ts` 注释写明
+  渲染进程完全沙箱化、不给 Node 能力），不受影响。
+- **屏幕捕获请求从 `media` 改为 `display-capture`** —— 本项目没有
+  `setPermissionRequestHandler`、也没有 `getDisplayMedia` / `desktopCapturer`，不受影响。
+- **`contentTracing` 录制格式改为 Perfetto** —— 本项目未使用 `contentTracing`，不受影响。
+
+实测 `electron --version` 输出 `v45.5.0`，桌面端 `tsc -p tsconfig.json` 编译通过。
+**未覆盖**：`dist:mac` 打包与公证需要 Developer ID 证书，本机无法在无人值守下完成，
+安装包层面的验证留给发版前的真机执行（见遗留项）。
+
+#### jsdom 30.1.2 → 31.0.1：已升
+
+官方 31 的两条破坏性变更逐条对照：
+
+- **可选 canvas 后端从 `canvas` 换成 `@napi-rs/canvas`（可选 peer）** —— 本项目只用
+  `new JSDOM(html, { url })` 做 HTML 解析，从不渲染 canvas，未安装也没有 `canvas` 依赖。
+- **`tabIndex` 对非法 / 越界值的处理变了**（`tabindex="1e5"` 现在返回 `1`，不再返回 `0`）——
+  全仓检索无 `tabIndex` 读取。
+
+实测两条真实代码路径（`p2-url.ts` 的 Readability 正文提取、`p1-upload.ts` 的
+`textContent` 清洗）：
+
+```text
+jsdom version: 31.0.1
+readability title: 智能家居方案 | content len: 424
+baseURI: https://example.com/a?b=1
+cleanText: "a&bx=1第二段"
+tabIndex(1e5): 1 | tabIndex(-99999): -99999
+ALL_OK
+```
+
+`@types/jsdom` 当前最新仍是 30.0.0（无 31 版本），类型面未变，typecheck 通过。
+
+#### lucide 1.59.0 → 1.84.0：已升
+
+严格按 SemVer 这是**次版本**（1.x 内），跨度大所以单独评估。风险点是图标改名或删除。
+本项目只在一个文件里具名导入 57 个图标（`apps/web/src/lib/product-icons.ts`），
+不是 `import * as`，改名会直接编译失败而不是静默变空白。实测 1.84.0 这 57 个全部存在：
+
+```text
+lucide version: 1.84.0
+total exports: 2464
+missing: (none)
+```
+
+同时确认图标数据结构未变（仍是 `[tag, attrs][]` 数组），`check:templates` 143 项全绿。
+
+### 升级过程里踩到的一个坑：Prisma Client 的 peer 哈希
+
+本仓库的 `@prisma/client` 在 pnpm 下按 peer 依赖哈希分目录生成。只要动到
+`@types/node` 或依赖图里的其它 peer，生成目录的哈希就变，新目录里没有产物，
+typecheck 立刻报 `Property 'mediaAsset' does not exist on type 'PrismaService'`
+（`planProject` 同理）—— 看起来像业务代码坏了，其实是生成物没跟上。
+处置：升级后先 `pnpm --filter @app/api prisma:generate`，再跑 typecheck。
+本版踩了两次，已写进遗留项的升级清单。
+
+### 验证
+
+| 命令 | 结果 |
+| --- | --- |
+| `pnpm typecheck`（每批升级后各跑一次） | 全部通过 |
+| `pnpm build` | api / web / desktop 三个包全部成功 |
+| `pnpm --filter @app/api smoke` | 670 / 670 通过，其中「版本号三处一致（root=1.3.0 api=1.3.0 web=1.3.0）」通过 |
+| `pnpm check:docs` | 全部通过 |
+| `pnpm check:brand` | 全部通过（已扫 392 个已跟踪文件） |
+| `pnpm check:templates` | 143 PASS / 0 FAIL |
+| `pnpm check:pptx` | 全部通过（6 项） |
+| `pnpm check:backup` | 通过 21 项，失败 0 项 |
+| `electron --version` | v45.5.0 |
+
+lockfile 无新依赖树冲突：`overrides` 全部生效，安装仅剩 8 个既有 deprecated 传递依赖告警，
+没有新增冲突包，也没有触发 `ERR_PNPM_PEER_DEP_ISSUES`。
+
+### 已知漏洞与停止维护的依赖（本版只登记，未擅自替换）
+
+`pnpm audit`（官方 registry，`npmmirror` 没有 audit 端点）报 10 条，**全部是间接依赖**：
+
+| 严重度 | 包 | 当前 | 修复版 | 链路 |
+| --- | --- | --- | --- | --- |
+| high | body-parser | 2.3.0 | >=2.4.0 | api > @nestjs/platform-express > express |
+| high | effect | 3.20.0 | >=3.22.1 | api > prisma > @prisma/config |
+| moderate | qs | 6.16.0 | >=6.16.1 | api > @nestjs/platform-express > express |
+| moderate | fast-uri | 3.1.8 | >=3.1.9 | api > prisma > @prisma/dev |
+| low | dompurify | 3.4.15 / 3.4.16 | >=3.4.17 | web > @ant-design/x > mermaid |
+
+处置建议：沿用本仓库既有做法（`pnpm-workspace.yaml` 的 `overrides`）加四行精确选择器即可
+全部消掉，不新增任何依赖、不改业务代码。**但这是超出「升级补丁/次版本」范围的改动，
+按约定不在本版擅自动手**，留作 1.3.1 的第一件事。
+
+停止维护的依赖：
+
+- **exceljs 4.4.0**：距今 711 天无正式发布（最新只是 2024-12-20 的 prerelease），
+  并且它把 `unzipper@0.10` → `fstream@1.0` → `rimraf@2.0` 三个废弃包一起拖进来。
+  本项目只用它读 XLSX 首个工作表转文本（`p1-upload.ts`）。替代方案：
+  `read-excel-file`（MIT、体积小、只读）或 SheetJS 生态（注意官方 npm 包已停止更新到
+  0.18.5，社区镜像需自行核验来源）。**替换属独立任务，本版不做。**
+- **sprintf-js 1.1.3**：上游自 2023-09 起无更新，审计建议的 1.1.4 并不存在，
+  已在 `overrides` 里顶到现存最新版并留了说明。
+- `inflight@1.0.6` / `glob@7.2.0`：来自 `@electron/asar`（electron-builder 链条，仅打包期用），
+  上游未迁走，不影响运行时。
+
+### 遗留项（留给后续版本）
+
+- **pnpm 11.28.6 → 12.25.1**：跨大版本，会重写 lockfile 格式并影响 CI 的 `pnpm/setup`
+  与 `packageManager` 字段，属独立变更；建议单独一版，先在本机与 CI 并行验证再切。
+- **Node 26.13.1 → 26.14.0**：同主线只差补丁，本机升级即可；`engines` 与 CI 的 `node@24`
+  是否一起抬到 26 是另一件事（CI 抬版本要连带验证 Prisma 引擎与内嵌 PostgreSQL）。
+- **TypeScript 7**：等 7.1 提供程序化 API，或改两段式编译，二者择一。
+- **Electron 45 打包与公证**：本机未跑 `dist:mac`，发版前需在带证书的机器上补一次，
+  并复核 `electron-builder 26.18.0` 对 45 的产物命名与签名封印。
+- **10 条审计项**：按上面表格加 `overrides` 消掉，同时补一次 `pnpm audit` 归零的证据。
+- **exceljs 替换**：单独评估 `read-excel-file`，需覆盖 XLSX 解析的既有用例。
+- 升级流程固化：动依赖后必须紧跟 `prisma:generate`，否则 typecheck 会报与业务无关的假红。
+
 ## [1.2.4] - 2026-12-01
 
 **本版是发布前的一次收口：只做品牌脱敏、文档对齐与配置补齐，

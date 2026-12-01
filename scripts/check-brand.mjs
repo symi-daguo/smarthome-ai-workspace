@@ -46,6 +46,8 @@ const ALLOWED_DOMAINS = new Set([
   'ghcr.io', 'quay.io',
   // Prisma 官方引擎二进制分发站（@prisma/fetch-engine 的默认下载源）
   'binaries.prisma.sh',
+  // Node.js 官方发布索引（核实「当前 LTS 是哪条线」的唯一事实来源）
+  'nodejs.org',
   // Apple 公证链路（notarytool / stapler / 票据交付）的官方端点。
   // 这些是**公证基础设施**，任何 macOS 开发者都要用，属于公开服务 ——
   // 文档里要写清「哪些域名必须绕过代理」，不写就没法照着配。
