@@ -395,7 +395,14 @@ need 取 yes/no/maybe，只列客户明确提到的系统 key（${SYSTEM_KEYS.jo
       prompt: `客户：${order.customer}（${order.community || '小区未知'} ${order.area || '面积未知'} ${order.layout || ''}）\n预算：${order.budget || '未知'}\n生态：${order.ecosystem || '未知'}\n需求：${order.needs || order.rawInput.slice(0, 200)}\n当前阶段：${STATUS_LABELS[order.status]}\n最近跟进：${recentNotes}`,
     });
     await this.tokens.consume(tenantId, FOLLOWUP_TOKENS, 'CONSUME', { kind: 'order-followup', orderId: id }, userId);
-    const out = { advice: reply };
+    // 建议落库：销售关掉页面再打开仍看得到，不必为了「记住一句话」再调一次模型、再扣一次额度。
+    // 归属用 where id+tenantId 双条件，避免跨租户写入。
+    const now = new Date();
+    await this.prisma.orderRequest.updateMany({
+      where: { id, tenantId },
+      data: { coachAdvice: reply, coachAdviceAt: now },
+    });
+    const out = { advice: reply, adviceAt: now.toISOString() };
     await this.idem.complete(tenantId, clientRequestId, 'order-followup', out);
     return out;
   }

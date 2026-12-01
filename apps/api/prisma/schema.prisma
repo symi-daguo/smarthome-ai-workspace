@@ -746,6 +746,10 @@ model OrderRequest {
   // 旅程推进留痕：[{ stage, at, userId, note }]。
   // 用 JSON 列而不是新建表——表数不变，备份/恢复清单（36 张）就无需跟着改。
   journeyHistory Json  @default("[]")
+  // 最近一次 AI 跟进建议（C 域接待教练最小闭环）：落库而非只存前端内存，
+  // 销售关掉页面再打开仍看得到「下一步该问什么」；随订单删除自动消失。
+  coachAdvice   String  @default("")
+  coachAdviceAt DateTime?
   // 关联方案（生成方案后挂接）
   planId      String?
   // 失单原因

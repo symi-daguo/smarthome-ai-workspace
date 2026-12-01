@@ -2545,6 +2545,18 @@ async function main(): Promise<void> {
   const orderDetail = await request<{ notes: unknown[] }>(base, `/api/orders/${orderId}`, authA);
   check('跟进记录写入并可查', noteAdd.status === 201 && Array.isArray(orderDetail.body.notes) && orderDetail.body.notes.length === 1);
 
+  // 1.2.3 接待教练：AI 建议落库后，重新打开订单仍读得到（不刷新即丢是最常见的伪实现）
+  const coachAt = new Date();
+  await prisma.orderRequest.update({
+    where: { id: orderId },
+    data: { coachAdvice: '先确认家庭成员，再问床头是否需要起夜灯', coachAdviceAt: coachAt },
+  });
+  const coachRead = await request<{ coachAdvice?: string; coachAdviceAt?: string | null }>(base, `/api/orders/${orderId}`, authA);
+  check(
+    'AI 跟进建议落库后重新打开仍在',
+    coachRead.body.coachAdvice === '先确认家庭成员，再问床头是否需要起夜灯' && Boolean(coachRead.body.coachAdviceAt),
+  );
+
   const order404 = await request(base, '/api/orders/00000000-0000-0000-0000-000000000000', authA);
   check('接待线索不存在返回 404', order404.status === 404);
 

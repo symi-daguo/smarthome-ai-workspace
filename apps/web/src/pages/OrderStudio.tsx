@@ -123,6 +123,9 @@ interface Order {
   /** 八段交付旅程；后端 1.2.2 新增，旧数据默认 intake */
   journeyStage?: string;
   journeyHistory?: unknown[];
+  /** 最近一次 AI 跟进建议（1.2.3 落库），刷新页面后仍在 */
+  coachAdvice?: string;
+  coachAdviceAt?: string | null;
   planId: string | null;
   lostReason: string;
   createdAt: string;
@@ -224,7 +227,8 @@ export function OrderStudio(): ReactNode {
       const o = await api<Order>(`/api/orders/${id}`);
       setCurrent(o);
       setStep(flowIndexOf(o.status));
-      setAdvice(null);
+      // 建议已落库：打开订单就显示上次生成的，不再一刷新就空白
+      setAdvice(o.coachAdvice || null);
       setPickedPlan(o.planId ?? undefined);
       setIntake(null);
       setIntakeText(o.rawInput ?? '');
@@ -399,12 +403,14 @@ export function OrderStudio(): ReactNode {
     setAdviceLoading(true);
     try {
       // 同一条线索的跟进建议：连点两次只算一次
-      const r = await api<{ advice: string; deduped?: boolean }>(`/api/orders/${current.id}/followup`, {
+      const r = await api<{ advice: string; adviceAt?: string; deduped?: boolean }>(`/api/orders/${current.id}/followup`, {
         method: 'POST',
         body: JSON.stringify({ clientRequestId: followupKeys.get(current.id) ?? newRequestId() }),
       });
       followupKeys.set(current.id, '');
       setAdvice(r.advice);
+      // 同步回 current，切换订单再切回来时 openOrder 会从库里读到同一份
+      setCurrent({ ...current, coachAdvice: r.advice, coachAdviceAt: r.adviceAt });
     } catch (e) {
       message.error((e as Error).message);
     } finally {
@@ -672,7 +678,16 @@ export function OrderStudio(): ReactNode {
                 )}
                 styles={{ body: { padding: 18 } }}
               >
-                {advice ? <Alert type="info" showIcon icon={<RobotOutlined />} message="AI 建议" description={advice} style={{ marginBottom: 14 }} /> : null}
+                {advice ? (
+                  <Alert
+                    type="info"
+                    showIcon
+                    icon={<RobotOutlined />}
+                    message={<Space size={8}><span>AI 建议</span>{current.coachAdviceAt ? <Text type="secondary" style={{ fontSize: 11 }}>{new Date(current.coachAdviceAt).toLocaleString('zh-CN')}</Text> : null}</Space>}
+                    description={advice}
+                    style={{ marginBottom: 14 }}
+                  />
+                ) : null}
                 {current.notes && current.notes.length > 0 ? (
                   <Timeline
                     items={current.notes.map((n) => ({
