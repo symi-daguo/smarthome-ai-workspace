@@ -2932,6 +2932,57 @@ async function main(): Promise<void> {
     );
     check('内容保存后 revision 自增到 1', saved.body.revision === 1);
 
+    // ---------- 1.3.13：试算（前端页面渲染的就是它，必须与保存后逐分相等） ----------
+    const preview = await request<{
+      totals: { deviceSubtotalCents: number; feeTotalCents: number; grandTotalCents: number; deviceCount: number };
+      items: { subtotalCents: number }[];
+      fees: { amountCents: number; rateBp: number }[];
+    }>(base, '/api/quotes/preview', {
+      ...authA,
+      method: 'POST',
+      body: JSON.stringify({
+        priceMode: 'retail',
+        items: [
+          { productId: pA.body.id, qty: 3, unitPriceCents: 9000, room: '客厅' },
+          { productId: pB.body.id, qty: 5, room: '全屋' },
+        ],
+        fees: [{ name: '系统调试费', mode: 'percent', rateBp: 350 }],
+      }),
+    });
+    check(
+      '试算与保存后的合计逐分相等（同一份 quote-calc 实现）',
+      preview.status === 201
+        && preview.body.totals.deviceSubtotalCents === saved.body.totals.deviceSubtotalCents
+        && preview.body.totals.feeTotalCents === 2_695
+        && preview.body.totals.grandTotalCents === saved.body.totals.grandTotalCents
+        && preview.body.fees[0]?.amountCents === 2_695
+        && preview.body.items[1]?.subtotalCents === saved.body.items[1]?.subtotalCents,
+      `preview=${JSON.stringify(preview.body?.totals)} saved=${JSON.stringify(saved.body?.totals)}`,
+    );
+    const previewAfter = await request<{ revision: number; totals: { grandTotalCents: number } }>(base, `/api/quotes/${quoteId}`, authA);
+    check(
+      '试算不落库（预览后 revision 与合计都没变）',
+      previewAfter.body.revision === 1 && previewAfter.body.totals.grandTotalCents === 79_695,
+      `revision=${previewAfter.body.revision}`,
+    );
+    // 百分比费用的取整只发生在服务端：770.00 × 3.33% = 25.641 → 25.64（2564 分）
+    const previewRound = await request<{ totals: { feeTotalCents: number }; fees: { amountCents: number }[] }>(
+      base, '/api/quotes/preview', {
+        ...authA,
+        method: 'POST',
+        body: JSON.stringify({
+          items: [{ productId: pA.body.id, qty: 7, unitPriceCents: 11_000 }],
+          fees: [{ name: '取整验证', mode: 'percent', rateBp: 333 }],
+        }),
+      },
+    );
+    check(
+      '百分比费用按 round(设备小计×基点/10000) 取整（2564 分，不出现 2564.1）',
+      previewRound.status === 201 && previewRound.body.fees[0]?.amountCents === 2_564
+        && previewRound.body.totals.feeTotalCents === 2_564,
+      JSON.stringify(previewRound.body?.totals),
+    );
+
     // 乐观锁：拿旧 revision 再提交必须 409，而不是静默覆盖别人的改动
     const stale = await request<{ code?: string; currentRevision?: number }>(base, `/api/quotes/${quoteId}/content`, {
       ...authA,
@@ -2998,6 +3049,13 @@ async function main(): Promise<void> {
     });
     check('财务能读报价单列表（quote:read）', financeList.status === 200);
     check('财务不能建报价单（403，只有 quote:read）', financeWrite.status === 403);
+    // 试算挂在 quote:read 上：财务也要能用同一份口径核对报价，否则「只读岗位看到的钱」只能靠前端再算一遍
+    const financePreview = await request(base, '/api/quotes/preview', {
+      headers: { Authorization: `Bearer ${relogin.body.token}` },
+      method: 'POST',
+      body: JSON.stringify({ items: [{ productId: pA.body.id, qty: 1 }] }),
+    });
+    check('财务能试算报价（quote:read 足够，且不写库）', financePreview.status === 201);
     await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: originalRoleId } });
 
     // 导出：CSV 必须有 BOM、列与合计对得上；XLS 是 HTML 表格套壳
@@ -3380,6 +3438,19 @@ async function main(): Promise<void> {
           && (await request(base, `/api/public/quotes/${v2token}`)).status === 404,
         `closed=${unshare.body.closed}`);
 
+      // 1.3.13：客户页要能区分「已作废 / 已过期 / 链接无效」三种话术，
+      // 状态码仍是 404（不暴露资源是否存在），正文 code 区分原因。
+      const bogusToken = randomUUID();
+      const bogusView = await request<{ code?: string }>(base, `/api/public/quotes/${bogusToken}`);
+      check('不存在的 token：404 且 code=QUOTE_SHARE_NOT_FOUND（客户页显示「链接无效」）',
+        bogusView.status === 404 && bogusView.body.code === 'QUOTE_SHARE_NOT_FOUND',
+        `status=${bogusView.status} code=${bogusView.body?.code}`);
+      // 被关闭的链接（未作废）也只能是「失效」，不能误报成「作废」
+      const unsharedView = await request<{ code?: string }>(base, `/api/public/quotes/${token1}`);
+      check('关闭分享后的旧链接：404 且 code=QUOTE_SHARE_NOT_FOUND（不是「已作废」）',
+        unsharedView.status === 404 && unsharedView.body.code === 'QUOTE_SHARE_NOT_FOUND',
+        `code=${unsharedView.body?.code}`);
+
       // 作废：需原因；作废即掐断链接
       const share3 = await request<{ versions: { revision: number; shareToken: string | null }[] }>(
         base, `/api/quotes/${q2.body.id}/share`, { ...authA, method: 'POST', body: JSON.stringify({}) });
@@ -3394,6 +3465,10 @@ async function main(): Promise<void> {
         voided.status === 201 && voided.body.status === 'void' && voided.body.voidReason === '客户改主意了'
           && voided.body.versions.every((v) => v.shareToken === null)
           && (await request(base, `/api/public/quotes/${token3}`)).status === 404);
+      const voidView = await request<{ code?: string }>(base, `/api/public/quotes/${token3}`);
+      check('作废后的旧链接：404 且 code=QUOTE_SHARE_VOID（客户页显示「已作废」而不是「链接无效」）',
+        voidView.status === 404 && voidView.body.code === 'QUOTE_SHARE_VOID',
+        `status=${voidView.status} code=${voidView.body?.code}`);
       const voidAgain = await request<{ code?: string }>(base, `/api/quotes/${q2.body.id}/void`, {
         ...authA, method: 'POST', body: JSON.stringify({ reason: '再作废一次' }),
       });
@@ -3417,6 +3492,10 @@ async function main(): Promise<void> {
       });
       check('链接过期后公开页 404（过期在读接口判定）',
         (await request(base, `/api/public/quotes/${ttlToken}`)).status === 404);
+      const expiredView = await request<{ code?: string }>(base, `/api/public/quotes/${ttlToken}`);
+      check('过期链接：404 且 code=QUOTE_SHARE_EXPIRED（客户页显示「已过期」）',
+        expiredView.status === 404 && expiredView.body.code === 'QUOTE_SHARE_EXPIRED',
+        `status=${expiredView.status} code=${expiredView.body?.code}`);
       const reshare = await request<{ versions: { shareToken: string | null }[] }>(base, `/api/quotes/${q3.body.id}/share`, {
         ...authA, method: 'POST', body: JSON.stringify({}),
       });

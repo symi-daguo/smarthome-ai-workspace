@@ -3,17 +3,20 @@ import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 're
 import { App as AntApp, Button, Card, Empty, Grid, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Space, Switch, Table, Tag, Tooltip, Typography, theme } from 'antd';
 import type { TableColumnType, TableColumnsType } from 'antd';
 import {
-  ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, DownOutlined, DownloadOutlined, EditOutlined, FileExcelOutlined,
-  FolderAddOutlined, HolderOutlined, PictureOutlined, PlusOutlined, RightOutlined, SwapOutlined,
+  ArrowDownOutlined, ArrowUpOutlined, CheckCircleOutlined, DeleteOutlined, DownOutlined, DownloadOutlined, EditOutlined,
+  FileExcelOutlined, FolderAddOutlined, HolderOutlined, HistoryOutlined, LinkOutlined, PictureOutlined, PlusOutlined,
+  RightOutlined, SaveOutlined, StopOutlined, SwapOutlined, UndoOutlined,
 } from '@ant-design/icons';
-import { api } from '../lib/api';
+import { api, tokenStore } from '../lib/api';
 import { compressImage } from '../lib/compress';
 import { downloadBlob } from '../lib/download';
 import { PageHeader } from '../components/PageHeader';
 import { catMeta } from '../lib/pointOverlay';
 import { BRAND_GRADIENT, pageContainerStyle } from '../theme/tokens';
 import { variantFamily, variantGroups, variantMeta, variantSiblings } from '../data/quoteVariants';
-import { FEE_TEMPLATES, feeAmount, feesTotal, type FeeItem } from '../lib/quoteFees';
+import { FEE_TEMPLATES, type FeeItem } from '../lib/quoteFees';
+import { useAuth } from '../store/AuthContext';
+import { effectivePermissions } from '../lib/permissions';
 
 const { Text, Link } = Typography;
 
@@ -38,12 +41,17 @@ interface Product {
   rebateDesigner: number;
   /** per_unit 按数量计价（默认）| per_order 按本单总价（数量恒 1，避免与费用区重复计费） */
   pricingMode?: string;
+  /**
+   * 服务端产品 id。undefined = 产品库里的产品（用 id）；
+   * null = 产品已被删除、本行只剩快照（保存时按临时项提交，不再带 productId）。
+   */
+  productId?: string | null;
 }
 
 interface Line {
   product: Product;
   qty: number;
-  /** 本次单价覆盖：只存在于页面草稿状态，不写入产品库；undefined 表示按口径取标准价 */
+  /** 本次单价覆盖（元）：只存在于本页草稿，不写入产品库；undefined 表示按口径取标准价 */
   unitPrice?: number;
   /** 房间（导出报价单用） */
   room: string;
@@ -54,24 +62,150 @@ interface Line {
 /** 计价口径：对外报价按官方指导价或工程价；成本一律取经销价（兼容旧数据回退参考价下限） */
 type PriceMode = 'retail' | 'project';
 
+/** 报价单状态 → 中文（与后端 status 字符串一一对应，不做第二套枚举） */
+const QUOTE_STATUS_TEXT: Record<string, string> = {
+  draft: '草稿', issued: '已定稿', accepted: '客户已接受', rejected: '客户已拒绝', void: '已作废',
+};
+const QUOTE_STATUS_COLOR: Record<string, string> = {
+  draft: 'default', issued: 'blue', accepted: 'green', rejected: 'orange', void: 'red',
+};
+
+/** 服务端详情（金额字段一律 *Cents；展示时只做 ÷100 的格式化，不再参与任何取整） */
+interface QuoteItemRow {
+  id: string;
+  productId: string | null;
+  name: string;
+  sku: string;
+  barcode: string;
+  snRule: string;
+  spec: string;
+  category: string;
+  unit: string;
+  warranty: number;
+  pricingMode: string;
+  qty: number;
+  listUnitPriceCents: number;
+  unitPriceCents: number;
+  priceOverridden: boolean;
+  costUnitPriceCents: number;
+  rebateL1Bp: number;
+  rebateL2Bp: number;
+  rebateDesignerBp: number;
+  subtotalCents: number;
+  costSubtotalCents: number;
+  room: string;
+  note: string;
+  sortOrder: number;
+}
+
+interface QuoteFeeRow {
+  id: string;
+  name: string;
+  mode: string;
+  fixedAmountCents: number;
+  rateBp: number;
+  amountCents: number;
+  sortOrder: number;
+}
+
+interface QuoteTotals {
+  deviceSubtotalCents: number;
+  feeTotalCents: number;
+  grandTotalCents: number;
+  costTotalCents: number;
+  profitCents: number;
+  rebateL1Cents: number;
+  rebateL2Cents: number;
+  rebateDesignerCents: number;
+  deviceCount: number;
+}
+
+interface QuoteVersionRow {
+  revision: number;
+  grandTotalCents: number;
+  createdAt: string;
+  sharedAt: string | null;
+  shareToken: string | null;
+  sharePath: string | null;
+  shareExpiresAt: string | null;
+}
+
+interface QuoteDetail {
+  id: string;
+  quoteNo: string;
+  title: string;
+  customerName: string;
+  customerPhone: string;
+  status: string;
+  revision: number;
+  priceMode: string;
+  currency: string;
+  items: QuoteItemRow[];
+  fees: QuoteFeeRow[];
+  totals: QuoteTotals;
+  versions: QuoteVersionRow[];
+  planLabels: { room: string; x: number; y: number }[];
+  roomOrder: string[];
+  updatedAt: string;
+  issuedAt: string | null;
+  voidReason: string;
+}
+
+interface QuoteListRow {
+  id: string;
+  quoteNo: string;
+  title: string;
+  customerName: string;
+  status: string;
+  revision: number;
+  grandTotalCents: number;
+  deviceCount: number;
+  updatedAt: string;
+}
+
+interface QuotePreview {
+  priceMode: string;
+  items: {
+    productId: string | null;
+    name: string;
+    unit: string;
+    pricingMode: string;
+    qty: number;
+    listUnitPriceCents: number;
+    unitPriceCents: number;
+    priceOverridden: boolean;
+    subtotalCents: number;
+    costUnitPriceCents: number;
+    costSubtotalCents: number;
+    room: string;
+    note: string;
+  }[];
+  fees: { name: string; mode: string; fixedAmountCents: number; rateBp: number; amountCents: number; sortOrder: number }[];
+  totals: QuoteTotals;
+}
+
+/** 分 → 元。**只用于显示**：金额的计算与取整全部在服务端 quote-calc.ts，页面不做第二套 */
+function centsToYuan(cents: number): number {
+  return Math.trunc(Number(cents || 0)) / 100;
+}
+
+/** 分 → 两位小数的元（合计卡与费用金额用，不带货币符号） */
+function yuanText(cents: number): string {
+  return centsToYuan(cents).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
 function money(n: number): string {
   return n >= 10000 ? `${(n / 10000).toFixed(n % 10000 === 0 ? 0 : 1)}万` : n.toLocaleString('zh-CN');
 }
 
-/** 对外成交单价（口径切换）；旧产品缺三级价时回退区间值 */
+/** 对外成交单价（口径切换）；旧产品缺三级价时回退区间值。仅用于产品库/参考价展示 */
 function sellPrice(p: Product, mode: PriceMode): number {
   return mode === 'retail' ? p.priceRetail || p.priceMax || 0 : p.priceProject || p.priceMin || 0;
 }
 
-/** 门店进货成本（经销价）；旧数据回退参考价下限 */
+/** 门店进货成本（经销价）；旧数据回退参考价下限。仅用于产品库/参考价展示 */
 function costPrice(p: Product): number {
   return p.priceDealer || p.priceMin || 0;
-}
-
-/** 行内对外单价：优先本次谈定的逐项覆盖价，否则按口径取产品标准价 */
-function lineSellPrice(l: Line, mode: PriceMode): number {
-  return l.unitPrice ?? sellPrice(l.product, mode);
 }
 
 /** 是否「按本单总价」计价：数量恒 1、单价即本单总价，不再乘数量 */
@@ -82,11 +216,6 @@ function isPerOrder(p: Product): boolean {
 /** 计件单位：按本单总价的产品不存在「台/套」件数，写成「项」，否则 CSV/Excel 交付给客户会自相矛盾 */
 function unitLabel(p: Product): string {
   return isPerOrder(p) ? '项' : p.unit || '台';
-}
-
-/** 导出单元格里的数字：不带货币符号与千分位，方便在 Excel/WPS 里直接求和 */
-function plainNum(n: number): string {
-  return Number.isInteger(n) ? String(n) : n.toFixed(2);
 }
 
 /** File → dataURL：户型图只在本页做标注，不上传服务端，省一次上传与清理 */
@@ -150,6 +279,7 @@ type ViewAction =
   | { type: 'active'; room: string }
   | { type: 'planImage'; url: string }
   | { type: 'planOpen'; open: boolean }
+  | { type: 'hydrate'; roomOrder: string[]; labels: PlanLabel[] }
   | { type: 'addLabel'; label: PlanLabel }
   | { type: 'patchLabel'; id: string; patch: Partial<Omit<PlanLabel, 'id'>> }
   | { type: 'dropLabel'; id: string };
@@ -208,6 +338,9 @@ function viewReducer(s: ViewState, a: ViewAction): ViewState {
       return { ...s, planImage: a.url, labels: [], planOpen: true };
     case 'planOpen':
       return { ...s, planOpen: a.open };
+    case 'hydrate':
+      // 从服务端载入一张已有的单：房间顺序与图上标签都以服务端为准，底图仍留在本页（不落库）
+      return { ...s, roomOrder: a.roomOrder.filter((r) => !!r), labels: a.labels, filter: '', activeRoom: '' };
     case 'addLabel':
       // 放了标签的房间必然要出现在分组视图里，顺序表补一笔
       return {
@@ -341,7 +474,8 @@ function useDragSort(
 interface RoomGroupProps {
   room: string;
   rows: Line[];
-  mode: PriceMode;
+  /** 行小计（分）：来自服务端试算结果，页面不再自己算金额 */
+  amountOf: (l: Line) => number;
   /** 与平铺视图共用的列定义，两边列完全一致 */
   columns: TableColumnsType<Line>;
   collapsed: boolean;
@@ -362,12 +496,12 @@ interface RoomGroupProps {
 
 function RoomGroup(p: RoomGroupProps): ReactNode {
   const { token } = theme.useToken();
-  const { room, rows, mode, columns, collapsed, active, narrow, dragging, hint, groupDrag } = p;
+  const { room, rows, amountOf, columns, collapsed, active, narrow, dragging, hint, groupDrag } = p;
   const box = useRef<HTMLDivElement>(null);
   const group = useRef<HTMLDivElement>(null);
   const rowDrag = useDragSort(box, 'line', p.onMoveLine);
   const title = room || '未分配房间';
-  const subtotal = rows.reduce((s, l) => s + lineSellPrice(l, mode) * l.qty, 0);
+  const subtotalCents = rows.reduce((s, l) => s + amountOf(l), 0);
   const count = rows.reduce((s, l) => s + l.qty, 0);
 
   // 被图上标签点名时把这一组滚进视野，关掉标注弹窗也能看到落点
@@ -438,7 +572,7 @@ function RoomGroup(p: RoomGroupProps): ReactNode {
         <Text type="secondary" style={{ fontSize: 12 }}>
           {rows.length} 项 · {count} 件
         </Text>
-        <Text strong style={{ fontSize: 13 }}>¥{money(subtotal)}</Text>
+        <Text strong style={{ fontSize: 13 }}>¥{money(centsToYuan(subtotalCents))}</Text>
         <Link onClick={p.onFilter} style={{ fontSize: 12 }}>只看此房间</Link>
         {narrow ? (
           <Space size={0}>
@@ -466,9 +600,85 @@ function RoomGroup(p: RoomGroupProps): ReactNode {
   );
 }
 
-/** 智能报价：标准配单 + 换规格 + 逐项单价覆盖 + 计价口径切换 + 按房间分组排序 + 户型图房间标注 + 成本毛利与多级返利测算，导出 CSV / Excel 报价单 */
+/** 产品已被删除时，用报价行快照拼一个只用于展示/回填的产品对象（保存时按临时项提交） */
+function productFromItem(it: QuoteItemRow): Product {
+  const list = it.listUnitPriceCents / 100;
+  return {
+    // 行 id 只当页面 key：产品已经不在库里，没有产品 id 可用
+    id: it.id,
+    productId: it.productId,
+    name: it.name,
+    category: it.category,
+    unit: it.unit,
+    spec: it.spec,
+    sku: it.sku,
+    barcode: it.barcode,
+    snRule: it.snRule,
+    warranty: it.warranty,
+    priceMin: list,
+    priceMax: list,
+    perRoom: '',
+    priceRetail: list,
+    priceProject: list,
+    priceDealer: it.costUnitPriceCents / 100,
+    rebateL1: it.rebateL1Bp / 100,
+    rebateL2: it.rebateL2Bp / 100,
+    rebateDesigner: it.rebateDesignerBp / 100,
+    pricingMode: it.pricingMode,
+  };
+}
+
+/**
+ * 服务端详情 → 与页面草稿同构的内容结构，用来判断「有没有未保存的改动」。
+ *
+ * 两边必须是同一套字段与同一套默认值（比如 percent 费用只比 rateBp、fixed 只比 fixedAmountCents），
+ * 否则刚从服务端载入的单会立刻被判成「有改动」，保存按钮一直亮着。
+ */
+function contentFromDetail(d: QuoteDetail): Record<string, unknown> {
+  return {
+    priceMode: d.priceMode,
+    items: d.items.map((it) => (it.productId
+      ? {
+          productId: it.productId,
+          qty: it.qty,
+          room: it.room,
+          note: it.note,
+          ...(it.priceOverridden ? { unitPriceCents: it.unitPriceCents } : {}),
+        }
+      : {
+          qty: it.qty,
+          room: it.room,
+          note: it.note,
+          ...(it.priceOverridden ? { unitPriceCents: it.unitPriceCents } : {}),
+          name: it.name,
+          sku: it.sku,
+          barcode: it.barcode,
+          snRule: it.snRule,
+          spec: it.spec,
+          category: it.category,
+          unit: it.unit,
+          warranty: it.warranty,
+          pricingMode: it.pricingMode,
+          listUnitPriceCents: it.listUnitPriceCents,
+          costUnitPriceCents: it.costUnitPriceCents,
+          rebateL1Bp: it.rebateL1Bp,
+          rebateL2Bp: it.rebateL2Bp,
+          rebateDesignerBp: it.rebateDesignerBp,
+        })),
+    fees: d.fees.map((f) => ({
+      name: f.name,
+      mode: f.mode,
+      fixedAmountCents: f.mode === 'fixed' ? f.fixedAmountCents : 0,
+      rateBp: f.mode === 'percent' ? f.rateBp : 0,
+    })),
+    roomOrder: d.roomOrder,
+    planLabels: d.planLabels.map((l) => ({ room: l.room, x: l.x, y: l.y })),
+  };
+}
+
+/** 智能报价：标准配单 + 换规格 + 逐项单价覆盖 + 计价口径切换 + 按房间分组排序 + 户型图房间标注 + 成本毛利与多级返利测算，服务端保存/定稿/分享/导出 */
 export function QuoteStudio(): ReactNode {
-  const { message } = AntApp.useApp();
+  const { message, modal } = AntApp.useApp();
   const { token } = theme.useToken();
   const screens = Grid.useBreakpoint();
   // 窄屏只在首屏渲染前为 undefined，取 false 表示先按宽屏排版，避免列先出现再消失
@@ -502,11 +712,38 @@ export function QuoteStudio(): ReactNode {
   /** 刚拖动过标签：用来让随后的 click 不误触发联动定位 */
   const labelDragged = useRef(false);
 
+  // ---------- 服务端单据（1.3.13）：金额、费用与导出全部以服务端为唯一准 ----------
+  const { user } = useAuth();
+  const perms = useMemo(() => effectivePermissions(user), [user]);
+  const canWrite = perms.has('quote:write');
+  /** 当前打开的服务端单据；null = 还没有保存过（首次保存时才建单） */
+  const [quote, setQuote] = useState<QuoteDetail | null>(null);
+  /** 服务端试算结果：页面所有金额都渲染它，不再本地算一遍 */
+  const [preview, setPreview] = useState<QuotePreview | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyRows, setHistoryRows] = useState<QuoteListRow[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [shareLink, setShareLink] = useState<string | null>(null);
+  const [voidOpen, setVoidOpen] = useState(false);
+  const [voidReason, setVoidReason] = useState('');
+
+  /** 非草稿（已定稿/已作废）一律只读：定稿后客户手里已有一份，行价不能再悄悄变 */
+  const readOnly = !!quote && quote.status !== 'draft';
+  const editable = canWrite && !readOnly;
+
   useEffect(() => {
     api<Product[]>('/api/products').then(setProducts).catch((e) => message.error((e as Error).message));
   }, [message]);
 
   const addProduct = (product: Product): void => {
+    if (!editable) {
+      message.info(readOnly ? '已定稿的报价单需先「撤回」才能修改' : '当前账号没有修改报价单的权限');
+      return;
+    }
     setLines((prev) => {
       const hit = prev.find((l) => l.product.id === product.id);
       // 按单总价（per_order）的项数量恒为 1：重复点击不再累加，否则同一笔服务费会被加好几次
@@ -591,8 +828,350 @@ export function QuoteStudio(): ReactNode {
     return out;
   }, [view.roomOrder, lines]);
 
-  /** 导出与平铺共用的行序列：分组视图下按分组顺序取，否则就是原始行序 */
-  const orderedLines = useMemo(() => (view.grouped ? orderLinesByRooms(lines, roomSequence) : lines), [view.grouped, lines, roomSequence]);
+  /**
+   * 一行 → 接口入参。
+   *
+   * 有产品 id 的只传 productId + 数量 + 覆盖价：名称、价格、成本、返利全由服务端按当前产品库取值，
+   * 页面手里那份产品对象只用来显示。产品已删除的行没有 id 可传，才把快照整段带上。
+   */
+  const itemDto = (l: Line): Record<string, unknown> => {
+    const p = l.product;
+    const pid = p.productId === undefined ? p.id : p.productId;
+    const base = {
+      qty: l.qty,
+      room: l.room,
+      note: l.note,
+      ...(l.unitPrice != null ? { unitPriceCents: Math.round(l.unitPrice * 100) } : {}),
+    };
+    if (pid) return { productId: pid, ...base };
+    return {
+      ...base,
+      name: p.name,
+      sku: p.sku,
+      barcode: p.barcode,
+      snRule: p.snRule,
+      spec: p.spec,
+      category: p.category,
+      unit: p.unit,
+      warranty: p.warranty,
+      pricingMode: isPerOrder(p) ? 'per_order' : 'per_unit',
+      listUnitPriceCents: Math.round((p.priceRetail || 0) * 100),
+      costUnitPriceCents: Math.round((p.priceDealer || 0) * 100),
+      rebateL1Bp: Math.round((p.rebateL1 || 0) * 100),
+      rebateL2Bp: Math.round((p.rebateL2 || 0) * 100),
+      rebateDesignerBp: Math.round((p.rebateDesigner || 0) * 100),
+    };
+  };
+
+  /** 费用 → 接口入参：fixed 用分、percent 用基点，两种单位只在这里换算一次 */
+  const feeDto = (f: FeeItem): Record<string, unknown> => ({
+    name: f.name.trim(),
+    mode: f.mode,
+    fixedAmountCents: f.mode === 'fixed' ? Math.round(f.amount * 100) : 0,
+    rateBp: f.mode === 'percent' ? Math.round(f.amount * 100) : 0,
+  });
+
+  /** 整单内容（保存与试算共用同一份构造，两边不可能出现「保存的和看的不一样」） */
+  const contentDto = (): Record<string, unknown> => ({
+    priceMode: mode,
+    items: lines.map(itemDto),
+    fees: fees.map(feeDto),
+    roomOrder: roomSequence,
+    planLabels: view.labels.map((l) => ({ room: l.room, x: l.x, y: l.y })),
+  });
+
+  const draftKey = useMemo(
+    () => JSON.stringify({ title: project, customerName: customer, content: contentDto() }),
+    // contentDto 是每次渲染新建的闭包：这里显式列出它读到的全部状态
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [project, customer, mode, lines, fees, roomSequence, view.labels],
+  );
+  const savedKey = useMemo(
+    () => (quote ? JSON.stringify({ title: quote.title, customerName: quote.customerName, content: contentFromDetail(quote) }) : ''),
+    [quote],
+  );
+  /** 有未保存改动：定稿/分享/导出前必须先存，否则客户拿到的和屏幕上看到的不是一份 */
+  const dirty = draftKey !== savedKey;
+
+  /**
+   * 每行金额（分）按「本次请求的行顺序」映射回行对象。
+   *
+   * 服务端按收到的 items 顺序返回，所以按索引对齐；用行对象做 key 而不是产品 id，
+   * 因为一张单里允许同一个产品出现在两行（Agent 建的单就可能这样）。
+   */
+  const previewByLine = useMemo(() => {
+    const m = new Map<Line, QuotePreview['items'][number]>();
+    if (preview) {
+      lines.forEach((l, i) => {
+        const it = preview.items[i];
+        if (it) m.set(l, it);
+      });
+    }
+    return m;
+  }, [preview, lines]);
+  const amountOf = (l: Line): number => previewByLine.get(l)?.subtotalCents ?? 0;
+
+  // 试算：任何改动都问服务端要数字（防抖 350ms），屏幕上的金额因此不会被页面另算一份
+  const calcKey = useMemo(
+    () => JSON.stringify({ priceMode: mode, items: lines.map(itemDto), fees: fees.map(feeDto) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mode, lines, fees],
+  );
+  useEffect(() => {
+    if (!lines.length && !fees.length) {
+      setPreview(null);
+      setPreviewError('');
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      setPreviewBusy(true);
+      api<QuotePreview>('/api/quotes/preview', { method: 'POST', body: calcKey })
+        .then((r) => {
+          if (!alive) return;
+          setPreview(r);
+          setPreviewError('');
+        })
+        .catch((e) => {
+          if (!alive) return;
+          setPreview(null);
+          setPreviewError((e as Error).message);
+        })
+        .finally(() => {
+          if (alive) setPreviewBusy(false);
+        });
+    }, 350);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [calcKey]);
+
+  /** 服务端详情 → 页面草稿。载入与每次保存后都走它，保证「本地看到的」就是「服务端存的」 */
+  const applyDetail = (d: QuoteDetail): void => {
+    const byId = new Map(products.map((p) => [p.id, p]));
+    setQuote(d);
+    setProject(d.title);
+    setCustomer(d.customerName);
+    setMode(d.priceMode === 'project' ? 'project' : 'retail');
+    setLines(d.items.map((it) => ({
+      product: (it.productId && byId.get(it.productId)) || productFromItem(it),
+      qty: it.qty,
+      unitPrice: it.priceOverridden ? it.unitPriceCents / 100 : undefined,
+      room: it.room,
+      note: it.note,
+    })));
+    setFees(d.fees.map((f) => ({
+      name: f.name,
+      mode: f.mode as FeeItem['mode'],
+      amount: f.mode === 'percent' ? f.rateBp / 100 : f.fixedAmountCents / 100,
+    })));
+    dispatch({
+      type: 'hydrate',
+      roomOrder: Array.isArray(d.roomOrder) ? d.roomOrder : [],
+      labels: (d.planLabels ?? []).map((l, i) => ({ id: `srv${i}`, room: l.room, x: l.x, y: l.y })),
+    });
+  };
+
+  const createQuote = async (): Promise<void> => {
+    if (!canWrite) {
+      message.warning('当前账号没有新建报价单的权限（quote:write）');
+      return;
+    }
+    setBusy(true);
+    try {
+      const d = await api<QuoteDetail>('/api/quotes', {
+        method: 'POST',
+        body: JSON.stringify({ priceMode: mode }),
+      });
+      applyDetail(d);
+      message.success(`已新建报价单 ${d.quoteNo}`);
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmNew = (): void => {
+    if (!canWrite) {
+      message.warning('当前账号没有新建报价单的权限（quote:write）');
+      return;
+    }
+    // 已经存过、且没有未保存改动时直接建：否则先问一句，别把手上这一页悄悄清掉
+    if (!dirty && !lines.length) {
+      void createQuote();
+      return;
+    }
+    modal.confirm({
+      title: '新建报价单',
+      content: '新建会清空当前页面（已保存的单仍在「历史报价单」里）。继续吗？',
+      okText: '新建',
+      cancelText: '取消',
+      onOk: () => createQuote(),
+    });
+  };
+
+  const loadQuote = async (id: string): Promise<void> => {
+    setBusy(true);
+    try {
+      applyDetail(await api<QuoteDetail>(`/api/quotes/${id}`));
+      setHistoryOpen(false);
+      message.success('已载入报价单');
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openHistory = async (): Promise<void> => {
+    setHistoryOpen(true);
+    setHistoryLoading(true);
+    try {
+      const r = await api<{ rows: QuoteListRow[] }>('/api/quotes?limit=50');
+      setHistoryRows(r.rows ?? []);
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  /**
+   * 保存：没有单就先建单，抬头变了先 PATCH，再整单替换内容。
+   *
+   * 草稿的金额只在服务端算（试算接口），保存返回的详情才带正式合计 —— 页面把它写回草稿，
+   * 所以「保存后屏幕上的数」一定等于「导出的数」。
+   */
+  const save = async (): Promise<void> => {
+    if (!editable) {
+      message.warning(readOnly ? '已定稿的报价单不能直接改，请先撤回为草稿' : '当前账号没有修改报价单的权限（quote:write）');
+      return;
+    }
+    if (fees.some((f) => !f.name.trim())) {
+      message.warning('请先给附加费用填写名称，否则导出与客户页会出现一条无名费用');
+      return;
+    }
+    setSaving(true);
+    try {
+      let q = quote;
+      if (!q) {
+        q = await api<QuoteDetail>('/api/quotes', { method: 'POST', body: JSON.stringify({ priceMode: mode }) });
+      }
+      const title = project.trim();
+      const customerName = customer.trim();
+      if (q.title !== title || q.customerName !== customerName) {
+        q = await api<QuoteDetail>(`/api/quotes/${q.id}`, { method: 'PATCH', body: JSON.stringify({ title, customerName }) });
+      }
+      const d = await api<QuoteDetail>(`/api/quotes/${q.id}/content`, {
+        method: 'PUT',
+        body: JSON.stringify({ revision: q.revision, ...contentDto() }),
+      });
+      applyDetail(d);
+      message.success(`已保存到服务端（第 ${d.revision} 次修订）`);
+    } catch (e) {
+      const err = e as Error & { code?: string };
+      if (err.code === 'QUOTE_REVISION_CONFLICT') {
+        message.warning('这张单刚在别处被改过，请从「历史报价单」重新载入后再修改，避免覆盖别人的改动');
+      } else {
+        message.error(err.message);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /** 定稿/撤回/作废等状态动作：调用后把服务端详情写回草稿，页面状态与库里一致 */
+  const act = async (action: 'issue' | 'reopen' | 'void', body: Record<string, unknown>, okText: string): Promise<void> => {
+    if (!quote) return;
+    setBusy(true);
+    try {
+      const d = await api<QuoteDetail>(`/api/quotes/${quote.id}/${action}`, { method: 'POST', body: JSON.stringify(body) });
+      applyDetail(d);
+      message.success(okText);
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const issue = (): void => {
+    if (dirty) {
+      message.warning('有未保存的修改，请先保存再定稿（定稿会冻结一个版本给客户）');
+      return;
+    }
+    void act('issue', {}, '已定稿，版本已冻结；如需再改请先撤回');
+  };
+
+  const share = async (): Promise<void> => {
+    if (!quote) return;
+    if (dirty) {
+      message.warning('有未保存的修改，请先保存并定稿后再分享');
+      return;
+    }
+    setBusy(true);
+    try {
+      const d = await api<QuoteDetail>(`/api/quotes/${quote.id}/share`, { method: 'POST', body: JSON.stringify({}) });
+      applyDetail(d);
+      const path = d.versions.find((v) => v.shareToken)?.sharePath;
+      if (path) setShareLink(`${window.location.origin}${path}`);
+      message.success('客户只读链接已开通（无需登录即可打开）');
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /**
+   * 导出：直接下载服务端生成的文件。
+   *
+   * 页面不再自己拼 CSV/Excel —— 本地一套、服务端一套，两边一旦分叉
+   * 就会出现「屏幕上 79695、下载下来 79694」这种对着客户说不清的事。
+   */
+  const exportQuote = async (format: 'csv' | 'xls'): Promise<void> => {
+    if (!quote) {
+      message.warning('请先保存报价单再导出');
+      return;
+    }
+    if (dirty) {
+      message.warning('有未保存的修改，请先保存再导出');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? ''}/api/quotes/${quote.id}/export?format=${format}`, {
+        headers: tokenStore.get() ? { Authorization: `Bearer ${tokenStore.get()}` } : {},
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        message.error(body?.message ?? `导出失败（${res.status}）`);
+        return;
+      }
+      const blob = await res.blob();
+      const cd = res.headers.get('Content-Disposition') ?? '';
+      const hit = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+      const fileName = hit ? decodeURIComponent(hit[1]) : `${project || '报价单'}.${format}`;
+      downloadBlob(blob, fileName);
+      message.success('报价单已导出');
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyShareLink = async (): Promise<void> => {
+    if (!shareLink) return;
+    try {
+      await navigator.clipboard.writeText(shareLink);
+      message.success('链接已复制');
+    } catch {
+      message.warning('浏览器不允许自动复制，请手动选中链接复制');
+    }
+  };
 
   /** 分组视图下的分组数据（含自定义空分组）；未填房间的行挂在末尾的「未分配房间」 */
   const roomGroups = useMemo(() => {
@@ -613,35 +1192,23 @@ export function QuoteStudio(): ReactNode {
     return list;
   }, [lines, roomSequence, view.filter]);
 
-  /** 每个房间的件数与小计：给导出附表用，按当前分组顺序 */
-  const roomStats = useMemo(() => {
-    const map = new Map<string, { count: number; subtotal: number }>();
-    for (const l of orderedLines) {
+  /** 每个房间的件数：房间筛选条显示，金额不在这儿算（服务端返回的每行小计才是准的） */
+  const roomCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const l of lines) {
       const r = l.room.trim();
       if (!r) continue;
-      const cur = map.get(r) ?? { count: 0, subtotal: 0 };
-      cur.count += l.qty;
-      cur.subtotal += lineSellPrice(l, mode) * l.qty;
-      map.set(r, cur);
+      map.set(r, (map.get(r) ?? 0) + l.qty);
     }
     return map;
-  }, [orderedLines, mode]);
-
-  /** 图上标签：按分组顺序排，导出附表和标注列表共用一份 */
-  const labelRows = useMemo(
-    () =>
-      roomSequence
-        .map((room) => view.labels.find((l) => l.room === room))
-        .filter((l): l is PlanLabel => !!l)
-        .map((l) => ({ room: l.room, x: l.x, y: l.y, ...(roomStats.get(l.room) ?? { count: 0, subtotal: 0 }) })),
-    [roomSequence, view.labels, roomStats],
-  );
+  }, [lines]);
 
   /** 还没有标签的房间：图上以虚线占位提示 */
   const unannotated = useMemo(() => roomSequence.filter((r) => !view.labels.some((l) => l.room === r)), [roomSequence, view.labels]);
 
   /** 房间改名：报价行、图上标签、分组顺序表三方一起改 */
   const renameRoom = (from: string, raw: string): void => {
+    if (!editable) return;
     const to = raw.trim();
     if (!to || to === from) return;
     setLines((prev) => prev.map((l) => (l.room.trim() === from ? { ...l, room: to } : l)));
@@ -802,20 +1369,6 @@ export function QuoteStudio(): ReactNode {
     message.success('户型图（含房间标注）已导出 PNG');
   };
 
-  const totals = useMemo(() => {
-    const sell = lines.reduce((s, l) => s + lineSellPrice(l, mode) * l.qty, 0);
-    const cost = lines.reduce((s, l) => s + costPrice(l.product) * l.qty, 0);
-    const count = lines.reduce((s, l) => s + l.qty, 0);
-    // 返利口径：一/二级返点按进货额计提（不受覆盖价影响），设计师返点按对外成交额计提（含覆盖价）
-    const l1 = lines.reduce((s, l) => s + (costPrice(l.product) * l.qty * l.product.rebateL1) / 100, 0);
-    const l2 = lines.reduce((s, l) => s + (costPrice(l.product) * l.qty * l.product.rebateL2) / 100, 0);
-    const designer = lines.reduce((s, l) => s + (lineSellPrice(l, mode) * l.qty * l.product.rebateDesigner) / 100, 0);
-    // 附加费用不进返利计提：返点是按进货额算的，服务费没有进货额。
-    // 毛利含费用——上门安装费对门店同样是收入，不含进去会低估。
-    const feesSum = feesTotal(fees, sell);
-    return { sell, cost, count, fees: feesSum, grand: sell + feesSum, profit: sell + feesSum - cost, l1, l2, designer };
-  }, [lines, mode, fees]);
-
   // ---------- 附加费用增删改 ----------
 
   const addFee = (tpl?: { name: string; amount: number | null }): void => {
@@ -832,130 +1385,6 @@ export function QuoteStudio(): ReactNode {
 
   const removeFee = (idx: number): void => {
     setFees((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const exportCsv = (): void => {
-    if (!lines.length) {
-      message.warning('请先添加产品');
-      return;
-    }
-    const modeLabel = mode === 'retail' ? '官方指导价' : '工程价';
-    const esc = (v: string | number): string => `"${String(v).replace(/"/g, '""')}"`;
-    // 补齐空单元格，保证每行列数一致
-    const blanks = (n: number): string[] => Array.from({ length: n }, () => esc(''));
-    // 行序跟随当前分组顺序，报价单读下来和屏幕上看到的一致
-    const rows = [
-      [esc('全屋智能方案报价单'), esc(project || '未命名项目'), esc('客户'), esc(customer || ''), esc('计价口径'), esc(modeLabel), ...blanks(5)],
-      [esc('序号'), esc('房间'), esc('SKU'), esc('条码'), esc('SN 规则'), esc('品类'), esc('产品名称'), esc('规格'), esc('单位'), esc('数量'), esc(`单价(${modeLabel})`)],
-      ...orderedLines.flatMap((l, i) => [
-        [
-          esc(i + 1), esc(l.room), esc(l.product.sku), esc(l.product.barcode), esc(l.product.snRule ? `${l.product.snRule}****` : ''),
-          esc(catMeta(l.product.category).label), esc(l.product.name), esc(l.product.spec), esc(unitLabel(l.product)), l.qty,
-          esc(`${plainNum(lineSellPrice(l, mode))}${l.unitPrice != null ? '*' : ''}`),
-        ],
-        [esc(''), esc(''), esc('经销成本单价'), esc(costPrice(l.product).toLocaleString('zh-CN')), esc('指导/工程/经销'), esc(`${l.product.priceRetail}/${l.product.priceProject}/${l.product.priceDealer}`),
-          esc('返点%（一/二/设计师）'), esc(`${l.product.rebateL1}/${l.product.rebateL2}/${l.product.rebateDesigner}`), esc('质保'), esc(l.product.warranty >= 12 && l.product.warranty % 12 === 0 ? `${l.product.warranty / 12}年` : `${l.product.warranty}月`), esc('')],
-      ]),
-      // 服务及其他费用：设备之外的必收项，必须随单导出，否则客户看到的报价单和屏幕对不上
-      ...(fees.length
-        ? [
-            [esc('附表'), esc('服务及其他费用'), esc('费用名称'), esc('计费方式'), esc('金额/比例'), esc('计费基数'), esc('本项金额'), ...blanks(4)],
-            ...fees.map((f) => [
-              esc(''), esc(''), esc(f.name),
-              esc(f.mode === 'fixed' ? '固定金额' : f.mode === 'percent' ? '按百分比' : '不另收费'),
-              esc(f.mode === 'percent' ? `${plainNum(f.amount)}%` : f.mode === 'none' ? '0' : plainNum(f.amount)),
-              esc(f.mode === 'percent' ? plainNum(totals.sell) : ''),
-              plainNum(feeAmount(f, totals.sell)),
-            ]),
-          ]
-        : []),
-      [esc(''), esc('对外报价合计'), esc(totals.sell.toLocaleString('zh-CN')), esc('服务费合计'), esc(totals.fees.toLocaleString('zh-CN')), esc('报价总计'), esc(totals.grand.toLocaleString('zh-CN')), ...blanks(4)],
-      [esc(''), esc('经销成本合计'), esc(totals.cost.toLocaleString('zh-CN')), esc('毛利合计'), esc(totals.profit.toLocaleString('zh-CN')), esc(''), esc(''), ...blanks(4)],
-      [esc(''), esc('一级返利(按进货额)'), esc(totals.l1.toFixed(1)), esc('二级返利(按进货额)'), esc(totals.l2.toFixed(1)), esc('设计师返利(按成交额)'), esc(totals.designer.toFixed(1)), ...blanks(4)],
-      // 户型图附表：坐标是归一化比例（0~1，左上角为原点），图本身另存 PNG 一起发给客户
-      ...(labelRows.length
-        ? [
-            [esc('附表'), esc('户型图房间标注'), esc('房间'), esc('X(0~1)'), esc('Y(0~1)'), esc('件数'), esc('小计'), ...blanks(4)],
-            ...labelRows.map((l) => [esc(''), esc(''), esc(l.room), l.x.toFixed(3), l.y.toFixed(3), l.count, plainNum(l.subtotal), ...blanks(4)]),
-            [esc('说明'), esc('坐标为 0~1 归一化比例，左上角为原点；户型图（含标注）单独导出为 PNG 与本表一同交付。'), ...blanks(9)],
-          ]
-        : []),
-      [esc('说明'), esc('以上价格与返利比例由部署者在产品中心维护，不含安装辅材与人工；实际成交价以合同为准。标 * 的单价为本次谈定单价，仅本次报价生效。'), ...blanks(9)],
-    ];
-    downloadBlob(new Blob([`\ufeff${rows.map((r) => r.join(','))}\n`], { type: 'text/csv;charset=utf-8' }), `${project || '全屋智能'}-报价单.csv`);
-    message.success('报价单已导出');
-  };
-
-  /** 导出 Excel：HTML 表格包成 .xls，Excel/WPS 可直接打开，但不是原生 xls 二进制格式 */
-  const exportExcel = (): void => {
-    if (!lines.length) {
-      message.warning('请先添加产品');
-      return;
-    }
-    const modeLabel = mode === 'retail' ? '官方指导价' : '工程价';
-    const esc = (v: string | number): string => String(v).replace(/[&<>]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'));
-    const cell = (v: string | number, tag: 'td' | 'th'): string => `<${tag}>${esc(v)}</${tag}>`;
-    const row = (cells: Array<string | number>, tag: 'td' | 'th' = 'td'): string => `<tr>${cells.map((c) => cell(c, tag)).join('')}</tr>`;
-    const head = (cells: Array<string | number>, span: number): string => `<tr><th colspan="${span}">${esc(cells.join('　　'))}</th></tr>`;
-    const body = orderedLines.map((l, i) =>
-      row([
-        i + 1,
-        l.room,
-        l.product.name,
-        l.product.spec,
-        l.qty,
-        unitLabel(l.product),
-        plainNum(lineSellPrice(l, mode)),
-        plainNum(lineSellPrice(l, mode) * l.qty),
-        l.note || (l.unitPrice != null ? `本次单价（标准价 ${plainNum(sellPrice(l.product, mode))}）` : ''),
-      ]),
-    );
-    const html = [
-      '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8">',
-      `<title>${esc(project || '全屋智能')}-报价单</title></head><body>`,
-      '<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;font-family:sans-serif;font-size:12px">',
-      head([`${project || '全屋智能'} 方案报价单`], 9),
-      head([`客户：${customer || '未填写'}`, `计价口径：${modeLabel}`, `设备合计：${totals.count} 件`, `导出时间：${new Date().toLocaleString('zh-CN')}`], 9),
-      row(['序号', '房间', '产品名称', '规格', '数量', '单位', '单价', '小计', '备注'], 'th'),
-      ...body,
-      row(['', '', '', '', '', '设备合计', plainNum(totals.sell), '', ''], 'th'),
-      // 服务及其他费用：与设备分块列出，客户能看清哪笔是设备、哪笔是服务
-      ...(fees.length
-        ? [
-            head(['服务及其他费用'], 9),
-            row(['', '费用名称', '计费方式', '金额/比例', '计费基数', '本项金额', '', '', ''], 'th'),
-            ...fees.map((f) =>
-              row([
-                '',
-                f.name,
-                f.mode === 'fixed' ? '固定金额' : f.mode === 'percent' ? '按百分比' : '不另收费',
-                f.mode === 'percent' ? `${plainNum(f.amount)}%` : f.mode === 'none' ? '—' : plainNum(f.amount),
-                f.mode === 'percent' ? plainNum(totals.sell) : '—',
-                plainNum(feeAmount(f, totals.sell)),
-                '',
-                '',
-              ]),
-            ),
-          ]
-        : []),
-      row(['', '', '', '', '', '报价总计', plainNum(totals.grand), '', ''], 'th'),
-      // 户型图附表：坐标为 0~1 归一化比例（0~1，左上角为原点）
-      ...(labelRows.length
-        ? [
-            head(['户型图房间标注（坐标为 0~1 归一化比例，左上角为原点；户型图含标注另存为 PNG）'], 9),
-            row(['', '房间', 'X(0~1)', 'Y(0~1)', '件数', '小计', '', '', ''], 'th'),
-            ...labelRows.map((l) => row(['', l.room, l.x.toFixed(3), l.y.toFixed(3), `${l.count} 件`, plainNum(l.subtotal), '', '', ''])),
-          ]
-        : []),
-      head([
-        fees.length
-          ? '以上报价含上表列出的服务及其他费用；表外未列明的安装辅材与人工需另行约定，实际成交价以合同为准；标注「本次单价」的行为逐项谈定价，仅本次报价生效。'
-          : '以上价格不含安装辅材与人工，实际成交价以合同为准；标注「本次单价」的行为逐项谈定价，仅本次报价生效。',
-      ], 9),
-      '</table></body></html>',
-    ].join('');
-    downloadBlob(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }), `${project || '全屋智能'}-报价单.xls`);
-    message.success('报价单已导出（Excel 可直接打开）');
   };
 
   const grouped = useMemo(() => {
@@ -998,7 +1427,7 @@ export function QuoteStudio(): ReactNode {
           // 按单总价：数量锁死 1，输入框反而会让人以为能改数量
           <Tag color="blue" style={{ marginInlineEnd: 0 }}>本单总价</Tag>
         ) : (
-          <InputNumber min={1} max={999} value={l.qty} onChange={(v) => setQty(l.product.id, Number(v ?? 0))} size="small" style={{ width: 64 }} />
+          <InputNumber min={1} max={999} value={l.qty} disabled={!editable} onChange={(v) => setQty(l.product.id, Number(v ?? 0))} size="small" style={{ width: 64 }} />
         )}
         <Text type="secondary" style={{ fontSize: 12 }}>{unitLabel(l.product)}</Text>
       </Space>
@@ -1007,25 +1436,32 @@ export function QuoteStudio(): ReactNode {
       title: mode === 'retail' ? '指导价单价' : '工程价单价',
       width: 132,
       align: 'right',
-      render: (_, l) => (
-        <div style={{ fontSize: 12, lineHeight: 1.6 }}>
-          <div>
-            <Text strong style={l.unitPrice != null ? { color: token.colorPrimary } : undefined}>
-              ¥{money(lineSellPrice(l, mode))}
-            </Text>
-          </div>
-          {l.unitPrice != null ? (
+      render: (_, l) => {
+        // 单价/标准价都取服务端试算结果：页面不再按口径另算一遍
+        const it = previewByLine.get(l);
+        return (
+          <div style={{ fontSize: 12, lineHeight: 1.6 }}>
             <div>
-              <Tag color="blue" style={{ marginInlineEnd: 6 }}>已改价</Tag>
-              <Link onClick={() => resetUnitPrice(l.product.id)} style={{ fontSize: 11 }}>恢复标准价</Link>
+              <Text strong style={it?.priceOverridden ? { color: token.colorPrimary } : undefined}>
+                ¥{it ? money(centsToYuan(it.unitPriceCents)) : '—'}
+              </Text>
             </div>
-          ) : (
-            <div><Text type="secondary" style={{ fontSize: 11 }}>标准价 ¥{sellPrice(l.product, mode)}</Text></div>
-          )}
-        </div>
-      ),
+            {it?.priceOverridden || l.unitPrice != null ? (
+              <div>
+                <Tag color="blue" style={{ marginInlineEnd: 6 }}>已改价</Tag>
+                {editable ? <Link onClick={() => resetUnitPrice(l.product.id)} style={{ fontSize: 11 }}>恢复标准价</Link> : null}
+              </div>
+            ) : (
+              <div><Text type="secondary" style={{ fontSize: 11 }}>标准价 {it ? `¥${money(centsToYuan(it.listUnitPriceCents))}` : '—'}</Text></div>
+            )}
+          </div>
+        );
+      },
     },
-    { title: '经销成本', width: 92, align: 'right', render: (_, l) => <Text type="success">¥{costPrice(l.product)}</Text> },
+    { title: '经销成本', width: 92, align: 'right', render: (_, l) => {
+      const it = previewByLine.get(l);
+      return <Text type="success">{it ? `¥${money(centsToYuan(it.costUnitPriceCents))}` : '—'}</Text>;
+    } },
     {
       title: '房间 / 备注',
       width: isNarrow ? 128 : 156,
@@ -1038,6 +1474,7 @@ export function QuoteStudio(): ReactNode {
               placeholder="房间"
               size="small"
               maxLength={12}
+              disabled={!editable}
               style={{ fontSize: 12 }}
             />
             {/* 图上已有该房间标签时给出跳转按钮：报价行 → 户型图标签的反向联动 */}
@@ -1053,6 +1490,7 @@ export function QuoteStudio(): ReactNode {
             placeholder="备注"
             size="small"
             maxLength={30}
+            disabled={!editable}
             style={{ fontSize: 12 }}
           />
         </Space>
@@ -1062,21 +1500,28 @@ export function QuoteStudio(): ReactNode {
       title: '小计 / 毛利',
       width: 150,
       align: 'right',
-      render: (_, l) => (
-        <div style={{ fontSize: 12, lineHeight: 1.6 }}>
-          <div><Text strong>¥{money(lineSellPrice(l, mode) * l.qty)}</Text></div>
-          <div><Text type="secondary">毛利 ¥{money((lineSellPrice(l, mode) - costPrice(l.product)) * l.qty)}</Text></div>
-        </div>
-      ),
+      render: (_, l) => {
+        const it = previewByLine.get(l);
+        return (
+          <div style={{ fontSize: 12, lineHeight: 1.6 }}>
+            <div><Text strong>{it ? `¥${money(centsToYuan(it.subtotalCents))}` : '—'}</Text></div>
+            <div>
+              <Text type="secondary">
+                {it ? `毛利 ¥${money(centsToYuan(it.subtotalCents - it.costSubtotalCents))}` : '毛利 —'}
+              </Text>
+            </div>
+          </div>
+        );
+      },
     },
     {
       title: '操作',
       width: 124,
       render: (_, l) => (
         <Space size={4} wrap>
-          <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openPrice(l)} style={{ paddingInline: 4 }}>改单价</Button>
+          <Button size="small" type="text" icon={<EditOutlined />} disabled={!editable} onClick={() => openPrice(l)} style={{ paddingInline: 4 }}>改单价</Button>
           {variantSiblings(groups, l.product).length ? (
-            <Button size="small" type="text" icon={<SwapOutlined />} onClick={() => setVariantLineId(l.product.id)} style={{ paddingInline: 4 }}>换规格</Button>
+            <Button size="small" type="text" icon={<SwapOutlined />} disabled={!editable} onClick={() => setVariantLineId(l.product.id)} style={{ paddingInline: 4 }}>换规格</Button>
           ) : null}
         </Space>
       ),
@@ -1087,24 +1532,65 @@ export function QuoteStudio(): ReactNode {
     <div style={pageContainerStyle}>
       <PageHeader
         title="智能报价"
-        description="从产品库选品配单，同一产品可换规格、可逐项谈定单价，按房间分组与排序、在户型图上标注房间，按官方指导价或工程价切换计价口径，自动测算经销成本、毛利与多级返利，导出标准报价单"
+        description="从产品库选品配单，同一产品可换规格、可逐项谈定单价，按房间分组与排序、在户型图上标注房间，按官方指导价或工程价切换计价口径；金额与费用由服务端统一计算并保存，可定稿、发客户只读链接、导出报价单"
         extra={
           <Space wrap>
             <Segmented
               value={mode}
               onChange={(v) => setMode(v as PriceMode)}
+              disabled={!editable}
               options={[{ label: '按官方指导价', value: 'retail' }, { label: '按工程价', value: 'project' }]}
             />
-            <Button type="primary" icon={<DownloadOutlined />} disabled={!lines.length} onClick={exportCsv}
-              style={{ background: BRAND_GRADIENT, border: 'none' }}>
-              导出报价单 CSV
+            <Button icon={<HistoryOutlined />} loading={historyLoading} onClick={() => void openHistory()}>历史报价单</Button>
+            <Button icon={<FolderAddOutlined />} disabled={!canWrite} loading={busy} onClick={confirmNew}>新建</Button>
+            <Button
+              type="primary"
+              icon={<SaveOutlined />}
+              loading={saving}
+              disabled={!editable || !dirty}
+              onClick={() => void save()}
+              style={{ background: BRAND_GRADIENT, border: 'none' }}
+            >
+              保存
             </Button>
-            <Button icon={<FileExcelOutlined />} disabled={!lines.length} onClick={exportExcel}>
-              导出 Excel
-            </Button>
+            {quote?.status === 'issued' ? (
+              <Button icon={<UndoOutlined />} loading={busy} onClick={() => void act('reopen', {}, '已撤回为草稿，可继续修改')}>撤回</Button>
+            ) : (
+              <Button icon={<CheckCircleOutlined />} disabled={!quote || dirty || readOnly || !canWrite} loading={busy} onClick={issue}>定稿</Button>
+            )}
+            <Button icon={<LinkOutlined />} disabled={!quote || dirty || quote.status !== 'issued'} loading={busy} onClick={() => void share()}>分享给客户</Button>
+            <Button icon={<DownloadOutlined />} disabled={!quote || dirty} onClick={() => void exportQuote('csv')}>导出 CSV</Button>
+            <Button icon={<FileExcelOutlined />} disabled={!quote || dirty} onClick={() => void exportQuote('xls')}>导出 Excel</Button>
+            {quote && quote.status !== 'void' && canWrite ? (
+              <Button danger icon={<StopOutlined />} onClick={() => setVoidOpen(true)}>作废</Button>
+            ) : null}
           </Space>
         }
       />
+
+      {/* 单据状态条：哪一单、什么状态、有没有没保存的改动、客户链接在哪一层 */}
+      {quote || lines.length ? (
+        <Card size="small" style={{ marginBottom: 12 }} styles={{ body: { padding: '8px 14px' } }}>
+          <Space size={12} wrap>
+            <Text type="secondary" style={{ fontSize: 12 }}>单号</Text>
+            <Text style={{ fontSize: 13 }}>{quote?.quoteNo ?? '尚未保存'}</Text>
+            <Tag color={QUOTE_STATUS_COLOR[quote?.status ?? 'draft']} style={{ marginInlineEnd: 0 }}>
+              {QUOTE_STATUS_TEXT[quote?.status ?? 'draft']}
+            </Tag>
+            {quote ? <Text type="secondary" style={{ fontSize: 12 }}>修订 {quote.revision} 次 · 更新于 {quote.updatedAt?.replace('T', ' ').slice(0, 16)}</Text> : null}
+            {dirty ? <Tag color="orange" style={{ marginInlineEnd: 0 }}>有未保存的修改</Tag> : <Text type="secondary" style={{ fontSize: 12 }}>已与服务端一致</Text>}
+            {!canWrite ? <Tag style={{ marginInlineEnd: 0 }}>只读账号</Tag> : null}
+            {shareLink ? (
+              <Space size={6}>
+                <Link href={shareLink} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>{shareLink}</Link>
+                <Button size="small" onClick={() => void copyShareLink()}>复制链接</Button>
+              </Space>
+            ) : quote?.status === 'issued' ? (
+              <Text type="secondary" style={{ fontSize: 12 }}>已定稿，可「分享给客户」生成只读链接</Text>
+            ) : null}
+          </Space>
+        </Card>
+      ) : null}
 
       {/*
         主区两栏：产品库 + 报价单。
@@ -1174,7 +1660,7 @@ export function QuoteStudio(): ReactNode {
                         style={{ cursor: 'pointer' }}
                         onClick={() => dispatch({ type: 'filter', room: view.filter === r ? '' : r })}
                       >
-                        {r} {roomStats.get(r)?.count ?? 0} 件
+                        {r} {roomCounts.get(r) ?? 0} 件
                       </Tag>
                     ))}
                   </Space>
@@ -1211,7 +1697,7 @@ export function QuoteStudio(): ReactNode {
                       key={g.room || '__none__'}
                       room={g.room}
                       rows={g.rows}
-                      mode={mode}
+                      amountOf={amountOf}
                       columns={lineColumns}
                       collapsed={view.collapsed.includes(g.room)}
                       active={view.activeRoom === g.room && !!g.room}
@@ -1243,9 +1729,9 @@ export function QuoteStudio(): ReactNode {
               <div style={{ marginTop: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
                   <Text strong style={{ fontSize: 13 }}>服务及其他费用</Text>
-                  <Button size="small" icon={<PlusOutlined />} onClick={() => addFee()}>添加费用</Button>
+                  <Button size="small" icon={<PlusOutlined />} disabled={!editable} onClick={() => addFee()}>添加费用</Button>
                   {FEE_TEMPLATES.map((t) => (
-                    <Button key={t.name} size="small" disabled={fees.some((f) => f.name === t.name)} onClick={() => addFee(t)}>
+                    <Button key={t.name} size="small" disabled={!editable || fees.some((f) => f.name === t.name)} onClick={() => addFee(t)}>
                       {t.name}{t.amount !== null && ` ¥${t.amount}`}
                     </Button>
                   ))}
@@ -1263,6 +1749,7 @@ export function QuoteStudio(): ReactNode {
                           style={{ flex: '1 1 200px' }}
                           value={f.name}
                           maxLength={40}
+                          disabled={!editable}
                           placeholder="费用名称（如：上门安装费）"
                           onChange={(e) => updateFee(i, { name: e.target.value })}
                         />
@@ -1270,6 +1757,7 @@ export function QuoteStudio(): ReactNode {
                           size="small"
                           style={{ width: 128 }}
                           value={f.mode}
+                          disabled={!editable}
                           options={[
                             { value: 'fixed', label: '固定金额' },
                             { value: 'percent', label: '按百分比' },
@@ -1281,7 +1769,7 @@ export function QuoteStudio(): ReactNode {
                           size="small"
                           style={{ width: 132 }}
                           value={f.amount}
-                          disabled={f.mode === 'none'}
+                          disabled={!editable || f.mode === 'none'}
                           min={0}
                           max={f.mode === 'percent' ? 100 : 99999999.99}
                           precision={2}
@@ -1291,11 +1779,12 @@ export function QuoteStudio(): ReactNode {
                         />
                         {f.mode === 'percent' ? (
                           <Text type="secondary" style={{ fontSize: 11 }}>
-                            计费基数 ¥{money(totals.sell)}（设备小计）→ 本项 ¥{money((totals.sell * f.amount) / 100)}
+                            计费基数 ¥{preview ? money(centsToYuan(preview.totals.deviceSubtotalCents)) : '—'}（设备小计）→ 本项 ¥
+                            {preview?.fees[i] ? money(centsToYuan(preview.fees[i].amountCents)) : '—'}
                           </Text>
                         ) : null}
                         <Popconfirm title="删除这条费用？" onConfirm={() => removeFee(i)}>
-                          <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label={`删除费用 ${f.name || '未命名'}`} />
+                          <Button size="small" type="text" danger disabled={!editable} icon={<DeleteOutlined />} aria-label={`删除费用 ${f.name || '未命名'}`} />
                         </Popconfirm>
                       </div>
                     ))}
@@ -1316,29 +1805,36 @@ export function QuoteStudio(): ReactNode {
                 }}
               >
                 {[
-                  { label: `对外报价合计（${mode === 'retail' ? '指导价' : '工程价'}）`, value: `¥${money(totals.sell)}`, strong: true },
-                  ...(totals.fees > 0 ? [{ label: '服务及其他费用', value: `¥${money(totals.fees)}` }] : []),
-                  { label: '报价总计（含费用）', value: `¥${money(totals.grand)}`, strong: true },
-                  { label: `设备 ${totals.count} 件 · 经销成本`, value: `¥${money(totals.cost)}` },
-                  { label: '预估毛利（含费用）', value: `¥${money(totals.profit)}` },
-                  { label: '一级返利（进货额计提）', value: `¥${totals.l1.toFixed(0)}` },
-                  { label: '二级返利（进货额计提）', value: `¥${totals.l2.toFixed(0)}` },
-                  { label: '设计师返利（成交额计提）', value: `¥${totals.designer.toFixed(0)}` },
+                  { label: `对外报价合计（${mode === 'retail' ? '指导价' : '工程价'}）`, value: preview ? `¥${money(centsToYuan(preview.totals.deviceSubtotalCents))}` : '—', strong: true },
+                  ...(preview && preview.totals.feeTotalCents > 0 ? [{ label: '服务及其他费用', value: `¥${money(centsToYuan(preview.totals.feeTotalCents))}` }] : []),
+                  { label: '报价总计（含费用）', value: preview ? `¥${money(centsToYuan(preview.totals.grandTotalCents))}` : '—', strong: true },
+                  { label: `设备 ${preview?.totals.deviceCount ?? 0} 件 · 经销成本`, value: preview ? `¥${money(centsToYuan(preview.totals.costTotalCents))}` : '—' },
+                  { label: '预估毛利（含费用）', value: preview ? `¥${money(centsToYuan(preview.totals.profitCents))}` : '—' },
+                  { label: '一级返利（进货额计提）', value: preview ? `¥${money(centsToYuan(preview.totals.rebateL1Cents))}` : '—' },
+                  { label: '二级返利（进货额计提）', value: preview ? `¥${money(centsToYuan(preview.totals.rebateL2Cents))}` : '—' },
+                  { label: '设计师返利（成交额计提）', value: preview ? `¥${money(centsToYuan(preview.totals.rebateDesignerCents))}` : '—' },
                 ].map((c) => (
-                  <div key={c.label} style={{ border: `1px solid rgba(0,0,0,.08)`, borderRadius: 10, padding: '10px 12px' }}>
-                    <div style={{ fontSize: 11, color: 'rgba(0,0,0,.45)', marginBottom: 4 }}>{c.label}</div>
+                  <div key={c.label} style={{ border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 10, padding: '10px 12px' }}>
+                    <div style={{ fontSize: 11, color: token.colorTextSecondary, marginBottom: 4 }}>
+                      {c.label}{previewBusy ? '（计算中）' : ''}
+                    </div>
                     <Text strong style={{ fontSize: c.strong ? 18 : 15 }}>{c.value}</Text>
                   </div>
                 ))}
               </div>
+              {previewError ? (
+                <Text type="danger" style={{ fontSize: 12, display: 'block', marginTop: 10 }}>
+                  试算失败：{previewError}
+                </Text>
+              ) : null}
               <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 10 }}>
                 返利口径：一级/二级返点按经销进货额计提，设计师返点按对外成交额计提；比例在「产品中心 → 编辑产品」维护，单价由部署者配置，平台不预设商业定价。
               </Text>
               <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
-                逐项单价仅本次生效：它只存在于本页草稿，刷新页面即失效，也不会写回产品库；导出的 Excel 为 HTML 表格格式，Excel / WPS 可直接打开（不是原生 xls 二进制）。
+                本页所有金额（含每行小计、费用金额、合计）都由服务端按分计算后返回，页面只做显示换算：保存、导出、客户分享页三处看到的是同一份口径。
               </Text>
               <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
-                房间分组、排序、户型图标注同样只存在于本页草稿：按住 <HolderOutlined /> 拖动可排序（触屏同样可用，窄屏另有上移/下移按钮），导出的 CSV / Excel 按当前分组顺序输出并附房间标注坐标表，户型图含标注另存为 PNG。
+                房间分组、排序、户型图标注与逐项单价保存在服务端单据上；按住 <HolderOutlined /> 拖动可排序（触屏同样可用，窄屏另有上移/下移按钮）。户型图（含标注）可在本页另存 PNG，报价单文件由服务端导出。
               </Text>
             </>
           )}
@@ -1552,7 +2048,9 @@ export function QuoteStudio(): ReactNode {
           <Space orientation="vertical" size={10} style={{ width: '100%' }}>
             <Text type="secondary" style={{ fontSize: 12 }}>
               参考价区间 ¥{priceLine.product.priceMin} ~ ¥{priceLine.product.priceMax}；当前
-              {mode === 'retail' ? '指导价' : '工程价'} ¥{sellPrice(priceLine.product, mode)}，经销成本 ¥{costPrice(priceLine.product)}。
+              {mode === 'retail' ? '指导价' : '工程价'} ¥
+              {previewByLine.get(priceLine) ? money(centsToYuan(previewByLine.get(priceLine)!.listUnitPriceCents)) : sellPrice(priceLine.product, mode)}，
+              经销成本 ¥{previewByLine.get(priceLine) ? money(centsToYuan(previewByLine.get(priceLine)!.costUnitPriceCents)) : costPrice(priceLine.product)}。
             </Text>
             <InputNumber
               value={priceDraft}
@@ -1560,13 +2058,84 @@ export function QuoteStudio(): ReactNode {
               min={0}
               precision={2}
               step={10}
-              placeholder={`本次单价，留空则按标准价 ¥${sellPrice(priceLine.product, mode)}`}
+              placeholder={`本次单价，留空则按标准价 ¥${previewByLine.get(priceLine) ? money(centsToYuan(previewByLine.get(priceLine)!.listUnitPriceCents)) : sellPrice(priceLine.product, mode)}`}
               style={{ width: '100%' }}
               addonBefore="¥"
             />
-            <Text type="secondary" style={{ fontSize: 11 }}>逐项单价仅本次报价生效，不改产品库标准价。</Text>
+            <Text type="secondary" style={{ fontSize: 11 }}>逐项单价只写进这张报价单，不改产品库标准价。</Text>
           </Space>
         ) : null}
+      </Modal>
+
+      {/* 历史报价单：载入继续改、看状态；删除与作废在单据里单独操作 */}
+      <Modal
+        title="历史报价单"
+        open={historyOpen}
+        onCancel={() => setHistoryOpen(false)}
+        footer={null}
+        width={isNarrow ? '94vw' : 860}
+        destroyOnHidden
+      >
+        <Table<QuoteListRow>
+          size="small"
+          rowKey="id"
+          loading={historyLoading}
+          dataSource={historyRows}
+          pagination={{ pageSize: 8, showSizeChanger: false }}
+          scroll={{ x: 720 }}
+          locale={{ emptyText: '还没有保存过报价单' }}
+          columns={[
+            { title: '单号', dataIndex: 'quoteNo', width: 150, render: (v: string) => <Text style={{ fontSize: 12 }}>{v}</Text> },
+            { title: '项目', dataIndex: 'title', render: (v: string) => v || <Text type="secondary">未命名</Text> },
+            { title: '客户', dataIndex: 'customerName', width: 120, render: (v: string) => v || '—' },
+            { title: '状态', dataIndex: 'status', width: 96, render: (v: string) => <Tag color={QUOTE_STATUS_COLOR[v] ?? 'default'}>{QUOTE_STATUS_TEXT[v] ?? v}</Tag> },
+            {
+              title: '报价总计', dataIndex: 'grandTotalCents', width: 120, align: 'right',
+              render: (v: number) => <Text strong>¥{yuanText(v)}</Text>,
+            },
+            { title: '设备', dataIndex: 'deviceCount', width: 72, align: 'right', render: (v: number) => `${v} 件` },
+            { title: '更新时间', dataIndex: 'updatedAt', width: 150, render: (v: string) => <Text type="secondary" style={{ fontSize: 12 }}>{v?.replace('T', ' ').slice(0, 16)}</Text> },
+            {
+              title: '操作', width: 84, fixed: 'right',
+              render: (_, r) => <Button size="small" type="link" loading={busy} onClick={() => void loadQuote(r.id)}>载入</Button>,
+            },
+          ]}
+        />
+      </Modal>
+
+      {/* 作废：原因必填，作废后客户手里的链接立即失效 */}
+      <Modal
+        title="作废报价单"
+        open={voidOpen}
+        onCancel={() => setVoidOpen(false)}
+        onOk={async () => {
+          const reason = voidReason.trim();
+          if (!reason) {
+            message.warning('请填写作废原因，作废后要能对账说清楚');
+            return;
+          }
+          setVoidOpen(false);
+          setVoidReason('');
+          await act('void', { reason }, '已作废，客户手里的链接已失效');
+        }}
+        okText="确认作废"
+        okButtonProps={{ danger: true }}
+        cancelText="取消"
+        destroyOnHidden
+      >
+        <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            作废后这张单不能再修改，已发出的客户链接会立即打不开（客户页显示「已作废」）。
+          </Text>
+          <Input.TextArea
+            value={voidReason}
+            onChange={(e) => setVoidReason(e.target.value)}
+            rows={3}
+            maxLength={200}
+            showCount
+            placeholder="例如：客户改选其他方案"
+          />
+        </Space>
       </Modal>
     </div>
   );

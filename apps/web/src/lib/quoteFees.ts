@@ -1,9 +1,9 @@
 /**
- * 报价附加费用的计算（纯函数，无 React 依赖）。
+ * 报价附加费用的**表单模型**（纯类型 + 常用模板，无金额计算）。
  *
- * 单独抽出来有两个理由：
- * 1. 涉及金额，正确性必须能用实测数字验证，而不是靠肉眼看界面；
- * 2. 百分比、fixed、none 三种模式的取值规则集中在一处，避免界面和导出各算一遍算出两个数。
+ * 1.3.13 起费用的计算与取整只在服务端 `quote-calc.ts`：页面把这里的 amount 换算成
+ * 分/基点提交，金额用服务端试算结果回填。所以这个文件里**不再有** feeAmount/feesTotal ——
+ * 前端再算一遍，就可能出现「屏幕 79695、导出 79694」这种对着客户说不清的事。
  */
 
 export type FeeMode = 'fixed' | 'percent' | 'none';
@@ -23,15 +23,3 @@ export const FEE_TEMPLATES: { name: string; amount: number | null }[] = [
   { name: '综合布线费', amount: 500 },
   { name: '系统调试费', amount: 300 },
 ];
-
-/** 单项费用金额。base = 设备小计（百分比计费的基数） */
-export function feeAmount(f: FeeItem, base: number): number {
-  if (f.mode === 'none') return 0;
-  if (f.mode === 'percent') return (base * f.amount) / 100;
-  return f.amount;
-}
-
-/** 费用合计 */
-export function feesTotal(fees: FeeItem[], base: number): number {
-  return fees.reduce((s, f) => s + feeAmount(f, base), 0);
-}

@@ -36,6 +36,7 @@ import { OrderStudio } from './pages/OrderStudio';
 import { BiographyStudio } from './pages/BiographyStudio';
 import { Benchmark } from './pages/Benchmark';
 import { PlanShareView } from './pages/PlanShareView';
+import { QuoteShareView } from './pages/QuoteShareView';
 
 /**
  * 路由级权限守卫。
@@ -121,6 +122,8 @@ export function App(): ReactNode {
               <Route path="/login" element={<Login />} />
               {/* 客户分享页无需登录，微信内直接打开 */}
               <Route path="/share/plan/:token" element={<PlanShareView />} />
+              {/* 客户只读报价页：报价单定稿后「分享给客户」给出这个地址 */}
+              <Route path="/share/quote/:token" element={<QuoteShareView />} />
               {/*
                 打印视图（导出高清 PDF）**放在鉴权之外**：
                 客户在微信里打开分享页时，要能自己把方案存成 PDF，

@@ -25,9 +25,11 @@ import {
   QUOTE_SHARE_DEFAULT_TTL_DAYS,
   type QuoteContentDto,
   type QuoteCreateDto,
+  type QuoteFeeDto,
   type QuoteItemDto,
   type QuoteListQueryDto,
   type QuotePatchDto,
+  type QuotePreviewDto,
   type QuoteShareDto,
 } from './quotes.schemas.js';
 
@@ -40,11 +42,7 @@ function quoteCreateKey(clientRequestId?: string): string | undefined {
 }
 
 /**
- * 客户只读分享页路径 —— **前端页面属阶段 3，当前不可点开**（1.3.12 更正）。
- *
- * 返回的是**将来**前端的路由形状；本版 `apps/web` 没有 `/share/quote/:token` 这条路由，
- * 直接在浏览器里点开会被 SPA 兜底到登录页。当前真正可用的是
- * `GET /api/public/quotes/{token}` 返回的 JSON（Agent、可自行渲染的调用方用这个）。
+ * 客户只读分享页路径（1.3.13 起前端已提供该路由）。
  *
  * 只给相对路径，不猜部署域名：同一个后端可能挂在局域网、公网、反代子路径下，
  * 由调用方（前端或 Agent）自己拼基地址才不会拼出一台客户打不开的域名。
@@ -574,6 +572,68 @@ export class QuotesService {
     });
   }
 
+  /** 设备小计（分）：行小计之和，百分比费用的计费基数 */
+  private deviceSubtotalOf(items: ResolvedItem[]): number {
+    return items.reduce((s, it) => s + it.subtotalCents, 0);
+  }
+
+  /**
+   * 入参费用 → 落库结构：percent 的基数是设备小计，**逐项取整**后才是本项金额。
+   *
+   * 试算与整单替换共用这一份：两边各写一遍，界面预览与保存后的金额就会差一分钱。
+   */
+  private resolveFees(inputs: QuoteFeeDto[] | undefined, deviceSubtotalCents: number): ResolvedFee[] {
+    return (inputs ?? []).map((f, index) => {
+      const calc: CalcFee = {
+        mode: f.mode as QuoteFeeMode,
+        fixedAmountCents: Math.trunc(f.fixedAmountCents ?? 0),
+        rateBp: Math.trunc(f.rateBp ?? 0),
+      };
+      return {
+        ...calc,
+        name: f.name.trim(),
+        amountCents: feeAmountCents(calc, deviceSubtotalCents),
+        sortOrder: index,
+      };
+    });
+  }
+
+  /**
+   * 试算合计（不落库，1.3.13）。
+   *
+   * 前端编辑时每个改动都问它要数字，屏幕上的设备小计/费用/总计/成本/毛利/返利
+   * 全部来自 quote-calc.ts 这一份实现 —— 页面不再自己写一遍金额规则。
+   * 只读权限即可调用：它不改任何数据，也不返回本租户之外的东西（产品按 tenantId 现查）。
+   */
+  async preview(tenantId: string, dto: QuotePreviewDto) {
+    const priceMode = (dto.priceMode ?? 'retail') as QuotePriceMode;
+    const items = await this.resolveItems(tenantId, priceMode, dto.items);
+    const fees = this.resolveFees(dto.fees, this.deviceSubtotalOf(items));
+    const totals = computeTotals(items, fees);
+    // 试算也判 int4：保存时才报错的话，用户已经照着这个数字跟客户谈完了
+    this.assertAmountsFitInt4(items, fees, totals);
+    return {
+      priceMode,
+      items: items.map((it) => ({
+        productId: it.productId,
+        name: it.name,
+        unit: it.unit,
+        pricingMode: it.pricingMode,
+        qty: it.qty,
+        listUnitPriceCents: it.listUnitPriceCents,
+        unitPriceCents: it.unitPriceCents,
+        priceOverridden: it.priceOverridden,
+        subtotalCents: it.subtotalCents,
+        costUnitPriceCents: it.costUnitPriceCents,
+        costSubtotalCents: it.costSubtotalCents,
+        room: it.room,
+        note: it.note,
+      })),
+      fees,
+      totals: totalsOf(totals),
+    };
+  }
+
   /**
    * 整单替换内容（items + fees + 房间顺序 + 标注），revision 乐观锁。
    *
@@ -590,20 +650,8 @@ export class QuotesService {
     const items = await this.resolveItems(tenantId, priceMode, dto.items);
 
     // 费用金额先算设备小计，再逐项取整（与前端「逐项算完再累加」一致）
-    const deviceSubtotal = items.reduce((s, it) => s + it.subtotalCents, 0);
-    const fees: ResolvedFee[] = (dto.fees ?? []).map((f, index) => {
-      const calc: CalcFee = {
-        mode: f.mode as QuoteFeeMode,
-        fixedAmountCents: Math.trunc(f.fixedAmountCents ?? 0),
-        rateBp: Math.trunc(f.rateBp ?? 0),
-      };
-      return {
-        ...calc,
-        name: f.name.trim(),
-        amountCents: feeAmountCents(calc, deviceSubtotal),
-        sortOrder: index,
-      };
-    });
+    const deviceSubtotal = this.deviceSubtotalOf(items);
+    const fees: ResolvedFee[] = this.resolveFees(dto.fees, deviceSubtotal);
     const totals = computeTotals(items, fees);
     // 写库前判 int4：金额列是 INTEGER，越界时 Postgres 抛 22003，对外就是 500
     this.assertAmountsFitInt4(items, fees, totals);
@@ -836,7 +884,19 @@ export class QuotesService {
         throw new ConflictException({ code: 'QUOTE_ALREADY_VOID', message: '报价单刚被作废，请重新读取' });
       }
       // 作废后客户手里的链接必须立刻失效：连 token 一起清掉，
-      // 而不是只在读接口判状态 —— 少一条「状态忘了判」的路径
+      // 而不是只在读接口判状态 —— 少一条「状态忘了判」的路径。
+      // 清掉之前把 token 记到 revokedShareToken（1.3.13）：客户页要能区分
+      // 「这张单已作废」与「链接根本不存在」，否则作废单只能显示一句「链接无效」。
+      const live = await tx.quoteVersion.findMany({
+        where: { quoteId: id, tenantId, shareToken: { not: null } },
+        select: { id: true, shareToken: true },
+      });
+      for (const v of live) {
+        await tx.quoteVersion.update({
+          where: { id: v.id },
+          data: { revokedShareToken: v.shareToken },
+        });
+      }
       await tx.quoteVersion.updateMany({
         where: { quoteId: id, tenantId },
         data: { shareToken: null, sharedAt: null, shareExpiresAt: null },
@@ -933,18 +993,46 @@ export class QuotesService {
    * 免鉴权只读：按分享 token 读**冻结版本**。
    *
    * 白名单投影（不是黑名单）：新增内部字段时不会自动泄漏到公开页。
-   * 作废、过期、token 不存在一律 404 —— 不区分「不存在」与「失效」，
-   * 否则拿一个旧 token 就能探测出这张单曾经存在过。
+   *
+   * 三种打不开的情形都返回 **404**（不暴露「资源是否存在」这个更强的信号），
+   * 但正文里的 `code` 不同（1.3.13）：客户页必须能说清是「过期」「已作废」还是「链接无效」——
+   * 三种情况该联系门店的话术完全不一样，一律「链接无效」等于让客户自己猜。
+   * 能拿到 token 的人本来就已经持有这条链接，区分原因不额外泄漏一张单的**内容**。
    */
   async publicView(token: string) {
     const version = token
-      ? await this.prisma.quoteVersion.findUnique({
-          where: { shareToken: token },
+      ? await this.prisma.quoteVersion.findFirst({
+          where: { OR: [{ shareToken: token }, { revokedShareToken: token }] },
           include: { quote: { select: { status: true } } },
         })
       : null;
-    if (!version || version.quote.status === 'void' || isShareExpired(version.shareExpiresAt)) {
-      throw new NotFoundException('QUOTE_SHARE_NOT_FOUND');
+    if (!version) {
+      throw new NotFoundException({
+        code: 'QUOTE_SHARE_NOT_FOUND',
+        message: '报价链接无效：链接不完整、已被关闭，或从未开通',
+      });
+    }
+    if (version.shareToken !== token) {
+      // 命中 revokedShareToken：作废时被掐断的那条链接
+      throw new NotFoundException({
+        code: version.quote.status === 'void' ? 'QUOTE_SHARE_VOID' : 'QUOTE_SHARE_NOT_FOUND',
+        message: version.quote.status === 'void'
+          ? '该报价单已作废，链接不再提供内容；请联系门店获取最新报价'
+          : '报价链接已失效；请联系门店获取新的报价链接',
+      });
+    }
+    if (version.quote.status === 'void') {
+      // 兜底：理论上作废一定会清 token，这层判断留给「历史数据/手工改库」
+      throw new NotFoundException({
+        code: 'QUOTE_SHARE_VOID',
+        message: '该报价单已作废，链接不再提供内容；请联系门店获取最新报价',
+      });
+    }
+    if (isShareExpired(version.shareExpiresAt)) {
+      throw new NotFoundException({
+        code: 'QUOTE_SHARE_EXPIRED',
+        message: '报价链接已过期（有效期至分享时约定的天数）；请联系门店重新发送',
+      });
     }
 
     const snap = (version.snapshot ?? {}) as QuoteSnapshot;

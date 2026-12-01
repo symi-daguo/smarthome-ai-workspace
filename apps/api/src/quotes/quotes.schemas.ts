@@ -135,6 +135,18 @@ export const quoteContentSchema = z.object({
   planImageAssetId: z.string().uuid().nullable().optional(),
 });
 
+/**
+ * 试算入参：与整单替换共用同一份行/费用 schema，但不带 revision、不落库。
+ *
+ * 前端编辑过程中用它在**服务端**算合计与费用金额，
+ * 这样屏幕上的每个数字都来自 quote-calc.ts 这一份实现，而不是页面再算一遍。
+ */
+export const quotePreviewSchema = z.object({
+  priceMode: z.enum(QUOTE_PRICE_MODES).optional(),
+  items: z.array(quoteItemSchema).max(QUOTE_MAX_ITEMS),
+  fees: z.array(quoteFeeSchema).max(QUOTE_MAX_FEES).optional(),
+});
+
 export const quoteListQuerySchema = z.object({
   status: z.enum(QUOTE_STATUSES).optional(),
   orderId: z.string().uuid().optional(),
@@ -191,6 +203,7 @@ export type QuotePatchDto = z.infer<typeof quotePatchSchema>;
 export type QuoteItemDto = z.infer<typeof quoteItemSchema>;
 export type QuoteFeeDto = z.infer<typeof quoteFeeSchema>;
 export type QuoteContentDto = z.infer<typeof quoteContentSchema>;
+export type QuotePreviewDto = z.infer<typeof quotePreviewSchema>;
 export type QuoteListQueryDto = z.infer<typeof quoteListQuerySchema>;
 export type QuoteExportQueryDto = z.infer<typeof quoteExportQuerySchema>;
 export type QuoteVoidDto = z.infer<typeof quoteVoidSchema>;

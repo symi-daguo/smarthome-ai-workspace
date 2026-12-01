@@ -21,11 +21,18 @@ const WEB_SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
  */
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier.startsWith('.') && !/\.[cm]?[jt]sx?$/i.test(specifier) && context.parentURL) {
+    if (specifier.startsWith('.') && context.parentURL) {
       const base = new URL(specifier, context.parentURL);
-      for (const ext of ['.ts', '.tsx']) {
-        const candidate = new URL(base.href + ext);
-        if (existsSync(fileURLToPath(candidate))) return nextResolve(candidate.href, context);
+      if (!/\.[cm]?[jt]sx?$/i.test(specifier)) {
+        for (const ext of ['.ts', '.tsx']) {
+          const candidate = new URL(base.href + ext);
+          if (existsSync(fileURLToPath(candidate))) return nextResolve(candidate.href, context);
+        }
+      } else if (specifier.endsWith('.js') && !existsSync(fileURLToPath(base))) {
+        // 服务端源码按 NodeNext 写 `./x.js`，磁盘上是 `x.ts`：
+        // 报价金额的唯一实现 api/src/quotes/quote-calc.ts 要按这种方式载进来
+        const ts = fileURLToPath(base).slice(0, -3) + '.ts';
+        if (existsSync(ts)) return nextResolve(pathToFileURL(ts).href, context);
       }
     }
     return nextResolve(specifier, context);
@@ -468,34 +475,66 @@ clearPageImageOverrides();
 // 附加费算错 → 报价单多收钱；页数算错 → 交付件少几页；
 // 额度换算错 → 用户看到的余额与实际扣费对不上。
 // 判据一律落在**算出来的数字**上，不看界面、不看文案。
-const { feeAmount, feesTotal } = await import('../src/lib/quoteFees.ts');
+//
+// 1.3.13 起附加费的唯一实现在服务端 `api/src/quotes/quote-calc.ts`：
+// 报价页、导出、客户分享页三处渲染的都是它返回的分值。这里直接对同一份实现断言，
+// 再守卫「前端不得长回第二套金额计算」—— 两边各算一遍，就会出现
+// 「屏幕 79695、导出 79694」这种对着客户说不清的事。
+const { feeAmountCents, computeTotals } = await import('../../api/src/quotes/quote-calc.ts');
+const apiCalcSrc = readFileSync(join(WEB_SRC, '..', '..', 'api', 'src', 'quotes', 'quote-calc.ts'), 'utf8');
+const webFeeSrc = readFileSync(join(WEB_SRC, 'lib', 'quoteFees.ts'), 'utf8');
 const { CORE_MODULES, PAGE_COUNT_MAX, materialPageMinimum, resolvePageCount, estimateCost } =
   await import('../src/lib/pageBudget.ts');
 const { tokenToYuan } = await import('../src/lib/money.ts');
 
-const fee = (mode, amount) => ({ name: 'x', mode, amount });
+const fee = (mode, extra = {}) => ({ mode, fixedAmountCents: 0, rateBp: 0, ...extra });
+const item = (extra = {}) => ({
+  qty: 1, unitPriceCents: 10000, costUnitPriceCents: 8000,
+  rebateL1Bp: 0, rebateL2Bp: 0, rebateDesignerBp: 0, ...extra,
+});
 const noMaterial = { floorplanCount: 1, renderCount: 0 };
 
 check(
-  '附加费：三种模式各按自己的口径计（none=0 / fixed=填写额 / percent=小计×百分比）',
-  feeAmount(fee('none', 99999), 10000) === 0
-    && feeAmount(fee('fixed', 200), 10000) === 200
-    && feeAmount(fee('percent', 3), 10000) === 300,
+  '附加费：三种模式各按自己的口径计（none=0 / fixed=填写额 / percent=小计×基点）',
+  feeAmountCents(fee('none', { fixedAmountCents: 99999 }), 10000) === 0
+    && feeAmountCents(fee('fixed', { fixedAmountCents: 200 }), 10000) === 200
+    && feeAmountCents(fee('percent', { rateBp: 300 }), 10000) === 300,
 );
 check(
-  '附加费：0% 费率计 0 元；负费率按原公式为负（不静默夹成 0，错配置要看得见）',
-  feeAmount(fee('percent', 0), 10000) === 0
-    && feeAmount(fee('percent', -10), 10000) === -1000,
+  '附加费：百分比按 round(小计×基点/10000) 逐项取整（770 元 × 3.33% = 25.64 元）',
+  feeAmountCents(fee('percent', { rateBp: 333 }), 77000) === 2564,
+  String(feeAmountCents(fee('percent', { rateBp: 333 }), 77000)),
 );
 check(
-  '附加费：超大费率按原公式放大（1000000% × 1 元 = 10000 元，不做上限截断）',
-  feeAmount(fee('percent', 1000000), 1) === 10000,
+  '附加费：越界输入按 0~10000 基点夹住（schema 已拦，内部调用也不许算出负数/超收）',
+  feeAmountCents(fee('percent', { rateBp: -100 }), 10000) === 0
+    && feeAmountCents(fee('percent', { rateBp: 20000 }), 10000) === 10000
+    && feeAmountCents(fee('fixed', { fixedAmountCents: -500 }), 10000) === 0,
+);
+const withFees = computeTotals(
+  [item()],
+  [fee('fixed', { fixedAmountCents: 200 }), fee('percent', { rateBp: 300 }), fee('none', { fixedAmountCents: 999 })],
 );
 check(
-  '附加费：合计等于逐项相加（空列表 0，单项等于该项，none 项不参与）',
-  feesTotal([], 10000) === 0
-    && feesTotal([fee('fixed', 200)], 10000) === 200
-    && feesTotal([fee('fixed', 200), fee('percent', 3), fee('none', 999)], 10000) === 500,
+  '合计：设备小计 + 费用小计 = 总计；毛利含费用（10000 + 500 = 10500，毛利 2500）',
+  withFees.deviceSubtotalCents === 10000 && withFees.feeTotalCents === 500
+    && withFees.grandTotalCents === 10500 && withFees.costTotalCents === 8000
+    && withFees.profitCents === 2500,
+  JSON.stringify(withFees),
+);
+const rebate = computeTotals([item({ qty: 3, costUnitPriceCents: 3333, rebateL1Bp: 333 })], []);
+check(
+  '返利：整数累加后一次性取整（3 × 3333 × 333 = 3329667 / 10000 → 333，不逐行取整）',
+  rebate.rebateL1Cents === 333,
+  String(rebate.rebateL1Cents),
+);
+check(
+  '前端 lib/quoteFees.ts 不再计算金额（唯一实现在服务端 quote-calc.ts）',
+  !/export function (feeAmount|feesTotal)\b/.test(webFeeSrc),
+);
+check(
+  '服务端 quote-calc.ts 提供费用与合计的实现（feeAmountCents / computeTotals）',
+  /export function feeAmountCents/.test(apiCalcSrc) && /export function computeTotals/.test(apiCalcSrc),
 );
 check(
   `页数：NaN 兜底为沟通模块基数（${CORE_MODULES} 页）`,

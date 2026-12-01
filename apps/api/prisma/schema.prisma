@@ -936,6 +936,9 @@ model QuoteVersion {
   sharedAt   DateTime?
   // 链接有效期（1.3.11）：读接口命中过期即 404；NULL 表示不自动过期
   shareExpiresAt DateTime?
+  // 作废时被掐断的 token（1.3.13）：shareToken 照旧清空（库里不留可读凭证），
+  // 这里只留一条「这条链接为什么打不开」的凭据，客户页才能区分「已作废」与「链接无效」
+  revokedShareToken String? @unique
   createdById String?
   createdAt  DateTime @default(now())
 

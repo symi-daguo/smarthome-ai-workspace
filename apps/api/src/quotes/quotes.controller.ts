@@ -16,6 +16,7 @@ import {
   quoteExportQuerySchema,
   quoteListQuerySchema,
   quotePatchSchema,
+  quotePreviewSchema,
   quoteShareSchema,
   quoteVoidSchema,
   type QuoteContentDto,
@@ -24,6 +25,7 @@ import {
   type QuoteExportQueryDto,
   type QuoteListQueryDto,
   type QuotePatchDto,
+  type QuotePreviewDto,
   type QuoteShareDto,
   type QuoteVoidDto,
 } from './quotes.schemas.js';
@@ -75,7 +77,25 @@ export class QuotesController {
     }
   }
 
-  /** 导出放在 :id 之前声明：路径更具体，避免以后加嵌套路由时被抢匹配 */
+  /**
+   * 试算合计（1.3.13）：只算不写。
+   *
+   * 前端编辑时每个改动都问它要数字，屏幕上的金额与费用因此始终来自
+   * `quote-calc.ts` 这一份实现 —— 页面不再自己算一遍（阶段 3 的收口点）。
+   * 用 `quote:read`：它不改任何数据，只读岗位（财务）也能用同一份口径核对报价。
+   */
+  @RequirePermissions('quote:read')
+  @Post('preview')
+  preview(
+    @CurrentUser() user: AuthProfile & { activeTenantId?: string },
+    @Body(new ZodValidationPipe(quotePreviewSchema)) dto: QuotePreviewDto,
+  ) {
+    return this.quotes.preview(user.activeTenantId as string, dto);
+  }
+
+  /**
+   * 导出放在 :id 之前声明：路径更具体，避免以后加嵌套路由时被抢匹配
+   */
   @RequirePermissions('quote:read')
   @Get(':id/export')
   async exportFile(
@@ -167,8 +187,8 @@ export class QuotesController {
   /**
    * 为最新定稿版本开通/复用客户只读链接（可带 ttlDays，默认 30 天）。
    *
-   * 返回的 `sharePath`（`/share/quote/{token}`）是**阶段 3 的客户页面路由**，前端尚无该路由；
-   * 当前真正可读的是公开 JSON 端点 `GET /api/public/quotes/{token}`（1.3.12 文档更正）。
+   * 返回的 `sharePath`（`/share/quote/{token}`）是 1.3.13 起前端提供的客户只读页；
+   * 同一条 token 也可以被 Agent 直接读 `GET /api/public/quotes/{token}` 拿 JSON。
    */
   @RequirePermissions('quote:write')
   @Post(':id/share')
@@ -208,7 +228,8 @@ export class QuotesController {
  * **必须是独立 controller**：写进主控制器会被 `@Get(':id')` 抢先匹配
  * （`manifest.ts` 里已为方案页踩过同一个坑）。
  *
- * 只返回冻结版本 + 白名单字段；作废/过期/未知 token 一律 404，
+ * 只返回冻结版本 + 白名单字段；作废/过期/未知 token 一律 404（正文 code 区分原因，
+ * 供客户页显示「已过期 / 已作废 / 链接无效」三种话术），
  * 且 `no-store` —— 价格与作废状态会变，缓存会让客户看到过期价。
  *
  * **专用限流桶**（1.3.12）：这是全站唯一免鉴权的业务读端点，任何人拿一条 token
