@@ -1078,6 +1078,30 @@ async function main(): Promise<void> {
     Boolean(softRow?.deletedAt) && softRow?.clientRequestId === null && Boolean(softRow?.filePath),
   );
 
+  // 1.3.3：软删的产物不能当输入 —— 遮罩重绘的源图、视频首帧都必须按 deletedAt 过滤，
+  // 否则「删掉的图」还能被读出来重新产出，等于没删。
+  await request(base, '/api/admin/model-config/image', {
+    ...auth0, method: 'PUT',
+    body: JSON.stringify({ provider: 'openai', baseUrl: 'http://127.0.0.1:9/v1', model: 'gpt-image-1', apiKey: 'sk-edit-smoke-9' }),
+  });
+  const editDeleted = await request<{ message?: string }>(base, '/api/media/images', {
+    ...auth0, method: 'POST',
+    body: JSON.stringify({ prompt: '把背景换成浅灰', imageAssetId: upAsset2.id, maskDataUrl: 'data:image/png;base64,iVBORw0KGgo=' }),
+  });
+  check(
+    '软删的图片不能作为局部重绘源图（EDIT_SOURCE_NOT_FOUND）',
+    editDeleted.status === 400 && /EDIT_SOURCE_NOT_FOUND/.test(String(editDeleted.body?.message ?? '')),
+  );
+  const videoDeleted = await request<{ message?: string }>(base, '/api/media/videos', {
+    ...auth0, method: 'POST',
+    body: JSON.stringify({ prompt: '镜头缓慢推进', duration: 5, resolution: '720P', ratio: '16:9', firstFrameAssetId: upAsset2.id }),
+  });
+  check(
+    '软删的图片不能作为视频首帧（FIRST_FRAME_NOT_FOUND）',
+    videoDeleted.status === 404 && /FIRST_FRAME_NOT_FOUND/.test(String(videoDeleted.body?.message ?? '')),
+  );
+  await request(base, '/api/admin/model-config/image', { ...auth0, method: 'DELETE' });
+
   const layoutBadAsset = await request<{ message?: unknown }>(base, '/api/layouts', {
     method: 'POST',
     headers: { Authorization: `Bearer ${regA.body.token}` },
@@ -2735,17 +2759,28 @@ async function main(): Promise<void> {
   const fb404 = await request(base, '/api/feedback/00000000-0000-0000-0000-000000000000', authA);
   check('反馈工单不存在返回 404', fb404.status === 404);
 
-  // 1.3.2：回复/推进状态降到 cs:write（客服本职），删除才收紧到 cs:delete。
-// 以前是「有 cs:write 能删、却要 platform:billing:manage 才能回」，正好反了。
-  const fbDesignerReply = await request<{ status: string; reply: string }>(base, `/api/feedback/${fbId}`, {
+  // 1.3.3：cs:write 只够改本人工单；改他人需要 cs:delete。
+  // 只按 cs:write 放行会漏掉一个事实：seed 给 viewer / 只读成员也发了 cs:write，
+  // 那样任何只读成员都能改别人的工单。
+  const fbDesignerReply = await request(base, `/api/feedback/${fbId}`, {
     ...authDesigner,
     method: 'PATCH',
-    body: JSON.stringify({ status: 'processing', reply: '客服已收到，正在排查' }),
+    body: JSON.stringify({ status: 'processing', reply: '越权回复' }),
   });
-  check(
-    '同租户客服/成员（designer，持 cs:write）可回复并推进状态（修掉「能删却不能回」的不对称）',
-    fbDesignerReply.status === 200 && fbDesignerReply.body.reply === '客服已收到，正在排查',
-  );
+  check('只有 cs:write 的成员改他人工单被拒（403，回复权 ≠ 改任意工单）', fbDesignerReply.status === 403);
+
+  // 正向：作者本人可以用 cs:write 改自己的工单（补充进展）
+  const fbOwn = await request<{ id: string }>(base, '/api/feedback', {
+    ...authDesigner,
+    method: 'POST',
+    body: JSON.stringify({ category: 'feature', title: '设计师自己提的单', detail: '想加一个批量导出' }),
+  });
+  const fbOwnPatch = await request<{ status: string }>(base, `/api/feedback/${fbOwn.body.id}`, {
+    ...authDesigner,
+    method: 'PATCH',
+    body: JSON.stringify({ status: 'processing' }),
+  });
+  check('作者本人可用 cs:write 推进自己的工单', fbOwnPatch.status === 200 && fbOwnPatch.body.status === 'processing');
 
   // 反向证明：真的没有 cs:write 的角色必须被拒（否则「降权」只是换了个说法）
   const noCsRole = await prisma.role.create({
@@ -4678,6 +4713,74 @@ async function main(): Promise<void> {
     );
   }
 
+  // ---------- 还原：部署级模型配置按 scope / name 对齐，且不落明文密钥（1.3.3） ----------
+  {
+    const snapshotModel = `restore-model-${Date.now()}`;
+    await request(base, '/api/admin/model-config/chat', {
+      ...authA, method: 'PUT',
+      body: JSON.stringify({ baseUrl: 'http://127.0.0.1:9/v1', model: snapshotModel, apiKey: 'sk-snapshot-plain-1234' }),
+    });
+    const snapCfg = await request<{ id: string }>(base, '/api/agent/snapshots', {
+      method: 'POST', ...authA, body: JSON.stringify({ label: '删模型配置前' }),
+    });
+    // 快照与备份都不能落明文 Key：changeSnapshot.data 对任何能还原的成员可见，备份文件会被下载/转发
+    const snapRow = await prisma.changeSnapshot.findUnique({ where: { id: snapCfg.body.id }, select: { data: true } });
+    check('快照不落明文 apiKey（只保留 hasKey 标记）', !JSON.stringify(snapRow?.data ?? {}).includes('sk-snapshot-plain-1234'));
+    const dump = await request<unknown>(base, '/api/admin/backup', authA);
+    check('备份导出与快照同一脱敏口径（不含明文 apiKey）', !JSON.stringify(dump.body).includes('sk-snapshot-plain-1234'));
+
+    // 删配置 → 重存同一 scope（id 变了）。按 id upsert 会撞 scope 唯一约束（P2002），整次还原 500
+    await request(base, '/api/admin/model-config/chat', { ...authA, method: 'DELETE' });
+    await request(base, '/api/admin/model-config/chat', {
+      ...authA, method: 'PUT',
+      body: JSON.stringify({ baseUrl: 'http://127.0.0.1:8/v1', model: 'after-delete-model', apiKey: 'sk-new-key-5678' }),
+    });
+    const restoreCfg = await request<{ ok: boolean; failures?: unknown[] }>(
+      base, `/api/agent/snapshots/${snapCfg.body.id}/restore`,
+      { method: 'POST', ...authA, body: JSON.stringify({ confirm: snapCfg.body.id.slice(0, 8) }) },
+    );
+    const cfgRestored = await request<{ chat: { model: string; keyMasked: string | null } }>(base, '/api/admin/model-config', authA);
+    check(
+      '删模型配置后重存再还原成功（按 scope 对齐，不撞唯一约束、不 500）',
+      restoreCfg.status === 201 && cfgRestored.body.chat.model === snapshotModel,
+    );
+    check(
+      '还原按字段合并：库里现有 Key 不被抹掉（快照里本来就没有密钥）',
+      cfgRestored.body.chat.keyMasked === '••••5678',
+    );
+    await request(base, '/api/admin/model-config/chat', { ...authA, method: 'DELETE' });
+  }
+
+  // ---------- 还原：快照之后新增的角色授权必须被清掉（1.3.3） ----------
+  {
+    const roleName = `授权回滚验证-${Date.now()}`;
+    const created = await request<{ id: string; permissions: string[] }>(base, '/api/team/roles', {
+      method: 'POST', ...authA,
+      body: JSON.stringify({ name: roleName, description: '冒烟：验证授权回滚', permissions: ['quote:read'] }),
+    });
+    const snapRole = await request<{ id: string }>(base, '/api/agent/snapshots', {
+      method: 'POST', ...authA, body: JSON.stringify({ label: '加授权前' }),
+    });
+    await request(base, `/api/team/roles/${created.body.id}`, {
+      method: 'PATCH', ...authA,
+      body: JSON.stringify({ permissions: ['quote:read', 'quote:write'] }),
+    });
+    const restoreRole = await request<{ ok: boolean; removed: Record<string, number> }>(
+      base, `/api/agent/snapshots/${snapRole.body.id}/restore`,
+      { method: 'POST', ...authA, body: JSON.stringify({ confirm: snapRole.body.id.slice(0, 8) }) },
+    );
+    const rolesAfter = await request<{ id: string; permissions: string[] }[]>(base, '/api/team/role-templates', authA);
+    const roleAfter = rolesAfter.body.find((r) => r.id === created.body.id);
+    check(
+      '还原会删掉快照之后新增的授权（按 roleId+permissionId 比对，而非父行 id）',
+      restoreRole.status === 201
+        && (restoreRole.body.removed.rolePermission ?? 0) >= 1
+        && roleAfter?.permissions.length === 1 && roleAfter.permissions[0] === 'quote:read',
+    );
+    // 还原后角色仍在（快照里有），收拾掉避免留垃圾
+    await request(base, `/api/team/roles/${created.body.id}`, { method: 'DELETE', ...authA });
+  }
+
   // ---------- 全量审计 ----------
   {
     const audit = await request<{ rows: { method: string; path: string; actorKind: string; requestId: string; payloadDigest: string | null; snapshotId: string | null }[] }>(
@@ -5335,9 +5438,13 @@ async function main(): Promise<void> {
     const rootPkg = JSON.parse(readFileSync(join(process.cwd(), '../../package.json'), 'utf8')) as { version: string };
     const apiPkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
     const webPkg = JSON.parse(readFileSync(join(process.cwd(), '../web/package.json'), 'utf8')) as { version: string };
+    // 1.3.3 起把桌面端也纳入：它自己的 package.json 曾长期停在 1.3.1，
+    // 打包出来的 App 关于页与容器端对不上。
+    const desktopPkg = JSON.parse(readFileSync(join(process.cwd(), '../desktop/package.json'), 'utf8')) as { version: string };
     check(
-      `版本号三处一致（root=${rootPkg.version} api=${apiPkg.version} web=${webPkg.version}）`,
-      rootPkg.version === apiPkg.version && apiPkg.version === webPkg.version,
+      `版本号四处一致（root=${rootPkg.version} api=${apiPkg.version} web=${webPkg.version} desktop=${desktopPkg.version}）`,
+      rootPkg.version === apiPkg.version && apiPkg.version === webPkg.version
+        && webPkg.version === desktopPkg.version,
     );
     // 光三处一致还不够：版本号还必须真的在 CHANGELOG 里有对应条目，
     // 否则「三处一致地停在某一版」也能过，报障时依旧查不到改了什么。

@@ -6,7 +6,7 @@ ALTER TABLE "MediaAsset" ADD COLUMN "deletedAt" TIMESTAMP(3);
 CREATE INDEX "MediaAsset_deletedAt_idx" ON "MediaAsset"("deletedAt");
 
 -- ② 删除档权限：破坏性删除不再只要 write 级权限。
---    用 ON CONFLICT 保证可重复执行（手工补跑不会炸）。
+--    ②③ 可单独补跑（都用 ON CONFLICT）；① 建列不可重入，重复执行会因列已存在而失败。
 INSERT INTO "Permission" ("id", "action", "description")
 SELECT gen_random_uuid()::text, a, a
 FROM unnest(ARRAY[

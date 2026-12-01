@@ -16,6 +16,7 @@ import { ConfigService } from '@nestjs/config';
 import type { AuthProfile } from '../auth/auth.service.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { PrismaService } from '../prisma/prisma.module.js';
+import { type ModelConfigWriter, redactModelProfileRow, redactModelSettingRow, restoreModelConfigRow } from '../llm/model-config-secrets.js';
 import { TenantGuard } from '../tenants/tenant.guard.js';
 import { PermissionsGuard } from '../rbac/permissions.guard.js';
 import { RequirePermissions } from '../rbac/require-permissions.decorator.js';
@@ -129,6 +130,9 @@ function idOf(row: Record<string, unknown>): Record<string, unknown> {
   if (row.roleId !== undefined && row.permissionId !== undefined) {
     return { roleId_permissionId: { roleId: row.roleId, permissionId: row.permissionId } };
   }
+  // 模型配置导出时是脱敏投影（没有 id）：业务唯一键是 scope / name
+  if (row.config !== undefined && typeof row.scope === 'string') return { scope: row.scope };
+  if (row.scopes !== undefined && typeof row.name === 'string') return { name: row.name };
   const id = row.id ?? row.key ?? Object.entries(row).find(([k]) => k.endsWith('Id'))?.[1];
   if (id === undefined) throw new Error('NO_PRIMARY_KEY');
   const field = row.id !== undefined ? 'id' : row.key !== undefined ? 'key'
@@ -165,9 +169,12 @@ function scopeWhere(
 /** 备份/恢复要访问的表操作集合（Prisma 模型名动态索引） */
 type RestoreTable = {
   findMany: (a?: unknown) => Promise<unknown[]>;
+  findUnique: (a?: unknown) => Promise<Record<string, unknown> | null>;
   deleteMany: (a?: unknown) => Promise<unknown>;
   upsert: (a?: unknown) => Promise<unknown>;
   create: (a?: unknown) => Promise<unknown>;
+  update: (a?: unknown) => Promise<unknown>;
+  updateMany: (a?: unknown) => Promise<unknown>;
 };
 
 /**
@@ -313,7 +320,13 @@ export class BackupController {
       } else {
         rows = await db[spec.table].findMany({ where });
       }
-      tables[spec.table] = rows;
+      // 模型配置里是明文 apiKey：备份文件会下载、会被当附件传，整行导出等于把密钥一起带走。
+      // 与快照用同一份投影规则（model-config-secrets），避免修一处漏一处。
+      tables[spec.table] = spec.table === 'modelSetting'
+        ? rows.map((r) => redactModelSettingRow(r as Record<string, unknown>))
+        : spec.table === 'modelProfile'
+          ? rows.map((r) => redactModelProfileRow(r as Record<string, unknown>))
+          : rows;
       if (spec.scope === 'own' || spec.scope === 'self') {
         parentIds[spec.table] = rows
           .map((r) => String((r as { id?: unknown }).id ?? ''))
@@ -517,12 +530,8 @@ export class BackupController {
                   throw new Error(denyReason(spec, row));
                 }
                 if (spec.write === 'upsert') {
-                  // 不清空的表（租户行/用户/部署级配置）按主键更新，不留重复行
-                  await db[table].upsert({
-                    where: idOf(row),
-                    create: row as never,
-                    update: updatePayload(table, row) as never,
-                  });
+                  // 不清空的表（租户行/用户/部署级配置）按业务键更新，不留重复行
+                  await this.writeBackupRow(db, table, row);
                 } else {
                   await db[table].create({ data: row as never });
                 }
@@ -553,8 +562,7 @@ export class BackupController {
           try {
             // 不是本租户的行拒写：合并模式虽然不删行，但 upsert 一样能写进别的租户
             if (!belongs(spec, row)) throw new Error(denyReason(spec, row));
-            const where = idOf(row);
-            await db[table].upsert({ where, create: row as never, update: updatePayload(table, row) as never });
+            await this.writeBackupRow(db, table, row);
             n += 1;
           } catch (e) {
             noteFailure(table, errorMessage(e), false);
@@ -646,6 +654,25 @@ export class BackupController {
    *   ① 已软删、但软删时间也超过阈值的行（用户点了删除，文件先保留、这里才真删）
    *   ② 创建超过阈值且无人引用的活行（与从前一致）
    */
+  /**
+   * 写回一行备份数据。
+   *
+   * 模型配置（modelSetting / modelProfile）走合并：导出是脱敏投影、没有 apiKey，
+   * 直接覆盖会把线上密钥抹成空；行不存在时才按投影重建（Key 需重新填）。
+   * 与快照还原共用同一份实现（model-config-secrets），避免修一处漏一处。
+   */
+  private async writeBackupRow(
+    db: Record<string, RestoreTable>,
+    table: string,
+    row: Record<string, unknown>,
+  ): Promise<void> {
+    if (table === 'modelSetting' || table === 'modelProfile') {
+      await restoreModelConfigRow(db as unknown as ModelConfigWriter, table, row);
+      return;
+    }
+    await db[table].upsert({ where: idOf(row), create: row as never, update: updatePayload(table, row) as never });
+  }
+
   @RequirePermissions('platform:billing:manage')
   @Post('storage/cleanup')
   async cleanup(

@@ -44,8 +44,8 @@ const AUTHOR_REPO = (process.env.AUTHOR_REPO ?? 'symi-daguo/smarthome-ai-workspa
 
 /**
  * 问题反馈服务：租户内的问题/需求工单。
- * 提交与查看用 cs:read / cs:write；状态推进与回复用 cs:write（客服的本职，
- * 不能出现「能删却回复不了」）；删除用 cs:delete 且仅提交者本人可操作。
+ * 提交与查看用 cs:read / cs:write；回复/推进状态本人用 cs:write、改他人需 cs:delete
+ * （客服能回复，但不能让只读成员改别人的工单）；删除用 cs:delete 且仅提交者本人。
  * 数据按 activeTenantId 隔离。
  */
 @Injectable()
@@ -118,8 +118,16 @@ export class FeedbackService {
   }
 
   /** 处理工单（管理员）：推进状态 + 写入官方回复 */
-  async update(tenantId: string, id: string, operatorId: string, dto: UpdateFeedbackDto) {
+  /**
+   * 回复 / 推进状态。
+   *
+   * `cs:write` 只允许改**本人提交**的工单；改他人需要 `cs:delete`（客服/管理员）。
+   * seed 给所有角色都发了 cs:write（反馈入口不能因角色低而关闭），
+   * 所以只按 cs:write 放行「改任意工单」等于让只读成员也能改别人的单。
+   */
+  async update(tenantId: string, id: string, operatorId: string, dto: UpdateFeedbackDto, canModerate = false) {
     const ticket = await this.mustGet(tenantId, id);
+    if (ticket.userId !== operatorId && !canModerate) throw new ForbiddenException('FEEDBACK_NOT_OWNER');
     return this.prisma.feedbackTicket.update({
       where: { id: ticket.id },
       data: {

@@ -16,10 +16,10 @@ import {
 
 /**
  * 问题反馈：租户内的问题/需求工单。
- * 读（列表/详情）用 cs:read，提交与回复用 cs:write
- * （seed 里所有角色都有 cs:write：遇到问题的人恰恰可能是权限最低的人，
- *  反馈入口不能因为角色低而关闭）；删除用 cs:delete 且仅提交者本人。
- * 数据按租户隔离。
+ * 读（列表/详情）用 cs:read；提交用 cs:write（seed 里所有角色都有 cs:write：
+ * 遇到问题的人恰恰可能是权限最低的人，反馈入口不能因为角色低而关闭）；
+ * 回复/推进状态：本人用 cs:write，改他人需 cs:delete（回复权限 ≠ 改任意工单）；
+ * 删除用 cs:delete 且仅提交者本人。数据按租户隔离。
  */
 @UseGuards(AuthGuard('jwt'), TenantGuard, PermissionsGuard)
 @Controller('feedback')
@@ -80,10 +80,12 @@ export class FeedbackController {
   /**
    * 回复 / 推进反馈状态。
    *
-   * 1.3.2 之前这里要 platform:billing:manage，而 DELETE 只要 cs:write ——
-   * 客服（service）能删掉一条反馈，却回复不了它，正好反了：
-   * 回复是客服的本职，删除才是更危险的动作。现在回复降到 cs:write（与提交同一档），
-   * 删除单独收紧到 cs:delete。
+   * 授权口径（1.3.3 修正）：
+   *   - `cs:write` 只够改**本人提交**的工单（作者补充信息、追一句进展）；
+   *   - 改他人的工单（客服回复、管理员推进状态）需要 `cs:delete`。
+   * 为什么不是「cs:write 就能改所有」：seed 里 viewer / 只读成员也带 cs:write，
+   * 那样等于任何只读成员都能改别人的工单 —— 回复权限放开不等于修改权放开。
+   * 删除仍单独要求 `cs:delete` 且仅作者本人（见 remove）。
    */
   @RequirePermissions('cs:write')
   @Patch(':id')
@@ -92,6 +94,13 @@ export class FeedbackController {
     @Param('id') id: string,
     @Body(new ZodValidationPipe(updateFeedbackSchema)) dto: UpdateFeedbackDto,
   ) {
-    return this.feedback.update(user.activeTenantId as string, id, user.id, dto);
+    const membership = user.memberships.find((m) => m.tenantId === user.activeTenantId) ?? user.memberships[0];
+    return this.feedback.update(
+      user.activeTenantId as string,
+      id,
+      user.id,
+      dto,
+      membership?.permissions.includes('cs:delete') ?? false,
+    );
   }
 }

@@ -18,7 +18,7 @@ const knowledgeConfigSchema = z.object({
 });
 const searchSchema = z.object({ query: z.string().min(1).max(500) });
 
-/** 外部知识库（WeKnora / Obsidian）配置与检索（租户内，knowledge:manage） */
+/** 外部知识库（WeKnora / Obsidian）配置与检索（租户内：读用 knowledge:read，改配置/连通性测试用 knowledge:manage，断开外部源另需 knowledge:delete） */
 @UseGuards(AuthGuard('jwt'), TenantGuard, PermissionsGuard)
 @Controller('knowledge/external')
 export class KnowledgeController {

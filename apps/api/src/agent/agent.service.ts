@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundEx
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.module.js';
+import { type ModelConfigWriter, redactModelProfileRow, redactModelSettingRow, restoreModelConfigRow } from '../llm/model-config-secrets.js';
 
 /**
  * Agent 机器接入（0.1.53）
@@ -86,6 +87,21 @@ export const SNAPSHOT_TABLES: SnapshotTable[] = [
   { table: 'modelSetting', scope: 'global' },
   { table: 'modelProfile', scope: 'global' },
 ];
+
+/** 快照行在失败明细里的可读键（还原报错要能定位到是哪一条） */
+function failureKey(table: string, row: Record<string, unknown>): string {
+  if (table === 'rolePermission') return `${String(row.roleId)}:${String(row.permissionId)}`;
+  if (table === 'modelSetting') return `scope=${String(row.scope)}`;
+  if (table === 'modelProfile') return `name=${String(row.name)}`;
+  return `id=${String(row.id)}`;
+}
+
+/** 部署级表的脱敏投影（与备份导出共用 model-config-secrets 里的同一份规则） */
+function redactGlobalRow(table: string, row: Record<string, unknown>): Record<string, unknown> {
+  if (table === 'modelSetting') return redactModelSettingRow(row);
+  if (table === 'modelProfile') return redactModelProfileRow(row);
+  return row;
+}
 
 // ---------- 保留期（长期运行的磁盘边界） ----------
 
@@ -381,11 +397,13 @@ export class AgentService {
       data[spec.table] = rows;
       counts[spec.table] = rows.length;
     }
-    // 部署级表：行上没有租户维度，全量取（量很小：模型配置几条、配置档几份）
+    // 部署级表：行上没有租户维度，全量取（量很小：模型配置几条、配置档几份）。
+    // 模型配置必须走脱敏投影：整行落快照会把明文 apiKey 写进 ChangeSnapshot.data，
+    // 快照又能被任何能还原的成员读出来 —— 这是密钥泄漏，不是「方便还原」。
     for (const spec of SNAPSHOT_TABLES) {
       if (spec.scope !== 'global') continue;
       const rows = (await db[spec.table].findMany()) as Record<string, unknown>[];
-      data[spec.table] = rows;
+      data[spec.table] = rows.map((row) => redactGlobalRow(spec.table, row));
       counts[spec.table] = rows.length;
     }
     for (const spec of SNAPSHOT_TABLES) {
@@ -517,7 +535,14 @@ export class AgentService {
     id: string,
     confirm: string,
     dropNewer: boolean,
-  ): Promise<{ ok: true; restored: Record<string, number>; removed: Record<string, number>; warning: string }> {
+  ): Promise<{
+    ok: true;
+    restored: Record<string, number>;
+    removed: Record<string, number>;
+    /** 单行还原失败明细（唯一约束冲突等）：不让整次还原 500，但要如实说明哪条没回去 */
+    failures: { table: string; key: string; reason: string }[];
+    warning: string;
+  }> {
     const snap = await this.prisma.changeSnapshot.findFirst({ where: { id, tenantId } });
     if (!snap) throw new NotFoundException('SNAPSHOT_NOT_FOUND');
     if (confirm !== id.slice(0, 8)) {
@@ -538,11 +563,25 @@ export class AgentService {
     // 部署级表：只写回快照里的行，不参与「删掉快照之后新增的行」——
     // 那些行可能正被别的租户使用，一个租户的还原不该波及别人。
     const global = SNAPSHOT_TABLES.filter((t) => t.scope === 'global');
-    /** 快照行的唯一键：RolePermission 是复合主键（roleId + permissionId），其余都是 id */
-    const rowKey = (table: string, row: Record<string, unknown>): Record<string, unknown> =>
-      table === 'rolePermission'
-        ? { roleId_permissionId: { roleId: row.roleId, permissionId: row.permissionId } }
-        : { id: row.id as string };
+    /**
+     * 快照行的唯一键。
+     *
+     * - rolePermission：复合主键（roleId + permissionId）
+     * - modelSetting / modelProfile：`scope` / `name` 才是业务唯一键，id 不参与语义。
+     *   按 id upsert 会漏掉「删掉 → 重存」后 id 变了但 scope 相同的行，
+     *   直接撞 `scope` / `name` 唯一约束（P2002），整次还原 500。
+     * - 其余：id
+     */
+    const rowKey = (table: string, row: Record<string, unknown>): Record<string, unknown> => {
+      if (table === 'rolePermission') {
+        return { roleId_permissionId: { roleId: row.roleId, permissionId: row.permissionId } };
+      }
+      if (table === 'modelSetting') return { scope: row.scope as string };
+      if (table === 'modelProfile') return { name: row.name as string };
+      return { id: row.id as string };
+    };
+    /** 逐行失败明细：单行冲突不该让整次还原 500，记下来让调用方知道哪条没回去 */
+    const failures: { table: string; key: string; reason: string }[] = [];
 
     // 整段还原放进一个事务：要么全成，要么全不成
     await this.prisma.$transaction(
@@ -551,7 +590,17 @@ export class AgentService {
           upsert: (a: unknown) => Promise<unknown>;
           deleteMany: (a: unknown) => Promise<{ count: number }>;
           findMany: (a: unknown) => Promise<Record<string, unknown>[]>;
+          findUnique: (a: unknown) => Promise<Record<string, unknown> | null>;
+          update: (a: unknown) => Promise<unknown>;
+          updateMany: (a: unknown) => Promise<{ count: number }>;
+          create: (a: unknown) => Promise<unknown>;
         }>;
+        const raw = tx as unknown as { $executeRawUnsafe: (sql: string) => Promise<unknown> };
+
+        // 部署级表的还原：按业务唯一键（scope / name）对齐并与库里现有值合并。
+        // 实现在 model-config-secrets 里，与备份恢复共用一份 —— 避免「修一处漏一处」。
+        const restoreGlobal = (table: string, row: Record<string, unknown>): Promise<void> =>
+          restoreModelConfigRow(db as unknown as ModelConfigWriter, table as 'modelSetting' | 'modelProfile', row);
 
         // 先按「父表在前」写回，保证子表 upsert 时父行已经存在。
         // role 要提到成员关系之前：成员关系引用 roleId，自定义角色若在快照里、
@@ -561,15 +610,60 @@ export class AgentService {
         for (const spec of writeOrder) {
           const rows = data[spec.table] ?? [];
           const model = db[spec.table];
-          for (const row of rows) {
-            await model.upsert({ where: rowKey(spec.table, row as Record<string, unknown>), create: row, update: row });
+          let okRows = 0;
+          for (let i = 0; i < rows.length; i += 1) {
+            const row = rows[i] as Record<string, unknown>;
+            const keyText = failureKey(spec.table, row);
+            const sp = `sp_${spec.table}_${i}`;
+            // 逐行 savepoint：某一行撞唯一约束只回滚这一行，记进 failures，
+            // 不能让整次还原抛 500 —— 那样「五张表进快照」等于白加。
+            await raw.$executeRawUnsafe(`SAVEPOINT ${sp}`);
+            try {
+              if (spec.table === 'modelSetting' || spec.table === 'modelProfile') {
+                await restoreGlobal(spec.table, row);
+              } else {
+                await model.upsert({ where: rowKey(spec.table, row), create: row, update: row });
+              }
+              await raw.$executeRawUnsafe(`RELEASE SAVEPOINT ${sp}`);
+              okRows += 1;
+            } catch (e) {
+              await raw.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${sp}`);
+              await raw.$executeRawUnsafe(`RELEASE SAVEPOINT ${sp}`);
+              failures.push({ table: spec.table, key: keyText, reason: String((e as Error).message ?? e).slice(0, 160) });
+            }
           }
-          restored[spec.table] = rows.length;
+          restored[spec.table] = okRows;
         }
 
         // 再删掉「快照之后才出现」的行。子表先删，否则父表删除会被外键挡住。
         if (dropNewer) {
+          // rolePermission 必须单独处理：它没有 id，且「父行 id 判删」在这里是错的 ——
+          // 角色 R 在快照里也存在，R 会被 keep 排除，于是快照之后**新加的授权**永远删不掉，
+          // 还原后权限比快照还多（等于还原没还原干净）。
+          // 正确做法是按 (roleId, permissionId) 键集合比对，删掉快照里没有的组合。
+          const tenantRoles = await db.role.findMany({ where: { tenantId }, select: { id: true } });
+          const tenantRoleIds = tenantRoles.map((r) => String(r.id));
+          if (tenantRoleIds.length === 0) {
+            removed.rolePermission = 0;
+          } else {
+            const keepGrants = new Set((data.rolePermission ?? []).map((r) => `${String(r.roleId)}:${String(r.permissionId)}`));
+            const currentGrants = await db.rolePermission.findMany({
+              where: { roleId: { in: tenantRoleIds } },
+              select: { roleId: true, permissionId: true },
+            });
+            const extra = currentGrants.filter((g) => !keepGrants.has(`${String(g.roleId)}:${String(g.permissionId)}`));
+            if (extra.length === 0) {
+              removed.rolePermission = 0;
+            } else {
+              const res = await db.rolePermission.deleteMany({
+                where: { OR: extra.map((g) => ({ roleId: g.roleId, permissionId: g.permissionId })) },
+              });
+              removed.rolePermission = res.count;
+            }
+          }
           for (const spec of [...children, ...direct]) {
+            // 已经在上面按复合键处理过，跳过通用的「按父行 id」分支
+            if (spec.table === 'rolePermission') continue;
             if (spec.scope === 'direct') {
               const keep = (data[spec.table] ?? []).map((r) => String(r.id));
               const where = keep.length === 0 ? { tenantId } : { tenantId, id: { notIn: keep } };
@@ -609,7 +703,8 @@ export class AgentService {
       { timeout: 300_000, maxWait: 15_000 },
     );
 
-    this.logger.warn(`快照已还原 snapshot=${id} tenant=${tenantId} actor=${tenantId} removed=${JSON.stringify(removed)}`);
-    return { ok: true, restored, removed, warning: CAPABILITY_NOTE };
+    this.logger.warn(`快照已还原 snapshot=${id} tenant=${tenantId} actor=${tenantId} removed=${JSON.stringify(removed)} failures=${failures.length}`);
+    // failures 只加不改：老调用方忽略它即可；有失败行时由它说明「哪几条没回去、为什么」
+    return { ok: true, restored, removed, failures, warning: CAPABILITY_NOTE };
   }
 }

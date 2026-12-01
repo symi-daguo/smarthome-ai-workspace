@@ -489,7 +489,8 @@ export class MediaService {
             + '② 或不用圈选，改在提示词里直接描述要改动的位置，让参考图模式重画整张。',
         });
       }
-      const src = await this.prisma.mediaAsset.findFirst({ where: { id: opts.imageAssetId, tenantId: opts.tenantId } });
+      // 软删的产物不可见也不能当输入：漏了 deletedAt 过滤，已删除的图还能被读出来重绘
+      const src = await this.prisma.mediaAsset.findFirst({ where: { id: opts.imageAssetId, tenantId: opts.tenantId, deletedAt: null } });
       if (!src || src.kind !== 'image') throw new BadRequestException('EDIT_SOURCE_NOT_FOUND');
       const srcBuf = await readFile(this.resolveSafe(src.filePath));
       const maskBuf = Buffer.from(opts.maskDataUrl.replace(/^data:image\/\w+;base64,/, ''), 'base64');
@@ -670,7 +671,8 @@ export class MediaService {
     let firstFrameImage = '';
     if (opts.firstFrameAssetId) {
       const asset = await this.prisma.mediaAsset.findFirst({
-        where: { id: opts.firstFrameAssetId, tenantId: opts.tenantId },
+        // 同上：已软删的图不能当视频首帧，否则「删掉的产物」还能被当输入重新产出
+        where: { id: opts.firstFrameAssetId, tenantId: opts.tenantId, deletedAt: null },
       });
       if (!asset) throw new NotFoundException('FIRST_FRAME_NOT_FOUND');
       if (asset.kind !== 'image') throw new BadRequestException('FIRST_FRAME_MUST_BE_IMAGE');
