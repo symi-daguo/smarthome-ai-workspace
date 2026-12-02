@@ -214,6 +214,9 @@ export class ModelConfigService {
   async reset(scope: ConfigScope): Promise<void> {
     if (!SCOPES.includes(scope)) throw new BadRequestException('UNKNOWN_SCOPE');
     await this.prisma.modelSetting.deleteMany({ where: { scope } });
+    // 恢复 .env 默认后，当前生效配置已不再等于任何命名方案快照。
+    // 若方案仍标记 active，首页会把「方案名」和「实际 env 模型」拼在一起显示，自相矛盾。
+    await this.prisma.modelProfile.updateMany({ where: { active: true }, data: { active: false } });
   }
 
   // ---------- 命名模型方案（多套配置，不同需求用不同模型） ----------

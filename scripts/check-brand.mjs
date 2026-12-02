@@ -61,6 +61,8 @@ const ALLOWED_DOMAINS = new Set([
   'github.com', 'api.github.com', 'uploads.github.com', 'objects.githubusercontent.com', 'www.w3.org', 'json.schemastore.org', 'www.prisma.io', 'itunes.apple.com',
   // 本机开发与示例
   'host.docker.internal', 'localhost',
+  // 开源许可正文站点：LICENSE 里需要给出许可原文 URL（PolyForm 的 Notices 条款要求随附）
+  'polyformproject.org',
   // example.com 是 RFC 2606 保留的示例域名（连同其子域），
   // 专门留给文档与示例用，不是真实商业平台 —— 可以进白名单。
   'example.com', 'work.example.com', 'evil.example', 'ollama.com', 'xxx.runpod.ws',

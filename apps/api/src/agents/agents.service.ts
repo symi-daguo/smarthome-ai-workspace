@@ -3,6 +3,14 @@ import { PrismaService } from '../prisma/prisma.module.js';
 import { isUniqueViolation } from '../common/prisma-error.js';
 import type { CreateAgentDto, UpdateAgentDto } from './agents.schemas.js';
 
+/**
+ * 租户内重名：既给前端可判断的 code，也给用户能直接看懂的中文提示。
+ * 只抛 `new ConflictException('AGENT_NAME_EXISTS')` 时，Nest 会把英文码原样当成
+ * message 弹到界面上（实测），前端再逐处映射既重复又容易漏。
+ */
+const nameExists = (): ConflictException =>
+  new ConflictException({ code: 'AGENT_NAME_EXISTS', message: '同名智能体已存在，请换一个名称' });
+
 
 /**
  * 定制智能体服务：租户内的人设/系统提示词管理。
@@ -27,7 +35,7 @@ export class AgentsService {
     // 应用层虽然转成了 409，但日志里已经留下 ERROR（用户要求「运行日志无报错」）。
     // 唯一约束继续留着兜并发，真正的防线是它；预检只是让常规路径安静下来。
     const dup = await this.prisma.customAgent.findFirst({ where: { tenantId, name: dto.name.trim() }, select: { id: true } });
-    if (dup) throw new ConflictException('AGENT_NAME_EXISTS');
+    if (dup) throw nameExists();
     try {
       return await this.prisma.customAgent.create({
         data: {
@@ -41,7 +49,7 @@ export class AgentsService {
       });
     } catch (error) {
       // 租户内重名：转 409，而不是把原始数据库错误抛给前端
-      if (isUniqueViolation(error)) throw new ConflictException('AGENT_NAME_EXISTS');
+      if (isUniqueViolation(error)) throw nameExists();
       throw error;
     }
   }
@@ -53,7 +61,7 @@ export class AgentsService {
         where: { tenantId, name: dto.name.trim(), NOT: { id } },
         select: { id: true },
       });
-      if (dup) throw new ConflictException('AGENT_NAME_EXISTS');
+      if (dup) throw nameExists();
     }
     try {
       return await this.prisma.customAgent.update({
@@ -67,7 +75,7 @@ export class AgentsService {
         },
       });
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictException('AGENT_NAME_EXISTS');
+      if (isUniqueViolation(error)) throw nameExists();
       throw error;
     }
   }

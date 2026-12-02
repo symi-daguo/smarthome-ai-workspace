@@ -21,7 +21,7 @@ import { Alert, App as AntApp, Button, Checkbox, Drawer, Empty, Form, Grid, Inpu
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FLOORPLAN_TEMPLATES, MARKER_TEMPLATES, floorplanTemplate, markerTemplate, type FloorplanTemplate, type MarkerTemplate } from '../data/planTemplates';
-import { api, fileUrl, PLAN_TIMEOUT_MS } from '../lib/api';
+import { api, fileUrl, PACKAGE_TIMEOUT_MS, PLAN_TIMEOUT_MS } from '../lib/api';
 import { downloadBlob } from '../lib/download';
 import { newRequestId } from '../lib/request-id';
 import { compressImage } from '../lib/compress';
@@ -941,7 +941,7 @@ const [editing, setEditing] = useState<{
         audio?: { included: boolean; reason?: string };
       }>(
         `/api/plans/${plan.id}/package`,
-        { method: 'POST', body: fd },
+        { method: 'POST', body: fd, timeoutMs: PACKAGE_TIMEOUT_MS },
       );
       // 刻意**不**走 fileUrl：它会追加登录 token，URL 变成 ?token=签名&token=登录，
       // Express 那边 token 解析成数组，签名校验必然失败（实测 404 PACKAGE_LINK_INVALID）。
@@ -957,7 +957,13 @@ const [editing, setEditing] = useState<{
       const audioNote = res.audio?.included ? '（含讲解音频）' : '（未含讲解音频）';
       message.success(`交付包已生成（${res.contents.length} 个文件 · ${(res.size / 1024 / 1024).toFixed(1)} MB）${audioNote}：${res.fileName}`);
     } catch (e) {
-      message.error((e as Error).message || '打包失败');
+      const raw = e instanceof Error ? e.message.trim() : '';
+      // 超时后服务端可能已经打完包：必须说清「可以稍后重试」，
+      // 否则用户以为没生成，反复点打包只会堆出更多同版本产物。
+      const msg = raw.includes('请求超时')
+        ? `${raw}。服务端可能仍在打包，请稍等片刻再重试；若持续超时，请把本提示反馈给管理员`
+        : raw || '打包失败，请稍后重试；若持续失败，请把本提示反馈给管理员';
+      message.error({ content: msg, duration: 8 });
     } finally {
       setPackaging(false);
     }

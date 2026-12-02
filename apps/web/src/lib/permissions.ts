@@ -62,5 +62,6 @@ export const ROUTE_PERMISSIONS: Record<string, string | undefined> = {
   '/knowledge': 'knowledge:read',
   '/content': 'content:extract',
   '/team': 'tenant:member:manage',
+  '/audit': 'platform:audit:view',
   '/model-config': 'platform:billing:manage',
 };

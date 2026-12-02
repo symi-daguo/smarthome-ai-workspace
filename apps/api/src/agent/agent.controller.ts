@@ -173,14 +173,26 @@ export class AgentController {
   ): Promise<unknown> {
     const n = Number(limit ?? 100);
     const take = Number.isFinite(n) && n > 0 ? Math.min(n, 500) : 100;
+    const tenantId = this.tenantOf(user);
+    /**
+     * 登录 / 注册接口执行时还没有租户上下文，拦截器只能把 tenantId 记成 null。
+     * 只按 tenantId 过滤会让这批记录永久不可见（连平台管理员也查不到）。
+     *
+     * 平台管理员（super_admin）额外带上 tenantId=null 的部署级记录；
+     * 普通租户管理员仍然只看自己租户 —— 登录记录里有 actorId / IP，
+     * 不能让任意租户管理员看到别的租户的登录流水。
+     */
+    const isPlatformAdmin = user.memberships.some((m) => m.roleKey === 'super_admin');
     const rows = await this.prisma.auditLog.findMany({
       where: {
-        tenantId: this.tenantOf(user),
+        ...(isPlatformAdmin
+          ? { OR: [{ tenantId }, { tenantId: null }] }
+          : { tenantId }),
         ...(requestId ? { requestId } : {}),
         ...(actorKind === 'AGENT' || actorKind === 'USER' || actorKind === 'SYSTEM' ? { actorKind } : {}),
       },
       select: {
-        id: true, createdAt: true, actorId: true, actorKind: true, action: true, method: true,
+        id: true, createdAt: true, tenantId: true, actorId: true, actorKind: true, action: true, method: true,
         path: true, statusCode: true, ok: true, requestId: true, payloadDigest: true, durationMs: true, snapshotId: true,
       },
       orderBy: { createdAt: 'desc' },

@@ -193,7 +193,9 @@ export class PlanPackageService {
     const used = new Set<string>();
     for (const item of ids) {
       try {
-        const asset = await this.media.get(tenantId, item.id);
+        // 用 resolveReadable 而不是 get：方案历史里可能仍引用着已软删的素材，
+        // 文件还在磁盘上，交付包必须把它带上（与 /floorplan 页面的读取口径一致）。
+        const asset = await this.media.resolveReadable(tenantId, item.id);
         const buffer = await readFile(this.media.resolveSafe(asset.filePath));
         // 同名文件在 zip 里会互相覆盖，客户解压后只剩最后一张
         let name = `${item.label}${extname(asset.filePath) || '.png'}`;

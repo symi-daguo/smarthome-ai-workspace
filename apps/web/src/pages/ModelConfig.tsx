@@ -30,6 +30,7 @@ import {
   Table,
   Tabs,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -531,7 +532,7 @@ export function ModelConfig(): ReactNode {
 
           {/* —— 对话 —— */}
           <Card
-            title={<Space><ApiOutlined style={{ color: '#5B5BF0' }} />对话大模型（OpenAI 兼容协议）</Space>}
+            title={<Tooltip title="对话大模型（OpenAI 兼容协议）"><Space><ApiOutlined style={{ color: '#5B5BF0' }} />对话大模型（OpenAI 兼容协议）</Space></Tooltip>}
             extra={<StatusTag view={status.chat} />}
             styles={{ body: { padding: 18 } }}
           >
@@ -601,7 +602,7 @@ export function ModelConfig(): ReactNode {
 
           {/* —— 生图 —— */}
           <Card
-            title={<Space><PictureOutlined style={{ color: '#5B5BF0' }} />生图服务</Space>}
+            title={<Tooltip title="生图服务"><Space><PictureOutlined style={{ color: '#5B5BF0' }} />生图服务</Space></Tooltip>}
             extra={<StatusTag view={status.image} />}
             styles={{ body: { padding: 18 } }}
           >
@@ -666,7 +667,7 @@ export function ModelConfig(): ReactNode {
 
           {/* —— 生视频 —— */}
           <Card
-            title={<Space><VideoCameraOutlined style={{ color: '#5B5BF0' }} />生视频服务（{status.video.provider}）</Space>}
+            title={<Tooltip title={`生视频服务（${status.video.provider}）`}><Space><VideoCameraOutlined style={{ color: '#5B5BF0' }} />生视频服务（{status.video.provider}）</Space></Tooltip>}
             extra={<StatusTag view={status.video} />}
             styles={{ body: { padding: 18 } }}
           >

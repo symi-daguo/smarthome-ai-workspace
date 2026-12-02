@@ -127,6 +127,9 @@ export function TokenCenter(): ReactNode {
   const [balance, setBalance] = useState<TokenBalance | null>(null);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [grantOpen, setGrantOpen] = useState(false);
+  const [grantLoading, setGrantLoading] = useState(false);
+  const [grantForm] = Form.useForm<{ amount: number; reason?: string }>();
   const [pwdForm] = Form.useForm();
   const [pwdLoading, setPwdLoading] = useState(false);
   /** 修改登录手机号（1.0.4）：手机号是登录账号本身，部署预置的是公开示例值，必须能换成自己的 */
@@ -154,6 +157,9 @@ export function TokenCenter(): ReactNode {
    * 现在没权限就不请求、只显示一句权限说明。
    */
   const canViewBilling = permSet.has('tenant:billing:view');
+  // 额度发放接口一直存在（POST /api/tenants/current/tokens/grant），但此前全站没有入口，
+  // 权限点 tenant:token:grant 等于挂空。这里把它接上：有权限的人能在额度卡里直接发放并立刻看到账本变化。
+  const canGrantTokens = permSet.has('tenant:token:grant');
   // 费率写入走 PATCH /api/tenants/current，后端要的是 tenant:member:manage。
   // 这张卡原来对所有人渲染：销售/设计师点「保存费率」必得 403，还不知道为什么。
   const canSetRate = permSet.has('tenant:member:manage');
@@ -234,7 +240,15 @@ export function TokenCenter(): ReactNode {
 
   const consumed = Math.abs(ledger.filter((e) => e.delta < 0).reduce((sum, e) => sum + e.delta, 0));
   const granted = ledger.filter((e) => e.delta > 0).reduce((sum, e) => sum + e.delta, 0);
-  const total = balance ? balance.tokenBalance + consumed : 0;
+  /**
+   * 总额度取「账本里所有发放之和」，而不是「余额 + 已用」。
+   *
+   * 后者只在账本与余额守恒时才对等；平台租户曾经直接写余额、不记发放，
+   * 于是余额 + 已用会算出比实际发放更多的数字（总额度与账本明细自相矛盾）。
+   * 账本是唯一流水来源，发放合计天然等于「期初 + 历次发放」。
+   */
+  // 账本还没返回时用余额兜底，避免出现「剩余有数字、总额度 0」的瞬间假象
+  const total = ledger.length > 0 ? granted : (balance?.tokenBalance ?? 0);
   const usedPct = total > 0 ? Math.min(100, Math.round((consumed / total) * 100)) : 0;
 
   const changePassword = async (values: { oldPassword: string; newPassword: string; confirm: string }): Promise<void> => {
@@ -299,6 +313,33 @@ export function TokenCenter(): ReactNode {
       );
     } finally {
       setPhoneLoading(false);
+    }
+  };
+
+  /**
+   * 发放额度：后端在同一事务里加余额 + 写 GRANT 账本，前端成功后重新拉两者，
+   * 保证「剩余 / 总额度 / 账本明细」三处同时更新，不会出现只对了一边的中间态。
+   */
+  const submitGrant = async (values: { amount: number; reason?: string }): Promise<void> => {
+    setGrantLoading(true);
+    try {
+      await api('/api/tenants/current/tokens/grant', {
+        method: 'POST',
+        body: JSON.stringify({ amount: values.amount, reason: values.reason?.trim() || undefined }),
+      });
+      const [nextBalance, nextLedger] = await Promise.all([
+        api<TokenBalance>('/api/tenants/current/tokens'),
+        api<LedgerEntry[]>('/api/tenants/current/tokens/ledger'),
+      ]);
+      setBalance(nextBalance);
+      setLedger(nextLedger);
+      setGrantOpen(false);
+      grantForm.resetFields();
+      message.success(`已发放 ${values.amount.toLocaleString('zh-CN')} token`);
+    } catch (err: unknown) {
+      message.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setGrantLoading(false);
     }
   };
 
@@ -817,7 +858,14 @@ export function TokenCenter(): ReactNode {
         </Col>
         <Col xs={24} lg={12}>
           <Card style={{ height: '100%' }} styles={{ body: { padding: 20 } }}>
-            <Text strong style={{ fontSize: 15 }}>我的额度</Text>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <Text strong style={{ fontSize: 15 }}>我的额度</Text>
+              {canGrantTokens ? (
+                <Button size="small" type="primary" onClick={() => setGrantOpen(true)}>
+                  发放额度
+                </Button>
+              ) : null}
+            </div>
             <Alert
               type="info"
               showIcon
@@ -835,7 +883,7 @@ export function TokenCenter(): ReactNode {
                 <Text type="secondary" style={{ fontSize: 13 }}>额度剩余</Text>
               </Col>
               <Col xs={12} md={7}>
-                <Text type="secondary" style={{ fontSize: 12 }}>总额度</Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>累计发放</Text>
                 <div style={{ fontSize: 18, fontWeight: 600 }}>{canViewBilling ? tokenToYuan(total) : '--'}</div>
               </Col>
               <Col xs={12} md={7}>
@@ -900,8 +948,8 @@ export function TokenCenter(): ReactNode {
                   覆盖恢复会先清空目标表再写入，等于回到备份那一刻。
                   两种模式都会写入审计。产物文件在 uploads 卷，恢复数据库不会自动恢复它。
                 </Text>
-                <Space.Compact block>
-                  <Button style={{ flex: 1 }} onClick={() => void loadStorage()}>
+                <Space wrap size={8} style={{ width: '100%' }}>
+                  <Button onClick={() => void loadStorage()}>
                     {storage
                       ? `本租户产物 ${((storage.tenantUsedBytes ?? storage.usedBytes) / 1048576).toFixed(1)} / 配额 ${(storage.quotaBytes / 1048576).toFixed(0)} MB`
                       : '查看产物存储占用'}
@@ -909,7 +957,7 @@ export function TokenCenter(): ReactNode {
                   <Button danger loading={cleaning} disabled={!storage} onClick={() => void cleanup()}>
                     清理 30 天前未引用产物
                   </Button>
-                </Space.Compact>
+                </Space>
                 {storage ? (
                   <Text type="secondary" style={{ fontSize: 12 }}>
                     卷内总占用 {(storage.usedBytes / 1048576).toFixed(1)} MB（含交付包、全库备份与未入库文件）；
@@ -986,6 +1034,34 @@ export function TokenCenter(): ReactNode {
             ]}
           >
             <Input placeholder="新手机号" maxLength={11} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 发放额度：租户管理员给自己团队补充 token。走已有 grant 接口，写 GRANT 账本 */}
+      <Modal
+        title="发放额度"
+        open={grantOpen}
+        onCancel={() => setGrantOpen(false)}
+        onOk={() => void grantForm.submit()}
+        okText="确认发放"
+        confirmLoading={grantLoading}
+        destroyOnHidden
+      >
+        <Text type="secondary" style={{ fontSize: 12.5, display: 'block', marginBottom: 12 }}>
+          发放会立即增加本租户余额，并在账本里记一笔「额度发放」。
+          当前剩余 {balance ? tokenToYuan(balance.tokenBalance) : '--'}。
+        </Text>
+        <Form form={grantForm} layout="vertical" onFinish={submitGrant} requiredMark={false}>
+          <Form.Item
+            name="amount"
+            label="发放数量（token）"
+            rules={[{ required: true, message: '请输入发放数量' }]}
+          >
+            <InputNumber min={1} precision={0} style={{ width: '100%' }} placeholder="例如 10000" />
+          </Form.Item>
+          <Form.Item name="reason" label="备注（可选，最多 64 字）">
+            <Input maxLength={64} placeholder="例如：季度额度补充" />
           </Form.Item>
         </Form>
       </Modal>

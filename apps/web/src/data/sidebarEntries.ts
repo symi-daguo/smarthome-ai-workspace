@@ -64,6 +64,7 @@ export const SIDEBAR_ENTRIES: SidebarEntry[] = [
   { key: '/benchmark', label: '对标情报', desc: '同行公开资料整理', group: '工具与内容' },
   { key: '/content', label: '内容提取', desc: '从文档与链接提取要点', group: '工具与内容' },
   { key: '/team', label: '团队与接入', desc: '成员、角色与 API 接入', group: '系统管理' },
+  { key: '/audit', label: '审计与快照', desc: '操作审计、手动打点与按快照还原', group: '系统管理' },
   { key: '/tokens', label: '个人中心', desc: '资料、设置、备份与存储治理', group: '系统管理' },
   { key: '/model-config', label: '模型配置', desc: '接入自有模型服务（需管理权限）', group: '系统管理' },
 ];

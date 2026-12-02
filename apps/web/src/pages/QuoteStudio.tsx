@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { App as AntApp, Button, Card, Empty, Grid, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Space, Switch, Table, Tag, Tooltip, Typography, theme } from 'antd';
 import type { TableColumnType, TableColumnsType } from 'antd';
 import {
@@ -140,6 +141,8 @@ interface QuoteDetail {
   revision: number;
   priceMode: string;
   currency: string;
+  /** 关联的接单线索；null = 独立报价单 */
+  orderId: string | null;
   items: QuoteItemRow[];
   fees: QuoteFeeRow[];
   totals: QuoteTotals;
@@ -731,6 +734,10 @@ export function QuoteStudio(): ReactNode {
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState('');
 
+  /** 从接单页「进入报价」带来：建单时带上 orderId，报价单与线索从此可互相反查 */
+  const [searchParams] = useSearchParams();
+  const linkOrderId = searchParams.get('orderId') ?? undefined;
+
   /** 非草稿（已定稿/已作废）一律只读：定稿后客户手里已有一份，行价不能再悄悄变 */
   const readOnly = !!quote && quote.status !== 'draft';
   const editable = canWrite && !readOnly;
@@ -738,6 +745,20 @@ export function QuoteStudio(): ReactNode {
   useEffect(() => {
     api<Product[]>('/api/products').then(setProducts).catch((e) => message.error((e as Error).message));
   }, [message]);
+
+  // 从接单进入：先把线索的客户与项目回填到抬头，只填空位，不覆盖用户已输入的内容
+  useEffect(() => {
+    if (!linkOrderId) return;
+    let alive = true;
+    api<{ customer: string; community: string; layout: string }>(`/api/orders/${linkOrderId}`)
+      .then((o) => {
+        if (!alive) return;
+        setCustomer((c) => c || o.customer || '');
+        setProject((p) => p || [o.community, o.layout].filter(Boolean).join(' ') || o.customer || '');
+      })
+      .catch((e) => message.error((e as Error).message));
+    return () => { alive = false; };
+  }, [linkOrderId, message]);
 
   const addProduct = (product: Product): void => {
     if (!editable) {
@@ -973,6 +994,16 @@ export function QuoteStudio(): ReactNode {
     });
   };
 
+  /** 新建入参：从接单进入时带上 orderId，并把页面上已回填的抬头一起落库 */
+  const newQuoteBody = (): Record<string, unknown> => ({
+    priceMode: mode,
+    ...(linkOrderId ? {
+      orderId: linkOrderId,
+      ...(project.trim() ? { title: project.trim() } : {}),
+      ...(customer.trim() ? { customerName: customer.trim() } : {}),
+    } : {}),
+  });
+
   const createQuote = async (): Promise<void> => {
     if (!canWrite) {
       message.warning('当前账号没有新建报价单的权限（quote:write）');
@@ -982,7 +1013,7 @@ export function QuoteStudio(): ReactNode {
     try {
       const d = await api<QuoteDetail>('/api/quotes', {
         method: 'POST',
-        body: JSON.stringify({ priceMode: mode }),
+        body: JSON.stringify(newQuoteBody()),
       });
       applyDetail(d);
       message.success(`已新建报价单 ${d.quoteNo}`);
@@ -1057,7 +1088,7 @@ export function QuoteStudio(): ReactNode {
     try {
       let q = quote;
       if (!q) {
-        q = await api<QuoteDetail>('/api/quotes', { method: 'POST', body: JSON.stringify({ priceMode: mode }) });
+        q = await api<QuoteDetail>('/api/quotes', { method: 'POST', body: JSON.stringify(newQuoteBody()) });
       }
       const title = project.trim();
       const customerName = customer.trim();
@@ -1577,6 +1608,7 @@ export function QuoteStudio(): ReactNode {
             <Tag color={QUOTE_STATUS_COLOR[quote?.status ?? 'draft']} style={{ marginInlineEnd: 0 }}>
               {QUOTE_STATUS_TEXT[quote?.status ?? 'draft']}
             </Tag>
+            {(quote ? quote.orderId : linkOrderId) ? <Tag color="purple" style={{ marginInlineEnd: 0 }}>关联接单</Tag> : null}
             {quote ? <Text type="secondary" style={{ fontSize: 12 }}>修订 {quote.revision} 次 · 更新于 {quote.updatedAt?.replace('T', ' ').slice(0, 16)}</Text> : null}
             {dirty ? <Tag color="orange" style={{ marginInlineEnd: 0 }}>有未保存的修改</Tag> : <Text type="secondary" style={{ fontSize: 12 }}>已与服务端一致</Text>}
             {!canWrite ? <Tag style={{ marginInlineEnd: 0 }}>只读账号</Tag> : null}

@@ -184,7 +184,8 @@ model AuditLog {
   path          String?
   statusCode    Int?
   /**
-   * 请求体的 SHA-256 摘要（不存明文：正文可能含客户信息与提示词）
+   * 请求体的 SHA-256 摘要，取前 128 位（32 位十六进制）。
+   * 不存明文：正文可能含客户信息与提示词；截断口径见 audit.interceptor.ts 的 hashPayload。
    */
   payloadDigest String?
   /**

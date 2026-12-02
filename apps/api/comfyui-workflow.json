@@ -16,7 +16,7 @@
   },
   "4": {
     "class_type": "CheckpointLoaderSimple",
-    "inputs": { "ckpt_name": "v1-5-pruned-emaonly.safetensors" }
+    "inputs": { "ckpt_name": "your-model.safetensors" }
   },
   "5": {
     "class_type": "EmptyLatentImage",

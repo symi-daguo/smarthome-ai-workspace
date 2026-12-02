@@ -125,6 +125,43 @@ const ROLE_DEFS: { key: string; name: string; scope: 'PLATFORM' | 'TENANT'; perm
 
 
 
+/**
+ * 账本与余额守恒校准。
+ *
+ * 不变的约定：任何时刻 `Tenant.tokenBalance === Σ TokenLedger.delta` ——
+ * 余额是账本的物化结果，额度页的「总额度 / 已使用 / 剩余」全都由它推导。
+ *
+ * 历史问题：平台租户建行时直接写了 `tokenBalance: 100000`，却没有对应的
+ * TokenLedger 发放记录，于是余额 99100 配账本合计 600，三个数字互相矛盾。
+ * 建行时补一笔 GRANT 是根治；对已经漂移的存量数据，这里按差额补一笔「期初校准」，
+ * 让守恒关系重新成立。幂等：差额为 0 时不写任何行，容器每次启动跑 seed 不会累积假账。
+ */
+async function reconcileLedgerWithBalance(prisma: PrismaClient, tenantId: string): Promise<void> {
+  const [tenant, ledger] = await Promise.all([
+    prisma.tenant.findUnique({ where: { id: tenantId }, select: { tokenBalance: true } }),
+    prisma.tokenLedger.aggregate({ where: { tenantId }, _sum: { delta: true } }),
+  ]);
+  if (!tenant) return;
+  const ledgerTotal = ledger._sum.delta ?? 0;
+  const gap = tenant.tokenBalance - ledgerTotal;
+  if (gap === 0) return;
+  await prisma.tokenLedger.create({
+    data: {
+      tenantId,
+      delta: gap,
+      // 差额为正说明历史上少记了发放（建租户时直接写余额）；为负则是多记，
+      // 用 CONSUME 表示「账本侧的冲减」，不伪装成一次真实消耗。
+      reason: gap > 0 ? 'GRANT' : 'CONSUME',
+      meta: {
+        note: '期初额度校准：使账本合计与余额一致',
+        ledgerTotalBefore: ledgerTotal,
+        tokenBalance: tenant.tokenBalance,
+      },
+    },
+  });
+  console.log(`seed: 校准平台租户额度账本 tenant=${tenantId} gap=${gap}（原合计 ${ledgerTotal} → ${tenant.tokenBalance}）`);
+}
+
 export async function main(deps: SeedDeps): Promise<void> {
   const { prisma, phone, password } = deps;
   for (const action of PERMISSIONS) {
@@ -173,6 +210,7 @@ export async function main(deps: SeedDeps): Promise<void> {
       data: { tenantId: platformTenant.id, delta: 100_000 - platformTenant.tokenBalance, reason: 'GRANT', meta: { note: '演示额度初始化' } },
     });
   }
+  await reconcileLedgerWithBalance(prisma, platformTenant.id);
 
   for (const def of ROLE_DEFS) {
     const role = await prisma.role.upsert({

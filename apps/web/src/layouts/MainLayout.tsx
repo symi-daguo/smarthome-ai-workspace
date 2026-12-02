@@ -345,6 +345,7 @@ export function MainLayout(): ReactNode {
       // 个人中心人人可见；团队与接入要成员管理权、模型配置要平台配置权（开源自部署默认 tenant_admin 即有）
       group('g-system', SIDEBAR_GROUP_LABELS.system, [
         { key: '/team', icon: <TeamOutlined />, label: '团队与接入' },
+        { key: '/audit', icon: <AuditOutlined />, label: '审计与快照' },
         { key: '/tokens', icon: <WalletOutlined />, label: '个人中心' },
         { key: '/model-config', icon: <ThunderboltOutlined />, label: '模型配置' },
       ]),
@@ -373,7 +374,7 @@ export function MainLayout(): ReactNode {
     // 平面图板块有两条路径：/floorplan（专门板块）与 /device-layout（旧书签与百宝箱入口），
     // 两者是同一个编辑器，选中态要统一指向板块入口。
     if (p.startsWith('/floorplan') || p.startsWith('/device-layout')) return '/floorplan';
-    for (const k of ['/agents', '/canvas', '/image', '/video', '/plan', '/order', '/biography', '/treasure', '/products', '/knowledge', '/works', '/benchmark', '/content', '/team', '/tokens', '/model-config', '/lighting', '/lighting-diagnosis', '/feedback', '/quota', '/page-images']) {
+    for (const k of ['/agents', '/canvas', '/image', '/video', '/plan', '/order', '/biography', '/treasure', '/products', '/knowledge', '/works', '/benchmark', '/content', '/team', '/audit', '/tokens', '/model-config', '/lighting', '/lighting-diagnosis', '/feedback', '/quota', '/page-images']) {
       if (p.startsWith(k)) return k;
     }
     return '/';

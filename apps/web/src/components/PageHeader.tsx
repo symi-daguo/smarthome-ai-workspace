@@ -25,7 +25,20 @@ export function PageHeader({ title, description, extra }: { title: string; descr
           </Paragraph>
         ) : null}
       </div>
-      {extra ? <div style={{ flex: 'none' }}>{extra}</div> : null}
+      {extra ? (
+        <div
+          style={{
+            flex: '1 1 auto',
+            minWidth: 0,
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'flex-end',
+            gap: 8,
+          }}
+        >
+          {extra}
+        </div>
+      ) : null}
     </div>
   );
 }

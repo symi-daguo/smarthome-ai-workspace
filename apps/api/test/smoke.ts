@@ -1734,6 +1734,15 @@ async function main(): Promise<void> {
   // 后续用例统一换用新密码签发的 token
   authA = { headers: { Authorization: `Bearer ${relogin.body.token}` } };
   await request(base, '/api/admin/model-config/chat', { ...authA, method: 'DELETE' });
+  {
+    // 恢复 .env 默认后，当前生效配置不再等于任何方案快照；
+    // 若方案仍标记「当前使用」，首页会显示「方案名 + 实际 env 模型」的矛盾组合。
+    const profilesAfterReset = await request<{ name: string; active: boolean }[]>(base, '/api/admin/model-config/profiles', authA);
+    check(
+      '恢复 .env 默认后不再有方案被标记当前',
+      profilesAfterReset.status === 200 && !profilesAfterReset.body.some((p) => p.active),
+    );
+  }
 
   // ---------- 改登录手机号（本人操作，不校验旧密码） ----------
   // 紧挨改密断言：两者共用「自增 tokenVersion → 旧会话立即失效」这一条机制，

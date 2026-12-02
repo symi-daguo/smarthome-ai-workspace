@@ -767,7 +767,7 @@ export function DeviceLayout(): ReactNode {
             上传户型平面图，从产品库点选设备布点，拖拽微调位置，导出标注图纸与设备清单{planId ? '，并挂接到当前方案的空间动线页' : ''}。
           </Text>
         </div>
-        <Space>
+        <Space wrap>
           <Segmented
             value={mode}
             onChange={(v) => { setMode(v as Mode); setPending(null); }}
@@ -777,7 +777,7 @@ export function DeviceLayout(): ReactNode {
               { label: 'WiFi 热力', value: 'wifi' },
             ]}
           />
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} style={{ width: 220 }} prefix={<Text type="secondary" style={{ fontSize: 12 }}>图纸名</Text>} />
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} style={{ width: 220, maxWidth: '100%' }} prefix={<Text type="secondary" style={{ fontSize: 12 }}>图纸名</Text>} />
           {mode === 'wifi' && <Button onClick={() => setGuideOpen(true)}>使用引导</Button>}
           {planId && <Button onClick={() => navigate(`/plan?id=${planId}`)}>返回方案</Button>}
         </Space>

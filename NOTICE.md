@@ -1,11 +1,26 @@
-# 开源说明
+# 许可与第三方说明
 
-本项目以 **MIT 许可**免费开源（见 [LICENSE](./LICENSE)），供伙伴自部署使用。
+本项目**源码公开**，采用 **[PolyForm Noncommercial License 1.0.0](./LICENSE)**：
+个人、伙伴等任何**非商业用途**均可免费使用、修改、分发；**禁止任何商业用途**。
+商业使用须事先取得著作权人的书面授权。
+
+> 说明：PolyForm Noncommercial 是「源码公开（source-available）」许可，不是 OSI 认可的开源许可。
+> 「免费」指使用不收费，不等于可以商用。
 
 ## 部署定位
 
-开源自部署，**注册即租户管理员、默认最高权限**：模型配置、额度发放、成员管理均可自助操作。
+源码公开、可自部署，**注册即租户管理员、默认最高权限**：模型配置、额度发放、成员管理均可自助操作。
 本项目不设付费墙、不做功能锁定（不设会员分级，这是刻意的定位差异）。
+
+## 免责声明
+
+- 本项目按「现状」（AS IS）提供，**不提供任何明示或默示的担保**，包括但不限于适销性、
+  特定用途适用性与不侵权担保。
+- 使用者自行承担使用、部署、二次开发与合规责任；因使用本项目产生的任何直接或间接损失，
+  著作权人不承担责任。
+- 本项目**不含任何第三方 logo、商标或品牌素材**。文档、示例数据与界面中出现的产品或平台名称，
+  仅用于描述兼容性或使用场景，不表示任何隶属、代理或合作关系。
+- 涉及支付、医疗、金融等受监管场景时，使用者须自行确认并满足适用的法律法规与行业要求。
 
 ## 独立实现声明
 
@@ -13,11 +28,11 @@
 
 - **未取用任何第三方源代码**；
 - **未使用第三方图片、图标、文案、商标等素材**——`apps/web/public/images/` 下所有图片均为
-  本项目自行 AI 生成或自行绘制；
+  本项目自行 AI 生成或自行绘制，制作口径见该目录的 [README](./apps/web/public/images/README.md)；
 - 全部实现为自有代码，自有视觉体系（靛蓝主色 + 自有阴影/转角体系），不含他人品牌标识与配色。
 
 > 这一点不是口头承诺：仓库里跑得起来的
-> **`pnpm check:brand`** 会扫每一个已跟踪文件，查第三方商标标记、公司名、
+> **`pnpm check:brand`** 会扫每一个交付文件，查第三方商标标记、公司名、
 > 本机绝对路径链接与未登记的外链域名；新增域名必须人工确认后才能加白名单。
 > 完整证据与核查方法见 [COMPLIANCE.md](./COMPLIANCE.md)。
 
@@ -26,16 +41,18 @@
 
 ## 第三方依赖
 
-全部依赖均为宽松许可，与 MIT 兼容：
+本项目自身采用 PolyForm Noncommercial 1.0.0，**不改变第三方依赖的授权**：
+各依赖仍适用其原始许可，授权来自其各自权利人。直接依赖（生产 34 个 + 构建期）许可全部为宽松许可：
 
 | 许可 | 主要依赖 |
 |---|---|
-| MIT | NestJS、React、Ant Design、Vite、Prisma CLI、zod、pg、argon2、exceljs、pptxgenjs、dayjs、react-router-dom、ws |
-| Apache-2.0 | pdfjs-dist、Prisma Client、Prisma CLI、reflect-metadata、rxjs |
+| MIT | NestJS、React、Ant Design、Vite（构建期）、zod、pg、argon2、exceljs、pptxgenjs、dayjs、react-router-dom |
+| Apache-2.0 | pdfjs-dist、Prisma Client、Prisma CLI、reflect-metadata、rxjs、@mozilla/readability |
 | BSD-2-Clause | mammoth |
 | ISC | lucide |
+| MIT 或 GPL-3.0-or-later（双许可，本项目取 MIT 一支） | jszip |
 
-无 GPL / AGPL / SSPL / 商业限制类依赖。
+无 GPL / AGPL / SSPL 依赖被实际采用。Apache-2.0 组件的 NOTICE 与许可声明随包保留。
 
 ## 数据与密钥
 

@@ -173,7 +173,7 @@ export function VideoStudio(): ReactNode {
       <Title level={3} style={{ marginBottom: 4 }}>AI 视频生成</Title>
       <Text type="secondary">上传首帧图做图生视频，或直接文字描述生成 5 秒 / 10 秒动态视频</Text>
 
-      <div style={{ display: 'flex', gap: 20, marginTop: 20, alignItems: 'flex-start' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, marginTop: 20, alignItems: 'flex-start' }}>
         <div style={{ flex: '1 1 46%', minWidth: 320 }}>
           {/* ① 首帧 */}
           <div

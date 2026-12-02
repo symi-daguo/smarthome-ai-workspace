@@ -198,7 +198,13 @@ export function AgentMarket(): ReactNode {
           marginBottom: 20,
         }}
       >
-        <Title level={3} style={{ margin: 0, marginRight: 16 }}>{category === '我的智能体' ? '我的智能体' : '全部智能体'}</Title>
+        <Title level={3} style={{ margin: 0, marginRight: 16 }}>
+          {category === '全部'
+            ? '全部智能体'
+            : category === '我的智能体' || category === '常用'
+              ? category
+              : `${category}智能体`}
+        </Title>
         {[...AGENT_CATEGORIES, '常用'].map((c) => {
           const active = category === c;
           return (

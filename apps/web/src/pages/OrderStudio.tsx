@@ -1,6 +1,7 @@
 import {
   CheckCircleOutlined,
   DeleteOutlined,
+  EditOutlined,
   HistoryOutlined,
   PlusOutlined,
   RobotOutlined,
@@ -39,7 +40,7 @@ import { newRequestId } from '../lib/request-id';
 import { PageHeader } from '../components/PageHeader';
 import {
   NEED_OPTIONS, RENO_STAGES, SCENES, SYSTEMS,
-  RENO_STAGE_LABEL, sceneLabels, systemSummary,
+  RENO_STAGE_LABEL, areaText, normalizeArea, sceneLabels, systemSummary,
   type SystemsMap,
 } from '../lib/orderIntake';
 import { BRAND_GRADIENT, pageContainerStyle } from '../theme/tokens';
@@ -203,6 +204,8 @@ export function OrderStudio(): ReactNode {
   const [current, setCurrent] = useState<Order | null>(null);
   const [step, setStep] = useState(0);
   const [newOpen, setNewOpen] = useState(false);
+  /** 非空 = 弹窗在编辑这条线索（PATCH），空 = 新建（POST） */
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [intakeText, setIntakeText] = useState('');
   const [intakeLoading, setIntakeLoading] = useState(false);
   const [intake, setIntake] = useState<IntakeResult | null>(null);
@@ -255,7 +258,7 @@ export function OrderStudio(): ReactNode {
       // 结构化字段一并回填：AI 解析出的场景/系统三态/预算上下限直接落到表单，
       // 销售在此基础上核对修改，而不是解析完还得手敲一遍。
       form.setFieldsValue({
-        customer: r.customer, phone: r.phone, community: r.community, area: r.area,
+        customer: r.customer, phone: r.phone, community: r.community, area: normalizeArea(r.area),
         layout: r.layout, budget: r.budget, ecosystem: r.ecosystem, needs: r.needs,
         renoStage: r.renoStage, moveInDate: r.moveInDate, city: r.city, district: r.district,
         address: r.address, store: r.store, residents: r.residents,
@@ -281,10 +284,55 @@ export function OrderStudio(): ReactNode {
     for (const s of SYSTEMS) systems[s.value] = { need: 'maybe', area: '', detail: '' };
     form.setFieldsValue({ renoStage: 'undecided', scenes: [], systems });
     setIntake(null);
+    setEditingId(null);
     setNewOpen(true);
   };
 
-  const createOrder = async (): Promise<void> => {
+  /** 编辑客户档案：把库里这一条完整回填进同一个表单，保存走 PATCH /api/orders/:id */
+  const openEdit = (): void => {
+    if (!current) return;
+    form.resetFields();
+    const systems: SystemsMap = {};
+    for (const s of SYSTEMS) {
+      const e = current.systems?.[s.value];
+      systems[s.value] = { need: e?.need ?? 'maybe', area: e?.area ?? '', detail: e?.detail ?? '' };
+    }
+    form.setFieldsValue({
+      customer: current.customer,
+      phone: current.phone,
+      community: current.community,
+      area: normalizeArea(current.area),
+      layout: current.layout,
+      renoStage: current.renoStage || 'undecided',
+      moveInDate: current.moveInDate,
+      city: current.city,
+      district: current.district,
+      address: current.address,
+      store: current.store,
+      ecosystem: current.ecosystem,
+      residents: current.residents,
+      priority1: current.priority1,
+      priority2: current.priority2,
+      priority3: current.priority3,
+      exclusions: current.exclusions,
+      habits: current.habits,
+      nightHabits: current.nightHabits,
+      devicePrefs: current.devicePrefs,
+      scenes: current.scenes ?? [],
+      systems,
+      budgetMin: current.budgetMin || undefined,
+      budgetMax: current.budgetMax || undefined,
+      budgetScope: current.budgetScope,
+      budget: current.budget,
+      needs: current.needs,
+    });
+    setIntakeText(current.rawInput ?? '');
+    setIntake(null);
+    setEditingId(current.id);
+    setNewOpen(true);
+  };
+
+  const saveOrder = async (): Promise<void> => {
     let values: Record<string, unknown>;
     try {
       values = await form.validateFields();
@@ -303,24 +351,27 @@ export function OrderStudio(): ReactNode {
         detail: e.detail ?? '',
       };
     }
+    const payload = {
+      ...values,
+      area: normalizeArea(values.area),
+      systems,
+      budgetMin: values.budgetMin || 0,
+      budgetMax: values.budgetMax || 0,
+      rawInput: intakeText,
+    };
     try {
-      const o = await api<Order>('/api/orders', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...values,
-          systems,
-          budgetMin: values.budgetMin || 0,
-          budgetMax: values.budgetMax || 0,
-          rawInput: intakeText,
-        }),
+      const o = await api<Order>(editingId ? `/api/orders/${editingId}` : '/api/orders', {
+        method: editingId ? 'PATCH' : 'POST',
+        body: JSON.stringify(payload),
       });
       setNewOpen(false);
+      setEditingId(null);
       form.resetFields();
       setIntake(null);
       setIntakeText('');
       await reload();
       await openOrder(o.id);
-      message.success('接待线索已创建');
+      message.success(editingId ? '客户档案已更新' : '接待线索已创建');
     } catch (e) {
       message.error((e as Error).message);
     }
@@ -497,7 +548,7 @@ export function OrderStudio(): ReactNode {
                           <Text type="secondary" style={{ fontSize: 11 }}>{fmtTime(o.updatedAt)}</Text>
                         </div>
                         <Text type="secondary" style={{ fontSize: 12 }} ellipsis>
-                          {[o.community, o.area && `${o.area}㎡`, o.budget].filter(Boolean).join(' · ') || o.needs.slice(0, 20) || '待补充需求'}
+                          {[o.community, areaText(o.area), o.budget].filter(Boolean).join(' · ') || o.needs.slice(0, 20) || '待补充需求'}
                         </Text>
                       </div>
                     ))}
@@ -523,9 +574,12 @@ export function OrderStudio(): ReactNode {
                     <Tag color={STATUS_COLORS[current.status]}>{STATUS_LABELS[current.status]}</Tag>
                     {current.planId ? <Tag color="purple" icon={<CheckCircleOutlined />}>已挂方案</Tag> : null}
                   </Space>
-                  <Popconfirm title="删除该接待线索？" onConfirm={() => void removeOrder(current.id)}>
-                    <Button danger type="text" size="small" icon={<DeleteOutlined />}>删除</Button>
-                  </Popconfirm>
+                  <Space size={4}>
+                    <Button type="text" size="small" icon={<EditOutlined />} onClick={openEdit}>编辑档案</Button>
+                    <Popconfirm title="删除该接待线索？" onConfirm={() => void removeOrder(current.id)}>
+                      <Button danger type="text" size="small" icon={<DeleteOutlined />}>删除</Button>
+                    </Popconfirm>
+                  </Space>
                 </div>
                 <Steps
                   size="small"
@@ -574,7 +628,7 @@ export function OrderStudio(): ReactNode {
                 <Descriptions size="small" column={isWide ? 3 : 1} items={[
                   { key: '1', label: '电话', children: current.phone || '-' },
                   { key: '2', label: '小区', children: current.community || '-' },
-                  { key: '3', label: '面积/户型', children: `${current.area || '-'} ${current.layout}` },
+                  { key: '3', label: '面积/户型', children: `${areaText(current.area) || '-'} ${current.layout}` },
                   { key: '4', label: '装修阶段', children: RENO_STAGE_LABEL[current.renoStage] ?? '-' },
                   { key: '5', label: '预计入住', children: current.moveInDate || '-' },
                   { key: '6', label: '城市/区县', children: [current.city, current.district].filter(Boolean).join(' ') || '-' },
@@ -663,6 +717,7 @@ export function OrderStudio(): ReactNode {
                     {current.status !== 'lost' && current.status !== 'won' ? <Button danger onClick={markLost}>失单</Button> : null}
                     {current.status === 'lost' ? <Button onClick={() => void moveTo('new')}>重新激活</Button> : null}
                     {current.planId ? <Button onClick={() => navigate(`/plan?id=${current.planId}`)}>查看挂接方案</Button> : null}
+                    <Button onClick={() => navigate(`/quote?orderId=${encodeURIComponent(current.id)}`)}>进入报价</Button>
                   </Space>
                 </Space>
               </Card>
@@ -715,28 +770,32 @@ export function OrderStudio(): ReactNode {
       {/* 新接待弹窗：AI 解析 + 结构化建档
           分区顺序按接待表单：客户与房屋 → 生活需求 → 体验场景 → 系统范围与预算。 */}
       <Modal
-        title="开始新接待"
+        title={editingId ? '编辑客户档案' : '开始新接待'}
         open={newOpen}
-        onCancel={() => setNewOpen(false)}
+        onCancel={() => { setNewOpen(false); setEditingId(null); }}
         width={isWide ? 1000 : '92vw'}
-        okText={intake ? '保存线索' : '直接保存'}
-        onOk={() => void createOrder()}
+        okText={editingId ? '保存修改' : intake ? '保存线索' : '直接保存'}
+        onOk={() => void saveOrder()}
       >
-        <Alert type="info" showIcon style={{ marginBottom: 12 }} title="把客户微信原话、电话纪要等原始描述粘贴进来，AI 自动解析成结构化档案（含体验场景、系统范围、预算上下限）并推荐关注品类。" />
-        <TextArea rows={3} value={intakeText} onChange={(e) => setIntakeText(e.target.value)} placeholder="例：王先生，东湖玖章 128㎡ 四室两厅，预算 3 万左右，想做米家全屋智能，重点客厅灯光+主卧窗帘+全屋 WiFi 覆盖，下月开工…" maxLength={4000} />
-        <Space style={{ margin: '10px 0' }}>
-          <Button icon={<RobotOutlined />} loading={intakeLoading} onClick={() => void runIntake()} style={{ background: BRAND_GRADIENT, border: 'none', color: '#fff' }}>AI 解析建档</Button>
+        {!editingId ? (
+          <>
+            <Alert type="info" showIcon style={{ marginBottom: 12 }} title="把客户微信原话、电话纪要等原始描述粘贴进来，AI 自动解析成结构化档案（含体验场景、系统范围、预算上下限）并推荐关注品类。" />
+            <TextArea rows={3} value={intakeText} onChange={(e) => setIntakeText(e.target.value)} placeholder="例：王先生，东湖玖章 128㎡ 四室两厅，预算 3 万左右，想做米家全屋智能，重点客厅灯光+主卧窗帘+全屋 WiFi 覆盖，下月开工…" maxLength={4000} />
+            <Space style={{ margin: '10px 0' }}>
+              <Button icon={<RobotOutlined />} loading={intakeLoading} onClick={() => void runIntake()} style={{ background: BRAND_GRADIENT, border: 'none', color: '#fff' }}>AI 解析建档</Button>
 
-          {intakeLoading ? <Text type="secondary">正在解析…</Text> : null}
-        </Space>
-        {intake ? (
-          <Alert
-            type="success"
-            showIcon
-            style={{ marginBottom: 12 }}
-            title={`推荐关注：${intake.categories.map((c) => CATEGORY_NAMES[c] ?? c).join('、') || '未识别'}`}
-            description={intake.products.length ? <Space wrap size={4} style={{ marginTop: 4 }}>{intake.products.slice(0, 8).map((p) => <Tag key={p.id}>{p.name} ¥{p.priceMin}-{p.priceMax}</Tag>)}</Space> : null}
-          />
+              {intakeLoading ? <Text type="secondary">正在解析…</Text> : null}
+            </Space>
+            {intake ? (
+              <Alert
+                type="success"
+                showIcon
+                style={{ marginBottom: 12 }}
+                title={`推荐关注：${intake.categories.map((c) => CATEGORY_NAMES[c] ?? c).join('、') || '未识别'}`}
+                description={intake.products.length ? <Space wrap size={4} style={{ marginTop: 4 }}>{intake.products.slice(0, 8).map((p) => <Tag key={p.id}>{p.name} ¥{p.priceMin}-{p.priceMax}</Tag>)}</Space> : null}
+              />
+            ) : null}
+          </>
         ) : null}
         <Form form={form} layout="vertical">
           {/* —— 客户与房屋 —— */}

@@ -39,8 +39,8 @@ const AUDIT_PURGE_EVERY = 500;
  * 记什么：
  *   - 谁（actorId + actorKind：人点的还是机器跑的）
  *   - 在什么时间、哪个接口、什么方法、返回什么状态码、耗时多久
- *   - 请求体的 SHA-256 摘要 —— 能证明「当时发出去的到底是什么」，
- *     又不用把客户信息和提示词原文存进审计表
+ *   - 请求体的 SHA-256 摘要（取前 128 位，即 32 位十六进制）—— 能证明
+ *     「当时发出去的到底是什么」，又不用把客户信息和提示词原文存进审计表
  *   - X-Request-Id：客户端自带，用来把一串动作串成一次任务
  *
  * 不记请求体原文是刻意的：报价单和接单记录里全是客户姓名电话。
@@ -192,7 +192,15 @@ function statusOf(e: unknown): number {
   return 500;
 }
 
-function hashPayload(body: unknown): string | null {  if (body === undefined || body === null) return null;
+/**
+ * 请求体摘要：SHA-256 的前 128 位（32 位十六进制）。
+ *
+ * 为什么要截断：审计表每行都会被长期保留，完整 64 位hex 相比 32 位没有额外的
+ * 防碰撞收益（128 位已远超需要），却让每行多占一倍存储与表格列宽。口径就统一成
+ * 「SHA-256 前 128 位」，schema 注释与前端展示都按这个说法，不再写含糊的「SHA-256」。
+ */
+function hashPayload(body: unknown): string | null {
+  if (body === undefined || body === null) return null;
   try {
     return createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 32);
   } catch {

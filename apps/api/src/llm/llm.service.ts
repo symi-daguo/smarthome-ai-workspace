@@ -268,7 +268,9 @@ export class LlmService {
           model,
           messages,
           temperature: 0.3,
-          max_tokens: input.maxTokens ?? 512,
+          // 默认 4096：工作是默认模型（MiniMax-M3.1-Flash）属于推理模型，思考 token 也占
+          // max_tokens 预算；给 512 时思考就吃掉 511，正文为空直接 503（实测）。
+          max_tokens: input.maxTokens ?? 4096,
         }),
       },
       input.timeoutMs ?? UPSTREAM_TIMEOUT_MS.llm,

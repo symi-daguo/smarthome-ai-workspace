@@ -546,6 +546,7 @@ export function TeamPage(): ReactNode {
           size="small"
           pagination={false}
           dataSource={human}
+          scroll={{ x: 760 }}
           locale={{ emptyText: <Empty description="还没有成员，点右上角「新建成员」" /> }}
           columns={[
             {
@@ -614,6 +615,7 @@ export function TeamPage(): ReactNode {
             size="small"
             pagination={false}
             dataSource={svcs}
+            scroll={{ x: 640 }}
             columns={[
               { title: '名称', dataIndex: 'name', render: (v: string) => <Text strong>{v}</Text> },
               { title: '账号', dataIndex: 'phone', render: (v: string) => <Text type="secondary" style={{ fontSize: 12 }}>{v}</Text> },
@@ -646,6 +648,7 @@ export function TeamPage(): ReactNode {
               size="small"
               pagination={false}
               dataSource={keys}
+              scroll={{ x: 640 }}
               columns={[
                 { title: '名称', dataIndex: 'name' },
                 { title: '前缀', dataIndex: 'prefix', render: (v: string) => <Text code>{v}</Text> },

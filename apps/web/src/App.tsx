@@ -11,6 +11,7 @@ import { MainLayout } from './layouts/MainLayout';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { TokenCenter } from './pages/TokenCenter';
+import { AuditCenter } from './pages/AuditCenter';
 import { TeamPage } from './pages/TeamPage';
 import { ModelConfig } from './pages/ModelConfig';
 import { ContentExtract } from './pages/ContentExtract';
@@ -75,6 +76,7 @@ const PAGES: { path: string; element: ReactNode }[] = [
   { path: 'works', element: <MyAssets /> },
   { path: 'content', element: <ContentExtract /> },
   { path: 'team', element: <TeamPage /> },
+  { path: 'audit', element: <AuditCenter /> },
   { path: 'tokens', element: <TokenCenter /> },
   { path: 'model-config', element: <ModelConfig /> },
 ];

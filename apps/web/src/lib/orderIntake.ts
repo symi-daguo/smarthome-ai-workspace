@@ -76,6 +76,23 @@ export function systemSummary(systems: unknown): { yes: string[]; maybe: string[
   return { yes, maybe };
 }
 
+/**
+ * 面积口径：库里只存数字与单位以外的文本，单位由展示层统一补一次。
+ * 接单入口允许人直接粘贴「128㎡」，不剥掉的话列表再拼一次会变成「128㎡㎡」。
+ */
+export function normalizeArea(raw: unknown): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/\s*(㎡|m²|m2|平米)\s*$/i, '')
+    .trim();
+}
+
+/** 展示面积：空值不补单位，其余统一补「㎡」 */
+export function areaText(raw: unknown): string {
+  const n = normalizeArea(raw);
+  return n ? `${n}㎡` : '';
+}
+
 /** 详情页把场景 key 渲染成标签 */
 export function sceneLabels(scenes: unknown): string[] {
   if (!Array.isArray(scenes)) return [];

@@ -808,11 +808,36 @@ export class MediaService {
 
   /**
    * 文件流读取解析：本租户资产直接放行；
+   * 已软删但本租户方案/图纸仍在引用的，按「引用即仍可读」放行；
    * 公共产品图（被任一启用产品 imageUrl 引用）跨租户可读——公共库对所有租户展示，其产品图天然是公开资产
    */
   async resolveReadable(tenantId: string, id: string) {
     const asset = await this.prisma.mediaAsset.findFirst({ where: { id, tenantId, deletedAt: null } });
     if (asset) return asset;
+    // 历史数据里存在「素材已软删、方案仍保存着 assetId」的情况（删除动作发生在引用保护之前）。
+    // 文件还在磁盘上，方案页与点位页照旧按这个 id 取图；此时若还按 deletedAt 过滤，
+    // 用户看到的就是一张永远修不好的裂图——引用还在，删也删不掉，只能手动重传覆盖。
+    // 所以只要本租户的方案/图纸仍引用它，就继续允许读取；其他入口（列表、详情）仍按已删隐藏。
+    const [planRef, layoutRef] = await Promise.all([
+      this.prisma.planProject.findFirst({
+        where: {
+          tenantId,
+          OR: [
+            { floorplanAssetId: id },
+            { renderedFloorplanAssetId: id },
+            { extraFloorplanAssetIds: { has: id } },
+            { renderAssetIds: { has: id } },
+            { videoAssetIds: { has: id } },
+          ],
+        },
+        select: { id: true },
+      }),
+      this.prisma.floorplanLayout.findFirst({ where: { tenantId, mediaAssetId: id }, select: { id: true } }),
+    ]);
+    if (planRef || layoutRef) {
+      const referencedByPlan = await this.prisma.mediaAsset.findFirst({ where: { id, tenantId } });
+      if (referencedByPlan) return referencedByPlan;
+    }
     const referenced = await this.prisma.product.findFirst({ where: { active: true, imageUrl: { contains: id } } });
     if (referenced) return this.byId(id);
     throw new NotFoundException('ASSET_NOT_FOUND');

@@ -10,6 +10,7 @@ import {
   Space,
   Switch,
   Tag,
+  Tooltip,
   Typography,
   Upload,
   theme,
@@ -134,7 +135,7 @@ function ExternalKnowledgeCard(): ReactNode {
     <Card
       style={{ marginTop: 20 }}
       styles={{ body: { padding: 20 } }}
-      title={<Space><RobotOutlined style={{ color: '#5B5BF0' }} />外部知识库联动（WeKnora / Obsidian）</Space>}
+      title={<Tooltip title="外部知识库联动（WeKnora / Obsidian）"><Space><RobotOutlined style={{ color: '#5B5BF0' }} />外部知识库联动（WeKnora / Obsidian）</Space></Tooltip>}
       extra={
         <Space>
           <Switch checked={enabled} onChange={setEnabled} />
@@ -326,26 +327,43 @@ export function KnowledgeBase(): ReactNode {
             multiple
             accept=".txt,.md,.doc,.docx,.xls,.xlsx,.pdf,.html"
             showUploadList={false}
+            disabled={uploading}
             beforeUpload={(f) => {
               setFiles((prev) => [...prev, f]);
               return false;
             }}
           >
-            <Button icon={<PlusOutlined />}>选择文件</Button>
+            <Button icon={<PlusOutlined />} disabled={uploading}>选择文件</Button>
           </Upload>
           <Button
             type="primary"
-            disabled={files.length === 0}
+            disabled={files.length === 0 || uploading}
             loading={uploading}
             onClick={uploadAll}
             style={{ background: BRAND_GRADIENT, border: 'none' }}
           >
-            上传入库
+            {files.length > 0 ? `上传入库（${files.length}）` : '上传入库'}
           </Button>
         </div>
         <Text type="secondary" style={{ fontSize: 12 }}>
-          支持 txt / md / Word / PDF，可以多选，单个文件上限约 8 万字{files.length > 0 ? `；已选 ${files.length} 个文件` : ''}
+          选择文件只会加入待上传列表，点「上传入库」后才会开始解析，确认后才进入知识库；支持 txt / md / Word / PDF，可多选，单个文件上限约 8 万字
         </Text>
+        {files.length > 0 ? (
+          <div style={{ marginTop: 8 }}>
+            <Text type="secondary" style={{ fontSize: 12, marginRight: 8 }}>待上传（{files.length}）：</Text>
+            <Space wrap size={[4, 4]}>
+              {files.map((f, i) => (
+                <Tag
+                  key={`${f.name}-${i}`}
+                  closable={!uploading}
+                  onClose={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                >
+                  {f.name}
+                </Tag>
+              ))}
+            </Space>
+          </div>
+        ) : null}
       </div>
       ) : null}
 

@@ -31,6 +31,13 @@ export const IMAGE_TIMEOUT_MS = 200_000;
  * 用户看到的是"卡住"，而不是服务端那句明确的重试提示。
  */
 export const PLAN_TIMEOUT_MS = 600_000;
+/**
+ * 交付打包：服务端可能先调语音服务合成讲解音频（单次最长 300 秒），
+ * 再把 PPTX + 讲稿 + 图片包压成 zip。沿用默认 120 秒会在音频合成阶段被前端掐断，
+ * 服务端却仍在继续打包 —— 用户只看到失败，实际上产物已经生成。
+ * nginx 的 /api/plans 已放宽到 800 秒，这里取 700 秒留出代理余量。
+ */
+export const PACKAGE_TIMEOUT_MS = 700_000;
 /** 生视频：服务端轮询生成结果最长约 8 分钟 */
 export const VIDEO_TIMEOUT_MS = 700_000;
 
