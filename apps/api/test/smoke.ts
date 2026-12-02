@@ -6905,7 +6905,7 @@ async function main(): Promise<void> {
     // 这条断言的由来：README 曾写「157 条操作」，实测能力清单是 161 条；
     // 《Agent接入指南》同一组数字还漂在更早的 18 组/150 条。
     const readme = readFileSync(join(process.cwd(), '../../README.md'), 'utf8');
-    const guide = readFileSync(join(process.cwd(), '../../Agent接入指南.md'), 'utf8');
+    const guide = readFileSync(join(process.cwd(), '../../docs/usage/Agent接入指南.md'), 'utf8');
     const ops = MANIFEST_KEYS.length;
     const groups = MANIFEST.length;
     const destructive = destructiveOps().length;

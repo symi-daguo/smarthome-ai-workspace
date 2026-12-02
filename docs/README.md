@@ -1,0 +1,47 @@
+# 文档索引
+
+> 当前版本：**1.3.14** · 许可：[PolyForm Noncommercial 1.0.0](../LICENSE)（源码公开、非商业使用）
+
+根目录只保留仓库级文件（README、LICENSE、CHANGELOG、NOTICE、COMPLIANCE、AGENTS）。
+其余文档按用途收在本目录下，按「使用 / 开发 / 部署 / 合规 / 历史」分类。
+
+## 使用
+
+| 文档 | 讲什么 |
+|---|---|
+| [Agent 接入指南](usage/Agent接入指南.md) | 让 Agent 驱动本系统的完整协议：认证、权限、幂等、快照、错误处理 |
+| [项目 README](../README.md) | 功能概览、桌面版与 Docker 部署、常用操作速查 |
+
+## 开发
+
+| 文档 | 讲什么 |
+|---|---|
+| [架构与实现说明](development/架构与实现说明.md) | 功能范围、技术栈、数据模型、接口分域、安全合规与风险登记 |
+| [采集对接与讲解音频方案](development/采集对接与讲解音频-方案.md) | 采集端与工作台的接口契约、讲解音频链路与边界 |
+| [AGENTS.md](../AGENTS.md) | 面向编码 Agent 的仓库约定、门禁与实现约束 |
+
+## 部署
+
+| 文档 | 讲什么 |
+|---|---|
+| [运维手册](deployment/运维手册.md) | 日常运维、各项上限、长任务真实耗时、排障入口 |
+| [桌面打包方案](deployment/桌面打包方案.md) | 桌面端构建、签名与公证、产物体积与平台限制 |
+
+## 合规
+
+| 文档 | 讲什么 |
+|---|---|
+| [COMPLIANCE.md](../COMPLIANCE.md) | 源码公开与合规自查：第三方依赖许可、素材与品牌痕迹 |
+| [NOTICE.md](../NOTICE.md) | 许可说明、免责声明与第三方依赖声明 |
+| [LICENSE](../LICENSE) | PolyForm Noncommercial 1.0.0 许可正文 |
+| [CONTRIBUTING.md](../.github/CONTRIBUTING.md) | 贡献流程、提交前门禁与许可口径 |
+| [SECURITY.md](../.github/SECURITY.md) | 漏洞报告渠道、支持版本与部署安全基线 |
+
+## 历史
+
+| 文档 | 讲什么 |
+|---|---|
+| [历史记录索引](history/README.md) | 1.0.x–1.2.x 的迭代记录、走查记录与分析记录归档 |
+
+> 历史文档保持当时原貌，仅作追溯；当前行为以 [README](../README.md) 与
+> [CHANGELOG](../CHANGELOG.md) 为准。

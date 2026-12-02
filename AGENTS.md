@@ -227,7 +227,7 @@ uploads 卷 35 个文件 / 17.2MB（与库里的素材引用逐条对账，无�
 
 ## 桌面端（apps/desktop）
 
-方案与实测数据见《桌面打包方案.md》。门禁：
+方案与实测数据见 [桌面打包方案](docs/deployment/桌面打包方案.md)。门禁：
 
 ```bash
 pnpm --filter @app/desktop build            # tsc -> dist/

@@ -6,7 +6,7 @@
  * 与主进程隔离，且自带 Node 运行时，不需要系统装 Node。
  *
  * API 进程需要的全部环境变量在这里集中注入（端口、数据库连接串、密钥、上传目录），
- * 这就是《桌面打包方案.md》P0「抽离启动编排层」的落点：
+ * 这就是《桌面打包方案》（docs/deployment/桌面打包方案.md）P0「抽离启动编排层」的落点：
  * 桌面端不依赖任何 .env 文件，全部走进程环境。
  */
 import { utilityProcess, type UtilityProcess } from 'electron';

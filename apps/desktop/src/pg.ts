@@ -2,7 +2,7 @@
  * 内嵌 PostgreSQL 生命周期管理。
  *
  * 为什么用「真实 postgres 进程」而不是 PGlite（WASM）：
- * 《桌面打包方案.md》第三节已证伪 PGlite —— Prisma **无官方 PGlite adapter**
+ * 《桌面打包方案》（docs/deployment/桌面打包方案.md）第三节已证伪 PGlite —— Prisma **无官方 PGlite adapter**
  *（`@prisma/adapter-pglite` 在 npm registry 返回 404），
  * 而本项目用 `@prisma/adapter-pg`（TCP 驱动）。
  * 只要内嵌一个监听 127.0.0.1 的真实 postgres，**全部 Prisma 查询零改动**，
