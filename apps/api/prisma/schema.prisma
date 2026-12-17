@@ -1,0 +1,1368 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  // Prisma 7 起 schema 不再承载连接串，迁移配置见 prisma.config.ts，
+  // 运行时连接由 PrismaClient 的 driver adapter（@prisma/adapter-pg）提供
+}
+
+enum Plan {
+  BASIC
+  STANDARD
+  ENTERPRISE
+}
+
+enum Status {
+  ACTIVE
+  DISABLED
+}
+
+enum RoleScope {
+  PLATFORM
+  TENANT
+}
+
+enum TokenReason {
+  GRANT
+  CONSUME
+  RECHARGE
+  REFUND
+}
+
+enum ExtractionSource {
+  UPLOAD
+  URL
+  TRANSCRIPT
+}
+
+enum ExtractionStatus {
+  PENDING
+  EXTRACTING
+  REVIEWING
+  CONFIRMED
+  REJECTED
+  FAILED
+}
+
+model Tenant {
+  id           String   @id @default(uuid())
+  name         String
+  slug         String   @unique
+  plan         Plan     @default(BASIC)
+  status       Status   @default(ACTIVE)
+  tokenBalance Int      @default(80000)
+  // 安装调试费率（百分比）：报价清单里「安装调试费」按设备参考零售合计的百分比计取。
+  // 默认 20 —— 行业经验值是设备价的 15%~25%，20% 居中。
+  // 存在租户上而不是写死：每家门店的施工与调试成本不同，费率由门店自己定。
+  installRate  Int      @default(20)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships Membership[]
+  ledgers     TokenLedger[]
+  apiKeys     ApiKey[]
+  snapshots   ChangeSnapshot[]
+  customRoles Role[]
+}
+
+model User {
+  id               String   @id @default(uuid())
+  phone            String   @unique
+  passwordHash     String
+  displayName      String
+  // 侧栏头像底色（个人设置可改）
+  avatarColor      String?
+  // 头像图片（走既有 /api/media/uploads 上传）。空串 = 回退到 avatarColor 底色 + 姓名首字。
+  // 不新建上传端点、不引组件库：复用已有 multipart 上传与前端 compressImage。
+  avatarUrl        String    @default("")
+  // 令牌版本：改密/登出全部设备时自增，旧 JWT 内 tv 不匹配即失效
+  tokenVersion     Int      @default(0)
+  status           Status   @default(ACTIVE)
+  // 机器账号：由 Agent 服务账号接口创建，无可用密码（passwordHash 存不可登录的随机值），
+  // 只经 API Key 访问。不加这个标记就没法把「人点的操作」和「Agent 跑的操作」在审计里区分开。
+  isServiceAccount Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  memberships Membership[]
+  ledgers     TokenLedger[]
+  apiKeys     ApiKey[]
+}
+
+model Role {
+  id    String @id @default(uuid())
+  // 系统模板用可读 key（tenant_admin…）；自定义角色是机器生成的短码，界面只显示 name
+  key   String @unique
+  name  String
+  scope RoleScope
+  // true=预置模板（全局共享，改动影响所有租户）；false=本租户自定义
+  isSystem Boolean @default(true)
+  /**
+   * 自定义角色归属的租户；系统模板为 null。
+   * key 仍是全局唯一，因此自定义角色的 key 生成时带租户前缀，避免两个租户撞名。
+   */
+  tenantId   String?
+  /** 自定义角色的一句话说明：这个岗位具体干什么 */
+  description String?
+  createdAt   DateTime  @default(now())
+
+  rolePermissions RolePermission[]
+  memberships     Membership[]
+  tenant          Tenant?       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model Permission {
+  id          String  @id @default(uuid())
+  action      String  @unique
+  description String?
+
+  rolePermissions RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model Membership {
+  id        String   @id @default(uuid())
+  userId    String
+  tenantId  String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id])
+
+  @@unique([userId, tenantId])
+}
+
+model TokenLedger {
+  id        String      @id @default(uuid())
+  tenantId  String
+  userId    String?
+  delta     Int
+  reason    TokenReason
+  meta      Json?
+  createdAt DateTime    @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id])
+
+  @@index([tenantId, createdAt])
+}
+
+model AuditLog {
+  id            String    @id @default(uuid())
+  tenantId      String?
+  actorId       String?
+  action        String
+  target        String?
+  ip            String?
+  // —— 0.1.53 全量审计：此前只有 llm/layout/knowledge 三处手写记录，
+  // 报价/接单/灯光/画布/方案/智能体/反馈一条都不记，等于无法追溯。
+  // 改由全局拦截器兜底写入，下面几列支撑「谁在什么时候用哪个接口改了什么」。
+  /**
+   * /** 贯穿一次请求的链路 ID：客户端可自带 x-request-id，便于把多条日志串成一次动作
+   */
+  requestId     String?
+  /**
+   * 操作者类型：user=人在界面点的，agent=机器凭证调的
+   */
+  actorKind     ActorKind @default(USER)
+  method        String?
+  path          String?
+  statusCode    Int?
+  /**
+   * 请求体的 SHA-256 摘要，取前 128 位（32 位十六进制）。
+   * 不存明文：正文可能含客户信息与提示词；截断口径见 audit.interceptor.ts 的 hashPayload。
+   */
+  payloadDigest String?
+  /**
+   * 关联的操作前快照 ID；restore 时可据此说明「从哪个快照回滚」
+   */
+  snapshotId    String?
+  durationMs    Int?
+  ok            Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+
+  apiKeys   ApiKey[]
+  snapshots ChangeSnapshot[]
+
+  @@index([tenantId, createdAt])
+  @@index([requestId])
+  @@index([actorKind, createdAt])
+  // 1.5.5 「成员 × 时间」筛选：审计页按 actorId + 日期区间查，
+  // 复合索引才能同时吃掉 where 的两个条件与 orderBy createdAt
+  @@index([tenantId, actorId, createdAt])
+}
+
+enum ActorKind {
+  USER
+  AGENT
+  SYSTEM
+}
+
+// ---------- Agent 机器接入（0.1.53）----------
+
+/**
+ * Agent API Key。
+ * 刻意**不在库里存密钥明文或哈希**：凭证本身就是一枚用 JWT_SECRET 签名的 JWT，
+ * payload 里带 ak=本行 id。校验时按 id 查库看 revokedAt/expiresAt 即可，
+ * 因此即使数据库整体泄露也**推不出可用凭证**（拿不到 JWT_SECRET 就伪造不出来）。
+ * 吊销 = 把 revokedAt 打上时间戳，该 JWT 立即失效，与改密失效旧 token 同一条路径。
+ */
+model ApiKey {
+  id         String    @id @default(uuid())
+  tenantId   String
+  userId     String
+  name       String
+  /**
+   * 前 8 位，仅用于界面辨认，不参与校验
+   */
+  prefix     String
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  auditLog   AuditLog? @relation(fields: [auditLogId], references: [id])
+  auditLogId String?
+
+  @@index([userId])
+  @@index([tenantId])
+}
+
+/**
+ * 操作前快照：Agent 动数据之前先把该租户的相关表整成 JSON 存这里，出问题可整租户还原。
+ * 边界（重要，不要误读）：它只能还原**数据库状态**。
+ * 已经花掉的模型调用费、已经由外部 API 生成出来的图片/视频、已经发出的通知**撤不回来**。
+ * manifest 与 snapshot 详情里都显式标注了这一点，不做「万能后悔药」的暗示。
+ */
+model ChangeSnapshot {
+  id         String          @id @default(uuid())
+  tenantId   String
+  /**
+   * 由谁创建的快照（人或 Agent 服务账号）
+   */
+  actorId    String?
+  /**
+   * 人可读的标签，如「删产品前」
+   */
+  label      String
+  /**
+   * 触发原因：manual=Agent 主动打点，auto=破坏性操作自动兜底
+   */
+  trigger    SnapshotTrigger @default(MANUAL)
+  /**
+   * { 表名: 行数组 }
+   */
+  data       Json
+  /**
+   * { 表名: 行数 }，避免为了展示就要把整份 JSON 拉出来解析
+   */
+  counts     Json
+  /**
+   * 数据体字节数，用于配额提示
+   */
+  sizeBytes  Int             @default(0)
+  restoredAt DateTime?
+  createdAt  DateTime        @default(now())
+
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  auditLog   AuditLog? @relation(fields: [auditLogId], references: [id])
+  auditLogId String?
+
+  @@index([tenantId, createdAt])
+}
+
+enum SnapshotTrigger {
+  MANUAL
+  AUTO
+}
+
+// ---------- S2 内容提取管道 ----------
+
+model ExtractionJob {
+  id          String           @id @default(uuid())
+  tenantId    String
+  createdById String?
+  source      ExtractionSource
+  // UPLOAD=文件名；URL=链接；TRANSCRIPT=用户填写的纪要标题
+  sourceRef   String
+  status      ExtractionStatus @default(PENDING)
+  // 0-100 质量评分（字段完整率 70% + 置信度 30%）
+  score       Int?
+  error       String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  document     ExtractedDocument?
+  deficiencies ExtractionDeficiency[]
+  review       ReviewConfirmation?
+
+  @@index([tenantId, createdAt])
+}
+
+model ExtractedDocument {
+  id        String   @id @default(uuid())
+  jobId     String   @unique
+  tenantId  String
+  docType   String   @default("generic")
+  title     String
+  // 标准化后的正文（保留全文用于检索与审计，超长由管道截断）
+  content   String
+  confirmed Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  job    ExtractionJob    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  fields ExtractedField[]
+
+  @@index([tenantId, confirmed])
+}
+
+model ExtractedField {
+  id         String   @id @default(uuid())
+  documentId String
+  key        String
+  label      String
+  value      String
+  required   Boolean  @default(false)
+  // 0-100 抽取置信度
+  confidence Int      @default(100)
+  createdAt  DateTime @default(now())
+
+  document ExtractedDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, key])
+}
+
+model ExtractionDeficiency {
+  id        String   @id @default(uuid())
+  jobId     String
+  fieldKey  String
+  label     String
+  reason    String
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  job ExtractionJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+}
+
+model ReviewConfirmation {
+  id        String   @id @default(uuid())
+  jobId     String   @unique
+  userId    String?
+  // 用户补全后的字段快照
+  payload   Json
+  createdAt DateTime @default(now())
+
+  job ExtractionJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+}
+
+// ---------- S3 生成产物库（图片/视频本地落盘） ----------
+
+/**
+ * 提交幂等记录：同一个 clientRequestId 只允许真正执行一次。
+ *
+ * 为什么单独一张表而不是给每张业务表都加 clientRequestId 列：
+ * 扣费点有 8 处（方案 / 生图 / 生视频 / 局部重绘 / 产品 AI 批量 / 灯光问诊 /
+ * 接单接待 / 跟进建议 / 素材购买），逐表加列意味着 4~5 张表各改一遍、各写一遍抢占逻辑，
+ * 而「抢占 + 释放 + 查结果」这套流程是完全一样的。抽成一张表后，新加扣费点只需接一个服务。
+ *
+ * 已有 clientRequestId 列的表（MediaAsset / PlanProject）继续走原来的「查业务表」路径，
+ * 那里能直接返回既有产物，比查这张表更省事；本表专门覆盖那些没有合适业务行可挂的端点。
+ *
+ * 唯一约束 (tenantId, key) 是并发防线的真身：先 insert 抢占，
+ * 第二个并发请求撞唯一约束即判定为重复 —— 单纯「先查后插」在并发下会双双通过。
+ */
+model IdempotencyRecord {
+  id        String   @id @default(uuid())
+  tenantId  String
+  /** 客户端生成的提交键 */
+  key       String
+  /** 业务种类：lighting-diagnose / order-intake / product-enrich …（便于排查与分页清理） */
+  kind      String
+  /** 执行完成后回填的结果摘要；被抢占但尚未完成时为 null */
+  result    Json?
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, key], name: "idempotency_tenant_key")
+  @@index([tenantId, kind])
+}
+
+model MediaAsset {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String?
+  // image | video
+  kind      String
+  title     String
+  prompt    String   @default("")
+  // 相对 UPLOAD_DIR 的文件路径，如 images/2026-10-06/xxx.jpg
+  filePath  String   @default("")
+  mimeType  String   @default("")
+  sizeBytes Int      @default(0)
+  // generating | ready | failed
+  status    String   @default("ready")
+  error     String?
+  // 提交幂等键：同一请求重放（弱网超时后重试、跨标签页重复提交）命中已有记录直接返回，
+  // 不重复出图、不重复扣额度。DB 唯一约束才是真防线，前端那层只为体验。
+  // 可空且允许多个 NULL——不带该键的老调用方行为不变。
+  clientRequestId String? @unique
+  /**
+   * 软删标记（1.3.2）：删除只打标、保留物理文件。
+   * 快照还原能把行恢复，但恢复不了一个已经 unlink 的文件 ——
+   * 保留文件后「删产物」才真正可回滚；物理回收由 storage/cleanup 按阈值真正删文件。
+   */
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, createdAt])
+  @@index([deletedAt])
+}
+
+// ---------- S3 智能方案（LLM 生成多页方案+分享链接） ----------
+
+model PlanProject {
+  id                       String   @id @default(uuid())
+  tenantId                 String
+  userId                   String?
+  title                    String
+  customer                 String   @default("")
+  area                     String   @default("")
+  budget                   String   @default("")
+  ecosystem                String   @default("")
+  store                    String   @default("")
+  highlights               String   @default("")
+  // 重点空间（如"客餐厅灯光、主卧睡眠、全屋WiFi"）
+  keySpaces                String   @default("")
+  // 客户需求自由文本（家庭成员/装修阶段/最想实现的场景）
+  needs                    String   @default("")
+  // 「补充需求与服务资料」9 项。
+  // 独立成列而不是塞一个 JSON：这一组字段要参与 LLM 提示词、也要能按
+  // 「明确不做的项目」做交付前自检，散在 JSON 里查不动。
+  priorityNeeds            String   @default("") // 最看重的需求（按重要度排序）
+  excludedItems            String   @default("") // 明确不做的项目
+  renovationStage          String   @default("") // 装修阶段
+  existingDevices         String   @default("") // 现有设备与生态
+  serviceEvidence          String   @default("") // 过往案例或交付凭证
+  serviceScope             String   @default("") // 已确认服务范围
+  serviceContact           String   @default("") // 对接人与联系方式（不自动带入登录账号）
+  budgetItems              String   @default("") // 已确认参考费用（每行：项目|类别|金额区间）
+  budgetSource             String   @default("") // 费用来源与日期
+  /**
+   * 预算分配建议（万元，键为生态标识：security/lighting/shading/media/hvac/network）。
+   *
+   * 此前这个分配只活在浏览器内存里：门店在建议条上改了金额，刷新就没了，
+   * 方案里也没有、Agent 也够不着 —— 客户看到的预算页与门店改过的数字对不上。
+   * 存成 JSON 而不是六列：它是**一张表**（键值对），拆成六列会让
+   * 「新增一个生态」变成一次加列 + 改六处代码的迁移。
+   * 取值范围由应用层校验（DTO），页型/生态清单的唯一来源在前端
+   * data/planThemes.ts，后端不抄一份枚举（抄了就必然漂移）。
+   */
+  budgetSplit              Json     @default("{}")
+  // A-K 风格键
+  style                    String   @default("A")
+  // standard | presale | private
+  edition                  String   @default("standard")
+  // 户型图设计模版：annotated(点位标注图) | compare(原图对照) | render(单张效果图)
+  // 依据见 web/data/planTemplates.ts：行业要求点位图必须带图例与点位表。
+  floorplanTemplate        String   @default("annotated")
+  // 产品放置模版：numbered(编号+名称) | icon(产品图+名称) | dot(色点+编号)
+  markerTemplate           String   @default("numbered")
+  // 方案页数（10/12 等，最少 9）
+  pageCount                Int      @default(9)
+  // 方案页数组（cover/space/scene/budget），逐页审稿编辑后整体覆盖
+  pages                    Json
+  // 文案版本号（每次保存 +1）
+  versionNo                Int      @default(0)
+  /**
+   * 校对时所处的文案版本号；与 versionNo 相等即「当前这版已逐页校对过」。
+   *
+   * 刻意不额外存内容哈希：资料的保存路径不止一条，
+   * 而本项目所有改文案的入口（updatePage）都恒递增 versionNo，
+   * 一个版本号就足以表达「内容变了」，引入哈希只是多一处会漂移的口径。
+   */
+  reviewedRevision         Int?
+  // 客户分享令牌（公开只读链接）
+  shareToken               String   @unique @default(uuid())
+  // 关联的户型平面图 MediaAsset id（空间动线页配图）
+  floorplanAssetId         String?
+  /**
+   * 第 2、3 张户型图（多层户型 / 多页 PDF 拆页）。
+   * 主图仍存在 floorplanAssetId：渲染精装修、配点合成、分享页取图都只认主图，
+   * 不动它才能保证已有方案的合成逻辑一行不改。额外的图只参与页数核算与逐页展示。
+   */
+  extraFloorplanAssetIds   String[] @default([])
+  /** 每张图对应的楼层名，长度与「主图 + 额外图」一致；空串表示未填 */
+  floorplanFloors          String[] @default([])
+  /**
+   * 装修效果图。
+   * id 与 meta 分开存：id 用来取文件本体，meta 是门店填的分组信息，
+   * 两者同序；放进一个 JSON 会让「取图」每次都得解 JSON 再筛。
+   */
+  renderAssetIds          String[] @default([])
+  /**
+   * 方案绑定的场景视频（最多 2 条）。
+   * 刻意**不做**「在方案页现场生视频」：那要现场调模型、消耗额度，
+   * 而模型是客户自备的。门店用「AI 生视频」出好片后挂进来即可。
+   */
+  videoAssetIds           String[] @default([])
+  /** 与 videoAssetIds 同序的视频标题，分享页显示在播放器下方 */
+  videoTitles             String[] @default([])
+  renderAssetMeta         Json     @default("[]")
+  // 客户户型图精装修效果图（AI 渲染的最终展示版，用于空间动线页与分享页）
+  renderedFloorplanAssetId String?
+  // 点位数组 [{productId,x,y}]（x/y 归一化 0-1，叠加渲染在户型图上）
+  layoutPoints             Json?
+  /**
+   * HTML 交互演示的区域与模式（1.5.0）。
+   *
+   * 结构：{ baseImageAssetId, zones: [{ name, rect: {x,y,w,h}, modes: [{ name, imageAssetId, lighting }] }] }
+   * 矩形是**归一化坐标**（相对底图 0~1），换设备/换屏幕都不用重算像素。
+   * 一个 JSON 列而不是新建两张表：这份数据只被分享页与离线导出消费，
+   * 不需要按区域查询；拆表会让「保存一次演示」变成三次写库与一次事务。
+   * 空值 = 没有交互演示，分享页保持原来的静态长图行为。
+   * 写入侧走 zod 形状校验，读回时脏数据降级为 null（分享页不能因为一份配置崩掉）。
+   */
+  interactiveDemo          Json?
+  // 提交幂等键：方案按页数扣费且要先调 LLM 出页，是全项目单价最高的提交，
+  // 重复提交等于重复调模型 + 重复扣费。命中已有方案直接返回，不再生成。
+  clientRequestId          String?  @unique
+  /**
+   * 关联项目（1.7.4，可空）：项目详情要能列出「这个项目出过哪些方案」，
+   * 阶段准入的「方案」节点也靠它判断。老方案为 null，不回溯补关联。
+   */
+  projectId                String?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, projectId])
+}
+
+// ---------- 方案页型配图（租户级：门店可换掉写死的本地实景图） ----------
+// 为什么单独一张表而不是塞进 ModelSetting：
+// 配图是**租户级**的 —— 每家门店自己的案例图不一样；
+// ModelSetting 是**部署级**的（模型地址、密钥），放进去等于所有门店共用一张图。
+// 为什么 pageType 是字符串而不是枚举：
+// 页型清单的唯一来源在前端 data/planThemes.ts 的 PAGE_IMAGE，
+// 后端再抄一份枚举必然与前端漂移（前端加页型后端就拒收）。
+// 这里只校验取值形态，页型合法性由前端保证。
+model PlanPageImage {
+  id       String @id @default(uuid())
+  tenantId String
+  // 页型标识（cover / brand / layout / needs / ecosystem / scene / budget / delivery / floorplan / quote）
+  pageType String
+  // 素材 id（MediaAsset.id）：文件流走 /api/media/assets/<id>/file
+  mediaAssetId String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // 一个租户一个页型只有一条：重复配置走 upsert，不留历史垃圾行
+  @@unique([tenantId, pageType])
+  @@index([tenantId])
+}
+
+// ---------- 账号级本地资料库（零配置 AI 资料召回） ----------
+// 定位：上传一次 → 所有 AI 对话按需召回参考。外部知识库引擎（WeKnora/Obsidian）
+// 走 knowledgeConfig 的 provider 配置，那条路召回更强但要用户自己部署；
+// 这条是零配置兜底，开箱即用，不装任何东西就能让 AI 懂门店自己的资料。
+model KnowledgeDoc {
+  id        String   @id @default(uuid())
+  tenantId  String
+  title     String
+  fileName  String   @default("")
+  fileType  String   @default("")
+  /** 解析后的纯文本全文；检索与切块都用它 */
+  content   String
+  chars     Int      @default(0)
+  /** 按份开关：false = 暂不参与召回。配合总开关用 */
+  enabled   Boolean  @default(true)
+  /** 来源类型：file（上传的资料）| benchmark（对标账号情报投影） */
+  sourceType String  @default("file")
+  /** 来源链接：情报投影时指向原对标内容，便于回溯 */
+  sourceUrl  String  @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, enabled])
+}
+
+// ---------- S3 产品库与点位布局（百宝箱"设备点位布置"） ----------
+
+// 全局共享产品目录（种子数据；租户自建产品留待后续）
+model Product {
+  id        String  @id @default(uuid())
+  // null = 公共库（平台种子）；非空 = 租户「我的产品库」
+  tenantId  String?
+  name      String
+  // 品类 key（见 CategoryDef：预置 39 类 + 租户自定义）
+  category  String
+  /**
+   * 产品级图标 key（product-icons.ts 的 PRODUCT_ICON_KEYS，如 router/server/lamp）。
+   * 品类图标只有 39 个而产品有 24 个且同品类会撞（网关 2 个、灯光 4 个…），
+   * 所以点位标记与产品中心需要能区分同品类下的不同产品。空串 = 回退品类图标。
+   */
+  iconKey   String    @default("")
+  brand     String  @default("")
+  model     String  @default("")
+  // 计量单位（台/个/套…）
+  unit      String  @default("台")
+  // 产品主图（MediaAsset 相对路径）；点位编辑器优先用产品图作图标，无图回退品类 SVG
+  imageUrl  String  @default("")
+  // 参考价区间（元）：兼容点位清单/旧报价口径，保存时与三级价格同步（min=工程价,max=指导价）
+  priceMin  Int     @default(0)
+  priceMax  Int     @default(0)
+  // 每空间典型数量提示（编辑器预置用）
+  perRoom   String  @default("")
+  active    Boolean @default(true)
+  sortOrder Int     @default(0)
+
+  // ---------- 标准产品主数据（0.1.31，ERP/PIM 通用口径） ----------
+  // 商品编码/订货号（门店内部 SKU）
+  sku            String @default("")
+  // 商品条码（EAN-13/UPC；无条码留空，禁止录入真实第三方品牌码）
+  barcode        String @default("")
+  // SN 码规则（序列号前缀，如 ML-LOCK-；单台设备交付扫码按此前缀）
+  snRule         String @default("")
+  // 规格参数摘要（协议/尺寸/供电等一行）
+  spec           String @default("")
+  // 质保期（月）
+  warranty       Int    @default(12)
+  // 三级价格体系（元）：官方指导价（零售挂牌）/ 经销价（门店进货成本）/ 工程价（批量渠道成交参考）
+  priceRetail    Int    @default(0)
+  priceDealer    Int    @default(0)
+  priceProject   Int    @default(0)
+  // 多级返利（百分比整数 0-100）：一级经销返点 / 二级分销返点 / 设计师（介绍人）返点
+  rebateL1       Int    @default(0)
+  rebateL2       Int    @default(0)
+  rebateDesigner Int    @default(0)
+  /**
+   * 计价方式：
+   * - `per_unit` 按数量计价（默认），单价 × 数量
+   * - `per_order` 按本单总价：用于「整体安装服务」「系统对接」这类一次性收取的项。
+   *   数量恒为 1，单价即本单总价——不拆成单价×数量，是为了避免同一笔钱
+   *   既按设备计一遍又按服务费计一遍（重复计费）。
+   */
+  pricingMode    String  @default("per_unit")
+
+  // 报价行引用（删除产品时置空，历史报价行靠自身快照继续可读）
+  quoteItems     QuoteItem[]
+
+  @@index([category, sortOrder])
+  @@index([tenantId, category])
+  @@index([sku])
+}
+
+// 品类字典：tenantId=null 为平台预置（39 类，覆盖市面智能家居品类），非空为租户自定义分类
+model CategoryDef {
+  id        String  @id @default(uuid())
+  tenantId  String?
+  // 品类 key（预置如 gateway/light；自定义如 my-xxx，或直接用中文名 slug）
+  key       String
+  // 中文显示名
+  label     String
+  // 徽章配色（十六进制）
+  color     String  @default("#888888")
+  // lucide 图标名（自定义分类从预置图标里挑一个复用）
+  icon      String  @default("radar")
+  sortOrder Int     @default(0)
+  active    Boolean @default(true)
+
+  @@unique([tenantId, key])
+  @@index([tenantId, active])
+}
+
+// ---------- 模型配置中心（DB 持久化，覆盖 env 默认；key 只进不出） ----------
+
+model ModelSetting {
+  id      String @id @default(uuid())
+  // chat | image | video
+  scope   String @unique
+  // 能力配置 JSON（provider/baseUrl/model/apiKey/comfyui 节点映射等）
+  config  Json
+  // 最近保存者（审计用）
+  updated String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// 命名模型方案：多套配置（不同需求用不同模型）的快照，active 标记当前生效方案；
+// 运行时仍读 ModelSetting（激活=把方案快照写回 ModelSetting），零回归风险
+model ModelProfile {
+  id      String  @id @default(uuid())
+  name    String  @unique
+  // { chat: {...}, image: {...}, video: {...}, knowledge: {...} } 各 scope 配置 JSON
+  scopes  Json
+  active  Boolean @default(false)
+  updated String
+
+  /**
+   * 归属租户（1.7.0）。
+   *
+   * null = 部署级共享方案（管理员在「模型配置」里建的，所有租户可见可选）；
+   * 非 null = 该租户私有方案，别的租户既看不到也选不了（选到即 404）。
+   * 之所以用可空列而不是新表：现有方案全是平台级的，加一列就是「共享」语义，
+   * 零迁移风险；租户私有方案只是在这个基础上多一个归属。
+   */
+  tenantId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+// ---------- 接单工作台（销售接待：线索状态机 + 跟进记录） ----------
+
+model OrderRequest {
+  id          String   @id @default(uuid())
+  tenantId    String
+  userId      String?
+  // 客户信息
+  customer    String
+  phone       String   @default("")
+  // 房屋信息
+  community   String   @default("")
+  area        String   @default("")
+  layout      String   @default("") // 户型（如"四室两厅"）
+  // 需求（AI 解析后的结构化要点 + 原始描述）
+  needs       String   @default("")
+  rawInput    String   @default("")
+  budget      String   @default("")
+  // —— 接待阶段结构化采集（2026-10-13 补齐）——
+  // 装修阶段：undecided 尚未开始 / designing 设计中 / waterBefore 水电施工前 /
+  // waterDuring 水电施工中 / roughDone 硬装完成 / living 已经入住
+  renoStage   String   @default("undecided")
+  // 房屋补充信息
+  moveInDate  String   @default("")
+  city        String   @default("")
+  district    String   @default("")
+  address     String   @default("")
+  store       String   @default("")
+  // 生活需求细分
+  residents   String   @default("") // 谁会经常住在这里
+  priority1   String   @default("")
+  priority2   String   @default("")
+  priority3   String   @default("")
+  exclusions  String   @default("") // 明确不做的内容
+  habits      String   @default("") // 控制习惯
+  nightHabits String   @default("") // 睡前与夜间习惯
+  devicePrefs String   @default("") // 已有设备 / 品牌偏好
+  // 客户想体验的场景：字符串数组，元素取值见 SCENE_KEYS（movie/party/home/away/sleep/nightup/dinner/read/work/morning）
+  scenes      Json     @default("[]")
+  // 系统范围矩阵：{ [systemKey]: { need: 'yes'|'no'|'maybe', area: string, detail: string } }
+  // systemKey 取值见 SYSTEM_KEYS（lighting/switch/curtain/wifi/automation/security/hvac/voice/media）
+  systems     Json     @default("{}")
+  // 预算（结构化部分；budget 保留自由文本档位描述）
+  budgetMin   Int      @default(0) // 理想预算起点（元）
+  budgetMax   Int      @default(0) // 客户预算上限（元）
+  budgetScope String   @default("") // 预算包含范围
+  // 生态偏好（主流生态等）
+  ecosystem   String   @default("")
+  // 状态机：new 了解客户 -> qualified 需求确认 -> proposed 方案匹配 -> quoted 报价 -> won 成单 / lost 失单
+  // 这是**销售漏斗**，只管成交前；成交后的工程/验收/售后由下面的八段交付旅程管。
+  status      String   @default("new")
+  // 八段交付旅程：intake 接单 / invite 邀约 / visit 到店 / design 方案 /
+  // deal 成交 / engineering 工程 / acceptance 验收 / aftercare 售后。
+  // 与 status 两类状态不合并：销售漏斗会失单重开，交付旅程只前进或回退一段。
+  journeyStage String  @default("intake")
+  // 旅程推进留痕：[{ stage, at, userId, note }]。
+  // 用 JSON 列而不是新建表——表数不变，备份/恢复清单（36 张）就无需跟着改。
+  journeyHistory Json  @default("[]")
+  // 最近一次 AI 跟进建议（C 域接待教练最小闭环）：落库而非只存前端内存，
+  // 销售关掉页面再打开仍看得到「下一步该问什么」；随订单删除自动消失。
+  coachAdvice   String  @default("")
+  coachAdviceAt DateTime?
+  // 关联方案（生成方案后挂接）
+  planId      String?
+  /**
+   * 关联客户主数据（1.7.4，可空）：老单不回填，读接口按 null 处理。
+   * 用可空外键而不是改写 customer 快照列 —— 报价/订单里的历史姓名电话必须原样保留。
+   */
+  customerId  String?
+  // 失单原因
+  lostReason  String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  notes OrderNote[]
+  // 反向关系：订单详情能带出「这单报过几次价」。只产生 Prisma 关系、不产生数据库列
+  quotes Quote[]
+  customerRef Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  projects Project[]
+
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, customerId])
+}
+
+model OrderNote {
+  id        String   @id @default(uuid())
+  orderId   String
+  userId    String?
+  // 跟进内容（电话/到店/微信沟通纪要）
+  content   String
+  createdAt DateTime @default(now())
+
+  order OrderRequest @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+}
+
+// ---------- 门店报价单（/quote 页面服务端化，1.3.9 阶段 1） ----------
+//
+// 背景：/quote 一直是纯前端页面，报价单只活在浏览器内存里，刷新即失；
+// 后端没有模型，Agent 读不到也生成不了 —— 「接单→报价→方案→成交」唯一的断链处。
+//
+// 金额一律**整数分**（前端「改单价」允许两位小数）；比率一律**整数万分比**。
+// 不使用浮点，避免合计出现 0.30000000000000004 这类值。
+// 产品库仍是整数元：两者之间**唯一换算点**在写库时的 元×100（见 quote-calc.ts）。
+
+model Quote {
+  id         String  @id @default(uuid())
+  tenantId   String
+  // 人可读单号：Q + yyyyMMdd + 4 位租户内当日序号；唯一约束兜底 + 失败重试
+  quoteNo    String
+  // 关联接单（可选）；订单删除时置空，报价单本身保留
+  orderId    String?
+  /**
+   * 关联项目（1.7.4，可空）：同一项目下的多份报价靠它聚合（`GET /projects/{id}/quotes`）。
+   * 老单为 null，聚合读模型只认 projectId 命中的那些单，历史数据零迁移。
+   */
+  projectId  String?
+  title      String  @default("")
+  // 客户快照：报价单发出后即冻结语义，不能跟着客户档案改名而变（档案改名不回写历史单）
+  customerName  String @default("")
+  customerPhone String @default("")
+  // draft / issued / accepted / rejected / void（用 String 不建 enum，与 order.status 口径一致）
+  status     String  @default("draft")
+  // retail 官方指导价 / project 工程价
+  priceMode  String  @default("retail")
+  currency   String  @default("CNY")
+  // 版本号：内容或抬头每次变更 +1，用于乐观锁与版本快照对齐（1.3.12 起抬头也计入）
+  revision   Int     @default(0)
+  // 合计缓存列（服务端 computeTotals 唯一实现后写入，读接口不必重算）
+  deviceSubtotalCents  Int @default(0)
+  feeTotalCents        Int @default(0)
+  grandTotalCents      Int @default(0)
+  // 内部字段：经销成本与毛利、三级返利测算。只在鉴权接口返回
+  costTotalCents       Int @default(0)
+  profitCents          Int @default(0)
+  rebateL1Cents        Int @default(0)
+  rebateL2Cents        Int @default(0)
+  rebateDesignerCents  Int @default(0)
+  deviceCount          Int @default(0)
+  // 户型底图：指向 MediaAsset.id，**不存 dataURL**（一张手机图几 MB，进 JSONB 会让备份体积失控）
+  planImageAssetId     String?
+  // 图上房间标签 [{room,x,y}]，x/y 为 0~1 归一化
+  planLabels           Json   @default("[]")
+  // 房间分组顺序，影响导出行序
+  roomOrder            Json   @default("[]")
+  createdById   String?
+  updatedById   String?
+  issuedAt      DateTime?
+  acceptedAt    DateTime?
+  rejectedAt    DateTime?
+  voidAt        DateTime?
+  voidReason    String  @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  order    OrderRequest?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  project  Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  items    QuoteItem[]
+  fees     QuoteFee[]
+  versions QuoteVersion[]
+
+  @@unique([tenantId, quoteNo])
+  @@index([tenantId, status, updatedAt])
+  @@index([tenantId, orderId])
+  @@index([tenantId, projectId])
+  @@index([tenantId, customerName])
+}
+
+// 报价行：产品快照 + 本行成交价。产品改名改规格不会污染历史单
+model QuoteItem {
+  id       String  @id @default(uuid())
+  // 冗余 tenantId：备份与范围过滤用（子表也能按租户导出）
+  tenantId String
+  quoteId  String
+  productId String?
+  // —— 产品快照 ——
+  name      String @default("")
+  sku       String @default("")
+  barcode   String @default("")
+  snRule    String @default("")
+  spec      String @default("")
+  category  String @default("")
+  unit      String @default("台")
+  warranty  Int    @default(12)
+  // per_unit 按数量计价 / per_order 按本单总价（数量恒 1）
+  pricingMode String @default("per_unit")
+  qty       Int    @default(1)
+  // 下单时按当前口径取到的标准单价（快照）
+  listUnitPriceCents Int @default(0)
+  // 本行实际成交单价（含逐项谈定价）
+  unitPriceCents     Int @default(0)
+  priceOverridden    Boolean @default(false)
+  // 内部：经销成本单价与返点基点快照
+  costUnitPriceCents Int @default(0)
+  rebateL1Bp         Int @default(0)
+  rebateL2Bp         Int @default(0)
+  rebateDesignerBp   Int @default(0)
+  // 服务端算好落库，供排序与导出直接用
+  subtotalCents      Int @default(0)
+  costSubtotalCents  Int @default(0)
+  room      String @default("")
+  note      String @default("")
+  sortOrder Int    @default(0)
+
+  quote   Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([quoteId, sortOrder])
+  @@index([tenantId])
+}
+
+// 服务及其他费用：独立表而不是 Quote.fees JSON —— Agent 要能改单条费用，JSON 只能整份覆盖会丢更新
+model QuoteFee {
+  id       String @id @default(uuid())
+  tenantId String
+  quoteId  String
+  name     String @default("")
+  // fixed 固定金额 / percent 按设备小计百分比 / none 不另收费
+  mode     String @default("fixed")
+  // fixed 时的金额（分）
+  fixedAmountCents Int @default(0)
+  // percent 时的比率（万分比，3.5% → 350）
+  rateBp           Int @default(0)
+  // 服务端算好的本项金额（分）；percent 的基数是设备小计
+  amountCents      Int @default(0)
+  sortOrder        Int @default(0)
+
+  quote Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId, sortOrder])
+  @@index([tenantId])
+}
+
+// 版本快照：发给客户的那一版必须能原样重放。
+// 只在**定稿**时冻结（1.3.11 起；草稿期不生成 —— 每敲一次键一个版本既没意义也占体积）
+model QuoteVersion {
+  id       String @id @default(uuid())
+  tenantId String
+  quoteId  String
+  // 与 Quote.revision 同值
+  revision Int
+  priceMode String @default("retail")
+  currency  String @default("CNY")
+  // 完整冻结体 {title,customerName,items[],fees[],totals,planImageAssetId,planLabels,roomOrder}
+  snapshot Json
+  // 版本列表要能直接显示金额而不解 JSON
+  grandTotalCents Int @default(0)
+  // 客户只读链接 token：挂在版本上，改稿不会让已发出的链接变成另一份内容
+  shareToken String? @unique
+  sharedAt   DateTime?
+  // 链接有效期（1.3.11）：读接口命中过期即 404；NULL 表示不自动过期
+  shareExpiresAt DateTime?
+  // 作废时被掐断的 token（1.3.13）：shareToken 照旧清空（库里不留可读凭证），
+  // 这里只留一条「这条链接为什么打不开」的凭据，客户页才能区分「已作废」与「链接无效」
+  revokedShareToken String? @unique
+  /**
+   * 客户回执（1.5.2）：打开链接即记首次查看，客户可在线确认或申请调整。
+   *
+   * 状态：pending 未回复 / confirmed 已确认 / needs_adjustment 有疑问。
+   * 首次查看只写一次（updateMany where firstViewedAt: null），重复打开不覆盖；
+   * 确认同样只落一次，重复提交返回当前状态（幂等）。
+   */
+  firstViewedAt DateTime?
+  confirmationStatus String    @default("pending")
+  confirmedAt DateTime?
+  customerNote String    @default("")
+  createdById String?
+  createdAt  DateTime @default(now())
+
+  quote Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@unique([quoteId, revision])
+  @@index([tenantId, createdAt])
+}
+
+// 保存的点位布局图纸
+model FloorplanLayout {
+  id           String   @id @default(uuid())
+  tenantId     String
+  userId       String?
+  title        String
+  // 户型底图 MediaAsset id
+  mediaAssetId String
+  // 点位数组 [{productId,name,category,x,y}]（x/y 归一化 0-1）
+  points       Json
+  /**
+   * 关联项目（1.7.4，可空）：点位图是「交付准备」节点的判据之一。
+   * 老图纸为 null，仍按租户可读，只是不计入项目阶段。
+   */
+  projectId    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, projectId])
+}
+
+// ---------- 定制智能体（用户自建，落库替代仅存 localStorage 的方案） ----------
+
+model CustomAgent {
+  id           String   @id @default(uuid())
+  tenantId     String
+  userId       String
+  name         String
+  description  String   @default("")
+  // 人设/系统提示词：决定智能体的身份、语气、输出格式与注意事项
+  systemPrompt String   @default("")
+  avatarColor  String   @default("#5B5BF0")
+  enabled      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([tenantId, name])
+  @@index([tenantId, createdAt])
+}
+
+// ---------- 问题反馈（用户提交 + 处理进度跟踪） ----------
+
+model FeedbackTicket {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  // bug | feature | other
+  category  String
+  title     String
+  detail    String   @default("")
+  // open（待处理）| processing（处理中）| resolved（已解决）| closed（已关闭）
+  status    String   @default("open")
+  reply     String   @default("")
+  repliedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, createdAt])
+}
+
+// ---------- 智能灯光场景编排（灯具编排 + 手工时间轴 + 出片） ----------
+
+model LightingScene {
+  id            String   @id @default(uuid())
+  tenantId      String
+  userId        String
+  title         String
+  // 参考效果图的 MediaAsset id（第一步上传）
+  sourceAssetId String?
+  // 画幅比例，如 16:9 / 9:16 / 1:1
+  ratio         String   @default("16:9")
+  // 灯具数组 [{id,type,name,x,y,brightness,colorTemp,alwaysDim,order}]（x/y 归一化 0-1）
+  fixtures      Json
+  // 时间轴 {durationMs,tracks:[{fixtureId,keyframes:[{t,brightness,colorTemp}]}]}
+  timeline      Json
+  // 出片产物 MediaAsset id
+  videoAssetId  String?
+  // draft（编排中）| ready（已出片）
+  status        String   @default("draft")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([tenantId, createdAt])
+}
+
+// ---------- AI 画布（对话式生图：多轮 / 变体 / 分支） ----------
+
+model ImageConversation {
+  id        String      @id @default(uuid())
+  tenantId  String
+  userId    String
+  title     String      @default("新对话")
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  turns     ImageTurn[]
+
+  @@index([tenantId, updatedAt])
+}
+
+model ImageTurn {
+  id             String   @id @default(uuid())
+  conversationId String
+  tenantId       String
+  // 本轮基于哪一轮派生（分支树的父）；null = 对话线首轮
+  parentId       String?
+  // 归一化后的完整提示词（已含参考图/选区等上下文）
+  prompt         String
+  // user（用户指令轮）| assistant（出图轮）
+  kind           String   @default("assistant")
+  // pending | ready | failed
+  status         String   @default("ready")
+  error          String?
+  // 变体：重新生成追加而非覆盖，按 url 去重。[{ url, label, createdAt }]
+  variants       Json     @default("[]")
+  createdAt      DateTime @default(now())
+
+  conversation ImageConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([parentId])
+}
+
+// ---------- 异步生成作业（生图/生视频走轮询，不长时间阻塞连接） ----------
+
+model GenerationJob {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  // image | video
+  kind      String   @default("image")
+  // pending | running | done | failed
+  status    String   @default("pending")
+  resultUrl String?
+  error     String?
+  // 发起时的参数快照（提示词/尺寸/背景/适配视频），便于历史回看
+  params    Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, createdAt])
+  // 1.5.5 任务中心按发起人 + 日期筛选
+  @@index([tenantId, userId, createdAt])
+}
+
+// ---------- 对标账号情报（配置对标账号 → 采集热门内容元数据 → AI 映射学习比对） ----------
+
+/**
+ * 对标账号：用户配置「我们盯谁」。平台名是用户自填的自由文本，
+ * 不在代码里枚举任何具体平台品牌。
+ */
+model BenchmarkAccount {
+  id          String   @id @default(uuid())
+  tenantId    String
+  platform    String
+  accountName String
+  // 账号主页链接；采集端（带浏览器能力的 Agent）据此定位账号
+  homeUrl     String
+  // 分组标签，逗号分隔（如 "智能家居,照明,讲解"）
+  tags        String   @default("")
+  note        String   @default("")
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId, enabled])
+  @@index([tenantId, createdAt])
+}
+
+/**
+ * 采集到的对标内容元数据。只存元数据与文案，不下载视频本体（避开版权风险，
+ * 且「热门信息映射学习比对」的对象本来就是元数据）。
+ */
+model BenchmarkContent {
+  id          String   @id @default(uuid())
+  tenantId    String
+  accountId   String
+  // 冗余账号名与平台：账号被删后情报仍可溯源
+  accountName String   @default("")
+  platform    String   @default("")
+  title       String   @default("")
+  // 内容文案正文（映射分析的主要输入）
+  text        String   @default("")
+  sourceUrl   String   @default("")
+  // 发布时间；采集端拿不到时留空
+  publishedAt DateTime?
+  // 视频时长（秒）；采集端拿不到时留空。用于判断内容形态，不参与热度分
+  durationSec Int?
+  // 互动数据 JSON：{"play":123,"like":45,"comment":6,"collect":2,"share":1}
+  stats       String   @default("{}")
+  // 服务端统一算出的热度分，保证入库排序口径一致（不依赖采集端各自实现）
+  hotScore    Float    @default(0)
+  // 话题标签，逗号分隔
+  topics      String   @default("")
+  coverUrl    String   @default("")
+  // 采集批次号：同一次 Agent 采集的结果归一批，便于溯源与重跑
+  batchId     String   @default("")
+  collectedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // 幂等键：同一账号同一条内容不重复入库
+  @@unique([tenantId, accountId, sourceUrl])
+  @@index([tenantId, accountId])
+  @@index([tenantId, hotScore])
+  @@index([tenantId, collectedAt])
+}
+
+/**
+ * AI 映射分析结果：该对标账号的内容风格画像 + 与我们业务的差距。
+ */
+model BenchmarkInsight {
+  id          String   @id @default(uuid())
+  tenantId    String
+  accountId   String
+  accountName String   @default("")
+  // 分析结果 JSON：风格画像 / 场景映射 / 产品映射 / 卖点 / 内容结构
+  analysis    String   @default("{}")
+  // 差距项 JSON：{title, why, action}
+  gaps        String   @default("[]")
+  // 一句话结论
+  summary     String   @default("")
+  // 实际使用的模型（便于回溯口径）
+  model       String   @default("")
+  // 本次分析覆盖的内容条数
+  sampleSize  Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId, accountId])
+  @@index([tenantId, createdAt])
+}
+
+// ---------- 客户 / 房屋 / 项目主数据（1.7.4 P0：只读目录 + 阶段准入校验） ----------
+//
+// 背景：此前客户信息只以**快照**形式散在 OrderRequest.customer / Quote.customerName 里，
+// 「同一个客户的第二套房、第二期工程」无处安放，也没有「这单能不能进下一段」的判据。
+//
+// 本批只做**读取侧**：三张表 + 四个只读接口 + 一个纯函数 gate，不提供写接口。
+// 关系一律可空（OrderRequest.customerId / Quote.projectId / PlanProject.projectId /
+// FloorplanLayout.projectId），历史数据一条都不回填 —— 老单、老方案、老布局照旧能读。
+
+/**
+ * 客户档案（租户级主数据）。
+ *
+ * 结构化字段放 JSON 而不是逐列展开：户型细节、系统需求、预算这三组是
+ * 「一屏填写、整体读取」的表单块，拆成二十几列只会让「新增一个字段」变成一次迁移；
+ * 而需要检索/排序的（姓名、电话、小区、意向）才单独成列。
+ */
+model Customer {
+  id       String @id @default(uuid())
+  tenantId String
+  name     String
+  phone    String @default("")
+  wechat   String @default("")
+  city     String @default("")
+  // 小区 / 楼盘
+  community String @default("")
+  address   String @default("")
+  // 面积（自由文本：客户常说「一百二三十平」）
+  area      String @default("")
+  houseType String @default("")
+  // 来源与意向：high / medium / low（字符串不建枚举，与 order.status 口径一致）
+  source      String @default("")
+  sourceNote  String @default("")
+  intentLevel String @default("")
+  // 装修进度（自由文本，与 OrderRequest.renoStage 的枚举不混用）
+  renovationStage String @default("")
+  // 客户自述需求（结构化需求仍在 systemRequirements 里）
+  needs  String @default("")
+  remark String @default("")
+  // 档案细节：{ salutation, occupation, family, decisionMaker, concerns, layout{...} … }
+  profileDetails     Json @default("{}")
+  // 系统需求矩阵：{ [systemKey]: { need:'yes'|'no'|'maybe', area, detail } }（键表在前端）
+  systemRequirements Json @default("{}")
+  // 预算：{ min, max, scope, confirmed }
+  customerBudget     Json @default("{}")
+  // 乐观锁：读-改-写冲突检测用（本批只读，写接口后续接入）
+  revision    Int     @default(0)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  houses   CustomerHouse[]
+  projects Project[]
+  orders   OrderRequest[]
+
+  @@index([tenantId, updatedAt])
+  @@index([tenantId, name])
+  @@index([tenantId, phone])
+}
+
+/** 客户名下的一套房子：同一位客户可能有多套房，项目挂在房子上 */
+model CustomerHouse {
+  id         String @id @default(uuid())
+  tenantId   String
+  customerId String
+  // 房屋别名（如「自住」「父母的房子」），空串表示未命名
+  name       String @default("")
+  community  String @default("")
+  address    String @default("")
+  area       String @default("")
+  houseType  String @default("")
+  // 户型结构：{ bedrooms, livingRooms, bathrooms, kitchens, balconies, other }
+  layout     Json   @default("{}")
+  // 户型底图（MediaAsset.id）；不存 dataURL，与 Quote.planImageAssetId 同口径
+  floorplanAssetId String?
+  remark     String @default("")
+  revision   Int    @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  customer Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  projects Project[]
+
+  @@index([tenantId, customerId])
+  @@index([tenantId, updatedAt])
+}
+
+/**
+ * 项目：一次「客户 × 房屋」的交付过程。
+ *
+ * **刻意不存 stage 列**：阶段由 `project-gates.ts` 按现有数据（档案/方案/报价/点位/
+ * 旅程/回执）算出来。存一份「推进到第几段」的标记，就会和数据实际状态对不上
+ * —— 这类「标记与数据不一致」的坑本仓库踩过（AGENTS 第 20 条）。
+ * 交付旅程沿用 OrderRequest.journeyStage 的词表，不复制一份新的阶段枚举。
+ */
+model Project {
+  id       String @id @default(uuid())
+  tenantId String
+  customerId String
+  customerHouseId String?
+  // 来源接单（可空）：阶段准入里的「邀约」节点读它的 journeyStage
+  orderId  String?
+  name     String @default("")
+  // 下一步动作与日期（人与 Agent 都能读的短句）
+  nextAction String @default("")
+  nextDate   DateTime?
+  deliveryOwner String @default("")
+  remark       String @default("")
+  revision     Int    @default(0)
+  createdById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  customer      Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customerHouse CustomerHouse? @relation(fields: [customerHouseId], references: [id], onDelete: SetNull)
+  order         OrderRequest?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  quotes        Quote[]
+  plans         PlanProject[]
+  layouts       FloorplanLayout[]
+
+  @@index([tenantId, customerId])
+  @@index([tenantId, updatedAt])
+}

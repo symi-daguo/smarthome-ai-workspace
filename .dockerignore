@@ -1,0 +1,30 @@
+**/node_modules
+**/dist
+**/dist-ssr
+.git
+.gitignore
+*.log
+**/*.log
+# 产物目录在 apps/api/uploads（容器内由 api-uploads 卷挂载，镜像里用不到）。
+# 必须用 **/uploads：单写 `uploads` 只匹配仓库根目录那一个，匹配不到 apps/api/uploads，
+# 结果每次 build 都把几百 MB 的产物与全库备份塞进构建上下文，
+# 镜像凭空多出 600MB 层，编译也白读写一遍——这正是之前 api 镜像 2.23GB 的大头。
+**/uploads
+uploads
+# 大体积本地产物：桌面安装包（约 450MB）与全库恢复备份（库快照 + 产物卷）。
+# 构建上下文里一个字节都用不到，漏排的话每次 build 都要把这几百 MB 重新送进 daemon。
+apps/desktop/release
+backups
+.trae
+# 内部过程材料：对方站点原文、拆解记录与同行产品规划文档。
+# 它们含第三方品牌内容，只在本机留存：既不进镜像，也不进构建上下文
+#（不进上下文的另一个好处是 build 不必把这些文件逐个传给 daemon）。
+.ref-site
+replica
+docs/同行产品拆解*
+# 内部工作记忆与 agent skill：与产品交付无关
+.workbuddy
+.claude
+# 本地环境文件不进入镜像，运行时变量由 compose 注入
+.env
+.DS_Store

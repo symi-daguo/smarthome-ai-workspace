@@ -1,0 +1,593 @@
+:root {
+  /* 与 theme/fonts.ts 的 FONT_STACK_CSS 保持一致。CSS 里无法 import TS 常量，
+     这里是唯一的手写副本 —— 改动请两边同步（smoke 有断言比对）。
+
+     字体来源与许可（全部免费可商用，且仓库不打包任何字体文件，只按名引用）：
+     - system-ui：操作系统界面字体（macOS San Francisco / Windows Segoe UI / Android Roboto）
+     - -apple-system / BlinkMacSystemFont：WebKit / Chromium 对系统字体的别名
+     - 'Segoe UI'：Windows 系统字体
+     - Inter：SIL OFL 1.1，https://github.com/rsms/inter （用户本机装了就用，没装自动跳过）
+     - 'PingFang SC' / 'Hiragino Sans GB'：macOS / iOS 系统自带中文字体
+     - 'Microsoft YaHei'：Windows 系统自带中文字体
+     - 'Noto Sans SC' / 'Source Han Sans SC'：SIL OFL 1.1，Google / Adobe 同一套字形
+     - 'WenQuanYi Micro Hei'：Linux 常见中文兜底（Apache-2.0 / GPLv3 + 字体嵌入例外）
+     许可证细节与「为什么不构成再分发」见 theme/fonts.ts 文件头。 */
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', 'Source Han Sans SC', 'WenQuanYi Micro Hei',
+    sans-serif;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+
+  /* ---------- 布局变量（纯 CSS 场景用；TS 侧同一数值见 theme/tokens.ts） ---------- */
+  /* 唯一强调色，与 tokens.ts 的 BRAND_PRIMARY 一致 */
+  --app-brand: #3f4ab5;
+  /* 顶栏高度：MainLayout 的 Header 与各页面的 calc 都引用它 */
+  --app-header-height: 56px;
+  /* 侧栏展开 / 折叠宽度 */
+  --app-sider-width: 264px;
+  --app-sider-collapsed-width: 48px;
+  /* 页面外边距：与 tokens.ts 的 PAGE_GUTTER 同值 */
+  --app-page-gutter: clamp(16px, 1.6vw, 32px);
+
+  /* ---------- 黑白表面与描边（明暗两套；页面只引用变量，不写死颜色） ---------- */
+  --app-bg: #f6f6f7;
+  --app-surface: #ffffff;
+  --app-surface-elevated: #ffffff;
+  --app-ink: #121214;
+  --app-ink-secondary: rgba(18, 18, 20, 0.72);
+  --app-ink-muted: rgba(18, 18, 20, 0.56);
+  --app-line: rgba(18, 18, 20, 0.12);
+  --app-line-soft: rgba(18, 18, 20, 0.07);
+  --app-fill: rgba(18, 18, 20, 0.04);
+  --app-fill-strong: rgba(18, 18, 20, 0.07);
+  --app-focus: #3f4ab5;
+  --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --app-transition: 160ms ease;
+}
+
+html[data-theme='dark'] {
+  --app-bg: #08080a;
+  --app-surface: #141416;
+  --app-surface-elevated: #1b1b1e;
+  --app-ink: #f4f4f5;
+  --app-ink-secondary: rgba(244, 244, 245, 0.74);
+  --app-ink-muted: rgba(244, 244, 245, 0.56);
+  --app-line: rgba(255, 255, 255, 0.16);
+  --app-line-soft: rgba(255, 255, 255, 0.08);
+  --app-fill: rgba(255, 255, 255, 0.06);
+  --app-fill-strong: rgba(255, 255, 255, 0.1);
+  --app-focus: #a9b4ff;
+  --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* 移动端横屏时 iOS 会把字号自动放大，导致 12px 说明文字变成 14px 挤掉布局 */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--app-bg);
+  color: var(--app-ink);
+}
+
+/* 图片/视频默认不超出容器：长图、用户上传的大图在窄栏里会把整页顶出横向滚动条 */
+img,
+video {
+  max-width: 100%;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--app-brand) 22%, transparent);
+}
+
+/* 键盘焦点必须可见：antd 组件自带 focus 样式，自定义 role=button 的卡片靠这一条兜底 */
+:where(a, [role='button'], [tabindex]:not([tabindex='-1'])):focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+/* 细滚动条：默认滚动条在深色主题下是一条亮灰，会把卡片边界切得很脏 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--app-ink) 22%, transparent) transparent;
+}
+
+/* ---------- 双主题对比度兜底（antd 没给 token 的几处） ---------- */
+
+/* 表格空态：纯字符串空态被 antd 按最弱一级文字渲染，这里跟说明文字色走 */
+.ant-table-placeholder .ant-table-expanded-row-fixed {
+  color: var(--ant-color-text-description, var(--app-ink-secondary));
+}
+
+/* 步骤条序号：深色下主色是浅靛蓝，antd 仍用白字，改用近黑墨色 */
+html[data-theme='dark'] .ant-steps-item-active .ant-steps-item-icon-number,
+html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
+  color: #101014;
+}
+
+/* 表格容器不撑破页面：表格自身横向滚动，圆角与页面卡片一致 */
+.ant-table-wrapper {
+  max-width: 100%;
+}
+
+.ant-table-container {
+  border-radius: 10px;
+}
+
+/* iOS 刘海屏/Home 指示条安全区：viewport-fit=cover 下为顶栏/侧栏与底部留位。 */
+@media (display-mode: standalone) {
+  @supports (padding: env(safe-area-inset-top)) {
+    .ant-layout-header {
+      padding-top: env(safe-area-inset-top);
+      height: auto !important;
+      min-height: calc(var(--app-header-height) + env(safe-area-inset-top));
+    }
+    .ant-layout-sider {
+      padding-top: env(safe-area-inset-top);
+      padding-left: env(safe-area-inset-left);
+    }
+    body {
+      padding-bottom: env(safe-area-inset-bottom, 0);
+    }
+  }
+}
+
+/* ---------- 页面切换过渡（160ms） ---------- */
+
+@keyframes route-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.route-fade {
+  animation: route-fade-in 160ms ease-out;
+  will-change: opacity, transform;
+}
+
+/* 信息提示条：不铺大面积色块，只用中性描边与强调色图标 */
+.ant-alert-info,
+.ant-alert-success,
+.app-alert-quiet {
+  background: var(--app-surface) !important;
+  border-color: var(--app-line-soft) !important;
+}
+
+/* ---------- 首页入口卡 ---------- */
+
+.entry-card {
+  transition:
+    transform var(--app-transition),
+    box-shadow var(--app-transition),
+    border-color var(--app-transition);
+}
+
+.entry-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--app-brand);
+  box-shadow: var(--app-shadow);
+}
+
+.entry-card:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+  transform: translateY(-2px);
+}
+
+.entry-card:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+/* ---------- 数字等宽与触控密度 ---------- */
+
+.app-num,
+.ant-statistic-content,
+.ant-descriptions-item-content,
+.ant-table-cell {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 粗指针设备（Pad / 触屏笔记本 / 手机）才放大控件；桌面保持 antd 密度 */
+@media (pointer: coarse) {
+  .ant-btn:not(.ant-btn-sm) {
+    min-height: 44px;
+  }
+  .ant-btn-sm {
+    min-height: 44px;
+  }
+  .ant-input:not(textarea),
+  .ant-input-number,
+  .ant-picker,
+  .ant-select:not(.ant-select-sm) .ant-select-selector {
+    min-height: 44px;
+  }
+  .ant-segmented {
+    min-height: 44px;
+  }
+  .ant-segmented-item {
+    min-height: 44px;
+    display: flex;
+  }
+  .ant-segmented-item-label {
+    min-height: 44px;
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  /* 侧栏菜单同样是触控目标：桌面 40px 在手指上偏小 */
+  .ant-menu-inline .ant-menu-item {
+    min-height: 44px;
+    line-height: 44px;
+  }
+}
+
+/* 窄屏下按钮文字不换行、不被裁切：放不下就整行换行（父级 Space 已 wrap） */
+@media (max-width: 575px) {
+  .ant-btn > span {
+    white-space: nowrap;
+  }
+}
+
+/* ---------- 项目阶段条 ---------- */
+
+.stage-bar {
+  border: 1px solid var(--app-line-soft);
+  border-radius: 12px;
+  background: var(--app-surface);
+  padding: 10px 12px;
+}
+
+.stage-bar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.stage-bar .ant-segmented,
+.stage-bar .ant-segmented-group {
+  width: 100%;
+}
+
+.stage-bar .ant-segmented-item {
+  flex: 1 1 0;
+  text-align: center;
+}
+
+/* ---------- 三态矩阵与场景 chips ---------- */
+
+.tri-row {
+  display: grid;
+  grid-template-columns: minmax(104px, 1.1fr) minmax(190px, 220px) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--app-line-soft);
+}
+
+.tri-row:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 575px) {
+  .tri-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
+.scene-chip.ant-checkbox-wrapper {
+  margin: 0;
+  padding: 5px 12px;
+  border: 1px solid var(--app-line);
+  border-radius: 999px;
+  transition:
+    border-color var(--app-transition),
+    background var(--app-transition),
+    color var(--app-transition);
+}
+
+.scene-chip:has(.ant-checkbox-checked) {
+  border-color: var(--app-brand);
+  background: color-mix(in srgb, var(--app-brand) 8%, transparent);
+}
+
+.scene-chip:focus-within {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 1px;
+}
+
+/* ---------- 方案打印视图（导出高清 PDF） ---------- */
+
+/*
+ * 打印纸张：默认 A4 纵向（报价单与普通页面）；方案打印视图用**具名页面**覆盖成 16:9。
+ *
+ * 具名页面只对正常文档流里的元素生效 —— 放在 position: fixed 的弹窗容器内时，
+ * Chrome 不会采用具名页，而是回落到默认尺寸（这是报价单被打成 16:9 的根因）。
+ * 所以报价单打印改走 body 下的独立 portal（见 QuoteStudio 的 .quote-print-root），
+ * 方案打印视图本身就是正常文档流，具名页可以正常生效。
+ *
+ * 边距必须为 0（仅方案页）：@page 的可用区域会减去边距，留边距就会把内容压小、
+ * 底部被裁掉。内容超出一页时靠 break-after: page 强制换页。
+ */
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@page plan {
+  size: 13.333in 7.5in;
+  margin: 0;
+}
+
+.plan-print-root {
+  page: plan;
+}
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  /* 屏幕上的提示条与外层留白都不进 PDF。
+     注意必须把 padding 整体归零：只清 padding-top 的话，
+     根容器那 48px 底部留白会溢出到最后一页之后，导出的 PDF 末尾多一张空白页。 */
+  .plan-print-hint,
+  .plan-print-root {
+    padding: 0 !important;
+  }
+  .plan-print-hint {
+    display: none !important;
+  }
+  .plan-print-page {
+    /* 每页独占一张纸：高度按 @page 的 7.5in 扣掉 1px 边框，避免多出空白页 */
+    width: 13.333in !important;
+    height: 7.49in !important;
+    margin: 0 !important;
+    overflow: hidden;
+    break-after: page;
+    page-break-after: always;
+  }
+  .plan-print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+  /* 背景色与图片必须强制打印，否则深色底版与配图会丢 */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .plan-print-bar {
+    display: none !important;
+  }
+  .plan-share-page {
+    padding: 0 !important;
+    background: #fff !important;
+  }
+  .plan-share-page section {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
+}
+
+/* ---------- 右下角任务球 ---------- */
+
+@keyframes task-orb-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes task-orb-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.task-orb-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: task-orb-spin 2.8s linear infinite;
+}
+
+.task-orb-core {
+  animation: task-orb-breathe 1.8s ease-in-out infinite;
+}
+
+.task-orb-ball {
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.3, 0.64, 1),
+    box-shadow 180ms ease;
+}
+
+.task-orb-ball:hover {
+  transform: scale(1.06);
+}
+
+.task-orb-ball:active {
+  transform: scale(0.96);
+}
+
+/* ---------- 报价单 A4 预览与打印 ---------- */
+
+/*
+ * 屏幕上的 A4 纸：210mm 宽、297mm 最小高，窄屏用 max-width 收缩（不撑出横向滚动）。
+ * 打印时只输出这一张纸，外壳、弹窗遮罩、页面背景全部隐藏。
+ */
+.quote-doc-sheet {
+  width: 210mm;
+  max-width: 100%;
+  min-height: 297mm;
+  margin: 0 auto;
+  padding: 14mm 15mm;
+  background: #fff;
+  color: #1b1b1b;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.quote-doc-viewport {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.quote-doc-sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.quote-doc-sheet th,
+.quote-doc-sheet td {
+  border: 1px solid #d9d9d9;
+  padding: 5px 6px;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.quote-doc-sheet th {
+  background: #f4f4f5;
+  font-weight: 600;
+  text-align: left;
+}
+
+.quote-doc-sheet .quote-doc-sign {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 14px;
+}
+
+.quote-doc-sheet .quote-doc-sign > div {
+  border: 1px dashed #bfbfbf;
+  min-height: 72px;
+  padding: 8px 10px;
+}
+
+/*
+ * 窄屏不把 A4 纸压窄：压到 300px 后「单位 / 数量 / 单价」会被挤成竖排单字，
+ * 金额也会逐位换行，反而不可读。这里保持 A4 版式，让弹窗内部横向滚动看全表。
+ */
+@media (max-width: 819px) {
+  .quote-doc-sheet {
+    width: 794px;
+    max-width: none;
+  }
+}
+
+/*
+ * 打印报价单：输出 body 下的独立 portal，而不是弹窗内容。
+ *
+ * 弹窗容器是 position: fixed，打印流会被它裁成一页 —— 30 行的长单只出前 14 行，
+ * 且具名页面在 fixed 容器里不生效。portal 是 body 的直接子节点、处于正常文档流，
+ * 纸张尺寸、分页与表头重复都由浏览器按 @page 正常处理。
+ */
+.quote-print-root {
+  display: none;
+}
+
+@media print {
+  body.printing-quote > #root,
+  body:has(.quote-print-root) > #root {
+    display: none !important;
+  }
+  body.printing-quote .ant-modal-root,
+  body.printing-quote .ant-drawer,
+  body.printing-quote .ant-message,
+  body.printing-quote .ant-notification,
+  body:has(.quote-print-root) .ant-modal-root,
+  body:has(.quote-print-root) .ant-drawer,
+  body:has(.quote-print-root) .ant-message,
+  body:has(.quote-print-root) .ant-notification {
+    display: none !important;
+  }
+  body.printing-quote .quote-print-root,
+  body:has(.quote-print-root) .quote-print-root {
+    display: block !important;
+  }
+  .quote-print-root .quote-doc-sheet {
+    width: 190mm;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  /*
+   * 长单按行分页：行内不拆开，表头每页重复。
+   * break-inside: avoid 只加在行上，不加在 tbody / table 上 ——
+   * 加在表格上会让整张表被推进下一页，前 14 行之后的内容仍然会丢。
+   */
+  .quote-print-root .quote-doc-sheet tr,
+  .quote-print-root .quote-doc-sheet .quote-doc-sign {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .quote-print-root .quote-doc-sheet thead {
+    display: table-header-group;
+  }
+  .quote-print-root .quote-doc-sheet tbody {
+    break-inside: auto;
+  }
+}
+
+/* ---------- 减少动效偏好 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .route-fade {
+    animation: none;
+    will-change: auto;
+  }
+  .entry-card:hover,
+  .entry-card:active,
+  .entry-card:focus-visible,
+  .task-orb-ball:hover,
+  .task-orb-ball:active {
+    transform: none;
+  }
+}

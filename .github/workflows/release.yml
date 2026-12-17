@@ -1,0 +1,625 @@
+name: Release
+
+# 发布流水线：一次产出三类产物。
+#
+#   1. docker：api / web 镜像 → GHCR（ghcr.io/<owner>/<repo>-api、-web）
+#   2. macos：dmg + zip（有证书则签名并公证，没有则出 unsigned）
+#   3. windows：NSIS .exe + zip（有证书则签名，没有则出 unsigned）
+#
+# 产物去向是**两段**的：两个桌面包先各自上传 Actions artifact，
+# 全部成功后再由 release job 一次性挂到同名 Release（1.6.7 起）。
+# 这样任一端失败时 Release 上一个资产都不会被改 —— v1.6.6 的 macOS job 失败、
+# Windows 的两个包却已经挂上 Release，就是「各 job 自己写 Release」造成的半套发布。
+#
+# 触发只有两种：
+#   - push tag v*：正式发布，产物挂到同名 GitHub Release
+#   - workflow_dispatch：手动跑一遍验证流水线，只产 artifact，不碰 Release
+#
+# 版本唯一事实源是仓库根 VERSION（与本仓库既有口径一致）。
+# 每个 job 都从 VERSION 读版本号，并在 tag 触发时校验 tag == v<VERSION> ——
+# 防止「1.6.6 的代码被打成 v1.6.5 发出去」。
+#
+# 两类触发都必须先过 guard：GITHUB_SHA 必须是 origin/main 的祖先。
+# 从任意分支手动跑一次不该产出「看起来像正式产物」的东西，
+# 打在游离提交上的 tag 更不该发出去 —— 这两种都被这一步挡下。
+#
+# 权限按 job 最小化：顶层只有 contents: read；推镜像的 docker 额外要 packages: write，
+# 写 Release 的只有 release 一个 job（contents: write）。macos / windows 只传 artifact，
+# 连 contents: write 都不需要 —— 权限给到哪一步，就说明哪一步真的能改外部状态。
+#
+# 签名凭据全部走 secrets，**缺失不算失败**：没有证书就出 unsigned 包，
+# 文件名里明确带 unsigned，避免把未签名包当成已签名包发出去。
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一 ref 的发布不并发：产物上传到 Release 时互相覆盖会得到「名字对、内容错」的资产
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: 祖先校验（只允许 origin/main 上的提交发布）
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 浅克隆拿不到完整历史，merge-base 会直接判「不是祖先」——
+          # 这道守卫必须基于完整历史判断，不能省这一行
+          fetch-depth: 0
+
+      - name: 校验 GITHUB_SHA 是 origin/main 的祖先
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_SHA 不在 origin/main 上，拒绝发布：请先把提交合进 main 再打 tag / 手动触发"
+            exit 1
+          fi
+          echo "$GITHUB_SHA 是 origin/main 的祖先，可以发布"
+
+  docker:
+    name: 云端镜像（api / web → GHCR）
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    needs: guard
+    # 只多要推包的权限：本 job 不写 Release，contents 保持只读
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 读取并核对版本
+        id: version
+        run: |
+          set -euo pipefail
+          v="$(cat VERSION)"
+          echo "VERSION 文件里的版本：$v"
+          # 版本号会被注入后续步骤的 shell（镜像 tag、产物名校验），
+          # 先卡死「三段数字」格式，别让 VERSION 里的意外字符参与命令拼装
+          if ! printf '%s' "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::VERSION 里的版本号格式不对（要形如 1.6.6）：$v"
+            exit 1
+          fi
+          # 四处 package.json 必须与 VERSION 同步：版本号写歪了，
+          # 打出来的镜像 tag 与桌面端安装包里的版本就会对不上。
+          for f in package.json apps/api/package.json apps/web/package.json apps/desktop/package.json; do
+            got="$(grep -m1 '"version"' "$f" | sed -E 's/.*"version" *: *"([^"]+)".*/\1/')"
+            if [ "$got" != "$v" ]; then
+              echo "::error::$f 的 version=$got，与 VERSION=$v 不一致"
+              exit 1
+            fi
+          done
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "::error::tag $GITHUB_REF_NAME 与 VERSION（$v）不一致"
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: 计算镜像名与 tag
+        id: image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          # GHCR 要求仓库路径全小写；GitHub 的 owner 允许大写，不能直接拼
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          repo="${repo,,}"
+          v="$VERSION"
+          # tag 触发用 <VERSION>；手动触发加 SHA 后缀，
+          # 既不覆盖已发布的 <VERSION> 镜像，也不会让 latest 指到未发布的构建
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="$v"
+          else
+            tag="${v}-${GITHUB_SHA::7}"
+          fi
+          {
+            echo "api<<__EOF__"
+            echo "ghcr.io/${owner}/${repo}-api:${tag}"
+            # latest 只在 tag 触发时更新：手动跑一次流水线不该把用户拉到未发布的构建
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then echo "ghcr.io/${owner}/${repo}-api:latest"; fi
+            echo "__EOF__"
+            echo "web<<__EOF__"
+            echo "ghcr.io/${owner}/${repo}-web:${tag}"
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then echo "ghcr.io/${owner}/${repo}-web:latest"; fi
+            echo "__EOF__"
+          } >> "$GITHUB_OUTPUT"
+          echo "api 镜像："
+          echo "ghcr.io/${owner}/${repo}-api:${tag}"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: 登录 GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 构建并推送 api 镜像
+        # 复用仓库里已有的 apps/api/Dockerfile（构建上下文是仓库根，见该文件首行说明）
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          tags: ${{ steps.image.outputs.api }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: 构建并推送 web 镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          push: true
+          tags: ${{ steps.image.outputs.web }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+      - name: 汇总
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            echo "### 云端镜像"
+            echo ""
+            echo "- 版本：${VERSION}"
+            echo "- \`${{ steps.image.outputs.api }}\`" | tr '\n' ' '
+            echo ""
+            echo "- \`${{ steps.image.outputs.web }}\`" | tr '\n' ' '
+            echo ""
+            echo "GHCR 包默认是私有的，需要登录后拉取：\`echo \$GH_TOKEN | docker login ghcr.io -u <用户名> --password-stdin\`；要匿名拉取需在包的设置里改为 Public。"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  macos:
+    name: macOS 桌面包（dmg / zip）
+    runs-on: macos-latest
+    timeout-minutes: 100
+    needs: guard
+    # 只上传 Actions artifact，不碰 Release：连 contents: write 都不需要
+    permissions:
+      contents: read
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+      notarized: ${{ steps.signing.outputs.notarize }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/setup@v3
+        with:
+          runtime: node@24
+          cache: true
+          install: false
+
+      - name: 读取并核对版本
+        id: version
+        run: |
+          set -euo pipefail
+          v="$(cat VERSION)"
+          if ! printf '%s' "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::VERSION 里的版本号格式不对（要形如 1.6.6）：$v"
+            exit 1
+          fi
+          for f in package.json apps/api/package.json apps/web/package.json apps/desktop/package.json; do
+            got="$(grep -m1 '"version"' "$f" | sed -E 's/.*"version" *: *"([^"]+)".*/\1/')"
+            if [ "$got" != "$v" ]; then
+              echo "::error::$f 的 version=$got，与 VERSION=$v 不一致"
+              exit 1
+            fi
+          done
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "::error::tag $GITHUB_REF_NAME 与 VERSION（$v）不一致"
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: 判断签名与公证条件
+        # 纯 Node 实现（1.6.8）：bash 版本本地 3/3 通过、却在 macOS runner 上
+        # 连续两个版本（v1.6.6 / v1.6.7）0 秒 exit 1 —— 不再赌 shell 的 env 注入行为。
+        # 缺凭据是正常路径（开源仓库默认没有付费证书），这一步永远 exit 0。
+        # 位置必须在 setup-node 之后：本步骤直接调 node。
+        id: signing
+        env:
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: node scripts/release-signing.mjs
+
+      - name: 安装依赖
+        # desktop 的依赖里含 Electron 与四个平台的 @embedded-postgres，必须全量装
+        run: pnpm install --frozen-lockfile
+
+      - name: 生成 Prisma Client
+        run: pnpm --filter @app/api prisma:generate
+
+      - name: 编译 API 与前端
+        run: pnpm --filter @app/api build && pnpm --filter @app/web build
+
+      - name: 编译桌面端主进程
+        run: pnpm --filter @app/desktop build
+
+      - name: 准备运行时（内嵌 PG + 生产依赖）
+        # --skip-build：上一步已经编过 api 与前端，prepare:runtime 不必再编一遍
+        run: pnpm --filter @app/desktop prepare:runtime -- --skip-build
+
+      - name: 运行时自证（起库→迁移→种子→登录）
+        # 与桌面端既有门禁同一条：跑不起来的包不该发出去
+        run: pnpm --filter @app/desktop verify:runtime
+
+      - name: 生成 macOS 图标
+        # build/icon.icns 是 .gitignore 里的生成物（make-icons.mjs 依赖 macOS 的
+        # qlmanage/iconutil），干净克隆里没有它 —— 不先生成，dmg 里就是 Electron 默认图标
+        run: pnpm --filter @app/desktop icons
+
+      - name: 构建前诊断（身份 / 环境 / 产物）
+        # 不涉密，只回答「这次失败是身份发现、还是 dmg/hdiutil、还是产物没就绪」。
+        # v1.6.8 干跑里打包 12 秒 exit 1，日志又被登录墙挡住 —— 这一步让下次一眼可判。
+        # env 必须与打包步骤同源：诊断打印的开关就是 electron-builder 实际拿到的，
+        # 否则「诊断说 false、打包却是默认值」这种失真会让排查更绕。
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ steps.signing.outputs.csc_identity_auto_discovery }}
+          CSC_LINK: ${{ steps.signing.outputs.signed == 'true' && secrets.MAC_CSC_LINK || '' }}
+        run: |
+          set -uo pipefail
+          echo "node=$(node -v) platform=$(node -p process.platform) arch=$(node -p process.arch)"
+          echo "signed=${{ steps.signing.outputs.signed }} notarize=${{ steps.signing.outputs.notarize }}"
+          echo "CSC_IDENTITY_AUTO_DISCOVERY=${CSC_IDENTITY_AUTO_DISCOVERY:-（未设）}"
+          echo "CSC_LINK 是否为空：$([ -z "${CSC_LINK:-}" ] && echo 是 || echo 否)"
+          n=$(security find-identity -v -p codesigning 2>/dev/null | grep -c 'Developer ID Application' || true)
+          echo "钥匙串里的 Developer ID Application 身份数：${n:-0}"
+          ls -l apps/desktop/dist/main.js apps/desktop/build/icon.icns
+          du -sh apps/desktop/runtime
+          ls apps/desktop/runtime
+          echo "electron 版本：$(node -p "require('./apps/desktop/node_modules/electron/package.json').version" 2>/dev/null || echo 读不到)"
+
+      - name: 构建 macOS 安装包
+        env:
+          # 两个开关都由 scripts/release-signing.mjs 算（1.6.9）：
+          # 没有证书时关闭身份自动发现 + 显式 identity=null，双保险不再让 electron-builder
+          # 去钥匙串里找身份。已签名时回到默认行为（用 CSC_LINK 里的证书）。
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ steps.signing.outputs.csc_identity_auto_discovery }}
+          MAC_EXTRA_ARGS: ${{ steps.signing.outputs.mac_extra_args }}
+          CSC_LINK: ${{ steps.signing.outputs.signed == 'true' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ steps.signing.outputs.signed == 'true' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+        # 注意：GitHub 的 bash 默认带 -e，管道一失败就整体退出，
+        # 下面的 ::error:: / tail / builder-debug.yml 会变成**永不执行的死代码**。
+        # 所以用 `|| rc=$?` 自己接住退出码，而不是靠 PIPESTATUS（-e 下拿不到）。
+        run: |
+          set -o pipefail
+          rc=0
+          pnpm --filter @app/desktop exec electron-builder --mac --publish never ${MAC_EXTRA_ARGS} 2>&1 \
+            | tee /tmp/eb-mac.log || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::electron-builder 退出码 $rc（日志尾部见下）"
+            tail -40 /tmp/eb-mac.log
+            if [ -f apps/desktop/release/builder-debug.yml ]; then
+              echo '--- builder-debug.yml（生效配置）---'
+              head -80 apps/desktop/release/builder-debug.yml
+            fi
+            exit "$rc"
+          fi
+
+      - name: 签名闸门
+        # 每个 Mach-O 都要 Developer ID 签名 + bundle 封印有效；
+        # 没有签名这一步没有意义，只在已签名时跑
+        if: steps.signing.outputs.signed == 'true'
+        run: pnpm --filter @app/desktop verify:signature
+
+      - name: 公证与装订（app + dmg）
+        # 复用仓库里的 notarize.mjs：它已处理「stapler 不支持 zip」「票据按签名哈希匹配」
+        # 「上传断流换端点重传」这些实测过的坑，流水线里不再重写一遍。
+        if: steps.signing.outputs.notarize == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: pnpm --filter @app/desktop notarize
+
+      - name: 未签名包改名（文件名带 unsigned）
+        # 只改文件名里的标识，不动内容。改名在签名/公证之后，
+        # 不会影响票据（票据按 app 的签名哈希与 dmg 字节算，与文件名无关）。
+        if: steps.signing.outputs.signed == 'false'
+        run: |
+          set -euo pipefail
+          cd apps/desktop/release
+          for f in *.dmg *.zip; do
+            [ -e "$f" ] || continue
+            base="${f%.*}"
+            ext="${f##*.}"
+            mv -- "$f" "${base}-unsigned.${ext}"
+          done
+
+      - name: zip 的 UTF-8 标志自检
+        # app 目录名是中文：非 ASCII 条目缺 0x800 标志时，Windows 解压出来是乱码目录。
+        # 判据落在 zip 内容上（真数一遍缺标志的条目），不看「钩子配了没有」
+        run: pnpm --filter @app/desktop verify:zip
+
+      - name: 列出产物
+        if: always()
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          ls -lh apps/desktop/release/*.dmg apps/desktop/release/*.zip || true
+          # 产物名必须是 ASCII 且带版本号：GitHub 会剥掉资产名里的中文
+          v="$VERSION"
+          for f in apps/desktop/release/*.dmg apps/desktop/release/*.zip; do
+            [ -e "$f" ] || continue
+            name="$(basename "$f")"
+            case "$name" in
+              *"$v"*) ;;
+              *) echo "::error::$name 里没有版本号 $v"; exit 1 ;;
+            esac
+            if printf '%s' "$name" | grep -q '[^ -~]'; then
+              echo "::error::$name 含非 ASCII 字符"; exit 1
+            fi
+          done
+
+      - name: 上传 artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      # Release 资产统一由 release job 挂载（1.6.7 起）：
+      # 三个平台各自上传 Release 会出现「一半成功、一半失败」的半套发布 ——
+      # v1.6.6 就发生过：macOS job 失败，Windows 的两个包已经挂上去了。
+
+      - name: 汇总
+        if: always()
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            echo "### macOS 桌面包"
+            echo ""
+            echo "- 版本：${VERSION}"
+            if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+              echo "- 签名：Signed（Developer ID）"
+            else
+              echo "- 签名：Unsigned（未配置 MAC_CSC_LINK / MAC_CSC_KEY_PASSWORD）"
+            fi
+            if [ "${{ steps.signing.outputs.notarize }}" = "true" ]; then
+              echo "- 公证：Notarized（app + dmg 均已装订）"
+            else
+              echo "- 公证：未公证（未配置 APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID）"
+            fi
+            echo "- 注意：unsigned 包在 macOS 上首次打开会被 Gatekeeper 拦，需右键「打开」"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  windows:
+    name: Windows 安装包（NSIS exe / zip）
+    runs-on: windows-latest
+    timeout-minutes: 100
+    needs: guard
+    # 只上传 Actions artifact，不碰 Release：连 contents: write 都不需要
+    permissions:
+      contents: read
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/setup@v3
+        with:
+          runtime: node@24
+          cache: true
+          install: false
+
+      - name: 读取并核对版本
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          if (-not $v) { throw "VERSION 文件为空" }
+          if ($v -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw "VERSION 里的版本号格式不对（要形如 1.6.6）：$v" }
+          foreach ($f in @('package.json', 'apps/api/package.json', 'apps/web/package.json', 'apps/desktop/package.json')) {
+            $got = (Get-Content $f -Raw | ConvertFrom-Json).version
+            if ($got -ne $v) { throw "$f 的 version=$got，与 VERSION=$v 不一致" }
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") {
+            throw "tag $env:GITHUB_REF_NAME 与 VERSION（$v）不一致"
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "版本：$v"
+
+      - name: 判断签名条件
+        # 没有 Windows 代码签名证书是常态：未签名包会触发 SmartScreen，
+        # 但必须仍然产出，否则「不想自己签名」的用户就没有安装包可用。
+        id: signing
+        shell: pwsh
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          $signed = if ($env:WIN_CSC_LINK -and $env:WIN_CSC_KEY_PASSWORD) { 'true' } else { 'false' }
+          "signed=$signed" >> $env:GITHUB_OUTPUT
+          Write-Host "签名：$signed"
+
+      - name: 安装依赖
+        # 必须全量安装：desktop 运行时要把 api/web 产物、Prisma Client 与生产依赖一起裁进 runtime/
+        run: pnpm install --frozen-lockfile
+
+      - name: 探活 Prisma 引擎源
+        # Windows 上 @prisma/engines 的 postinstall 可能没被执行，且下载是 failSilent 的；
+        # 这一步把「源通不通、引擎在不在」变成明面信号（与 ci.yml 口径一致）
+        run: node apps/desktop/scripts/check-engine-source.mjs
+
+      - name: 生成 Prisma Client
+        run: pnpm --filter @app/api prisma:generate
+
+      - name: 编译 API 与前端
+        run: pnpm --filter @app/api build && pnpm --filter @app/web build
+
+      - name: 编译桌面端主进程
+        run: pnpm --filter @app/desktop build
+
+      - name: 准备运行时（内嵌 PG + 生产依赖）
+        run: pnpm --filter @app/desktop prepare:runtime -- --skip-build
+
+      - name: 运行时自证（起库→迁移→种子→登录）
+        # 与 ci.yml 的 desktop-windows 同一条：装不上的包不发
+        run: pnpm --filter @app/desktop verify:runtime
+
+      - name: 构建 Windows 安装包
+        env:
+          CSC_LINK: ${{ steps.signing.outputs.signed == 'true' && secrets.WIN_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ steps.signing.outputs.signed == 'true' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ steps.signing.outputs.signed == 'true' && 'true' || 'false' }}
+        run: pnpm --filter @app/desktop exec electron-builder --win
+
+      - name: 未签名包改名（文件名带 unsigned）
+        if: steps.signing.outputs.signed == 'false'
+        shell: pwsh
+        run: |
+          Get-ChildItem apps/desktop/release -File |
+            Where-Object { $_.Extension -in '.exe', '.zip' } |
+            ForEach-Object {
+              Rename-Item -Path $_.FullName -NewName ("{0}-unsigned{1}" -f $_.BaseName, $_.Extension)
+            }
+
+      - name: 校准产物名
+        # 只看 release 顶层（不带 -Recurse）：win-unpacked 里的 exe 是程序内部文件，
+        # 名字带中文是正常的，递归扫描会误判
+        if: always()
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $v = $env:VERSION
+          $needle = [regex]::Escape($v)
+          $files = Get-ChildItem apps/desktop/release -File | Where-Object { $_.Extension -in '.exe', '.zip' }
+          if (-not $files) { throw "没有产出 Windows 安装包" }
+          foreach ($f in $files) {
+            if ($f.Name -match '[^\x00-\x7F]') { throw "产物名含非 ASCII 字符：$($f.Name)" }
+            if ($f.Name -notmatch $needle) { throw "产物名里没有版本号 $v：$($f.Name)" }
+            "{0,12:N0}  {1}" -f $f.Length, $f.Name
+          }
+
+      - name: 上传 artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      # 同样不在这里挂 Release：统一由 release job 一次挂载，避免半套资产
+
+      - name: 汇总
+        if: always()
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $sign = if ("${{ steps.signing.outputs.signed }}" -eq 'true') { 'Signed' } else { 'Unsigned（未配置 WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD）' }
+          $summary = @"
+          ### Windows 安装包
+
+          - 版本：$($env:VERSION)
+          - 签名：$sign
+          - 注意：unsigned 包首次运行会触发 SmartScreen，需「更多信息 → 仍要运行」
+          "@
+          $summary >> $env:GITHUB_STEP_SUMMARY
+
+  release:
+    name: 发布校验（校验和 + 资产清单）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [docker, macos, windows]
+    # 唯一写 Release 的 job：三个平台都成功后一次挂载全部资产
+    permissions:
+      contents: write
+    # 手动触发不发布：没有 tag 就没有 Release 可挂。
+    # 任一构建 job 失败 -> 本 job skipped -> Release 上一个资产都不会被改，
+    # 已上传的 Actions artifacts 仍可在页面上单独下载（1.6.7 起）。
+    if: github.ref_type == 'tag'
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 取回桌面端产物（macOS + Windows 两份 artifact）
+        uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: 校验三类产物齐全且版本一致
+        # 这一层是「发布前最后一道人可读的账」：缺哪个平台、版本写没写歪，一眼可见。
+        run: |
+          set -euo pipefail
+          v="$(cat VERSION)"
+          echo "目标版本：$v"
+          for pat in '*.dmg' '*.zip' '*.exe'; do
+            n=$(ls release-assets/$pat 2>/dev/null | wc -l)
+            echo "$pat -> $n 个"
+            [ "$n" -ge 1 ] || { echo "::error::缺少产物 $pat"; exit 1; }
+          done
+          for f in release-assets/*; do
+            name="$(basename "$f")"
+            case "$name" in
+              *"$v"*) ;;
+              *) echo "::error::$name 里没有版本号 $v"; exit 1 ;;
+            esac
+          done
+          ls -lh release-assets
+
+      - name: 生成校验和
+        # 覆盖 dmg / zip / exe 三类：有一类缺失上一步就已经失败，这里再兜一次
+        run: |
+          set -euo pipefail
+          cd release-assets
+          for pat in '*.dmg' '*.zip' '*.exe'; do
+            ls $pat > /dev/null 2>&1 || { echo "::error::生成校验和前发现缺少 $pat"; exit 1; }
+          done
+          sha256sum *.dmg *.zip *.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: 一次性挂载全部资产
+        # 安装包仍由各平台 job 上传 artifact（避免 600MB 在 runner 之间重复搬），
+        # 但**只有**这里写 Release：三个平台缺一个，这一步根本不会执行
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            release-assets/*.dmg
+            release-assets/*.zip
+            release-assets/*.exe
+            release-assets/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+          overwrite_files: true
+
+      - name: 汇总
+        run: |
+          {
+            echo "### 发布完成 ${{ github.ref_name }}"
+            echo ""
+            echo "- 云端镜像：ghcr.io/${GITHUB_REPOSITORY}-api / -web"
+            echo "- macOS：${{ needs.macos.outputs.signed == 'true' && 'Signed' || 'Unsigned' }}，公证：${{ needs.macos.outputs.notarized == 'true' && '是' || '否' }}"
+            echo "- Windows：${{ needs.windows.outputs.signed == 'true' && 'Signed' || 'Unsigned' }}"
+            echo "- 资产清单见 Release 页面（含 SHA256SUMS.txt）"
+          } >> "$GITHUB_STEP_SUMMARY"

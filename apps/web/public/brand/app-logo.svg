@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 248 56" width="248" height="56">
+  <!--
+    站内原创完整版标识：方形 mark + 几何字形 wordmark（SMART HOME）。
+    全部是路径与基本图形：不引外部字体、不嵌位图、不描摹任何现有品牌。
+    黑白体系：白色方块 + 黑色 S，字标为白色，用于登录页墨黑品牌区。
+  -->
+  <g transform="translate(4 4)">
+    <rect x="1" y="1" width="46" height="46" rx="11" fill="#FFFFFF"/>
+    <path
+      d="M33.6 16.9C31.4 13.5 17.2 12.7 17.2 19.7C17.2 26.3 31.6 23.4 31.6 30.6C31.6 37.4 18.4 37.6 15.2 33.6"
+      fill="none"
+      stroke="#111113"
+      stroke-width="5.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+
+  <g fill="none" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round">
+    <!-- S -->
+    <path d="M77 20.6C74.6 17.8 64 17.6 64 23C64 28 76 26 76 32C76 38.4 66 38.5 64 35.5"/>
+    <!-- M -->
+    <path d="M82 39L82 17L90 31L98 17L98 39"/>
+    <!-- A -->
+    <path d="M103 39L110.5 17L118 39"/>
+    <path d="M106.2 31.6L114.8 31.6"/>
+    <!-- R -->
+    <path d="M123 39L123 17L131.5 17C137.2 17 137.2 28 131.5 28L123 28"/>
+    <path d="M130.5 28L137 39"/>
+    <!-- T -->
+    <path d="M142 17L156 17"/>
+    <path d="M149 17L149 39"/>
+    <!-- H（HOME 起首，与 SMART 之间留一个词距） -->
+    <path d="M168 17L168 39"/>
+    <path d="M182 17L182 39"/>
+    <path d="M168 28L182 28"/>
+    <!-- O -->
+    <path d="M195 17C201.5 17 203 21.5 203 28C203 34.5 201.5 39 195 39C188.5 39 187 34.5 187 28C187 21.5 188.5 17 195 17Z"/>
+    <!-- M -->
+    <path d="M208 39L208 17L216 31L224 17L224 39"/>
+    <!-- E -->
+    <path d="M242 17L229 17L229 39L242 39"/>
+    <path d="M229 28L240 28"/>
+  </g>
+</svg>

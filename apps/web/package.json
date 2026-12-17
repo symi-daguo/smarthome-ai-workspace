@@ -1,0 +1,35 @@
+{
+  "name": "@app/web",
+  "version": "1.7.6",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "check:templates": "node scripts/check-delivery-templates.mjs",
+    "check:pptx": "node scripts/check-pptx-shadow.mjs",
+    "check:plan-html": "node scripts/check-plan-html.mjs",
+    "check:pptx-render": "node scripts/check-pptx-render.mjs"
+  },
+  "dependencies": {
+    "@ant-design/icons": "6.3.4",
+    "@ant-design/x": "2.10.0",
+    "antd": "6.7.4",
+    "dayjs": "1.11.23",
+    "lucide": "1.91.0",
+    "pptxgenjs": "4.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.7"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}

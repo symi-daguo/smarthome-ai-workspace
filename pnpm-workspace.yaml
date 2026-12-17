@@ -1,0 +1,94 @@
+packages:
+  - 'apps/*'
+
+allowBuilds:
+  '@prisma/engines': true
+  '@scarf/scarf': false
+  argon2: true
+  esbuild: true
+  prisma: true
+  # electron 的 postinstall 会下载对应版本的 Electron 运行时二进制（约 300MB）。
+  # 不跑这一步，apps/desktop 就起不来。国内网络可设 ELECTRON_MIRROR 走镜像源。
+  electron: true
+  # electron-winstaller 是 electron-builder 的传递依赖，只在 Windows 打 NSIS 包时
+  # 用到（需要 wine）。macOS/Linux 构建用不到，显式拒绝以免 pnpm 报
+  # ERR_PNPM_IGNORED_BUILDS 让 install 退出码变成 1。
+  'electron-winstaller': false
+  # 桌面端内嵌 PostgreSQL 的二进制包：postinstall 会按 native/pg-symlinks.json
+  # 重建库符号链接（lib/libpq.so → libpq.5.dylib 之类）。不跑这一步，
+  # 打包出来的 App 里 PG 会因为找不到库而起不来。
+  '@embedded-postgres/darwin-arm64': true
+  '@embedded-postgres/darwin-x64': true
+  '@embedded-postgres/linux-x64': true
+  '@embedded-postgres/windows-x64': true
+
+# 供应链防护：新发布版本需满 24 小时（1440 分钟）才可安装，降低 npm 投毒窗口。
+# 选 24h 而非 7 天的实测依据：本项目 Vite 8 / Rolldown 工具链迭代极快，
+# 7 天（10080）会把 @rolldown/binding-* 1.2.13、@napi-rs/canvas 1.0.11 等
+# 近 7 天发布的包全部拒掉，直接打断构建；24 小时既能挡住投毒（攻击通常数小时内被发现下架），
+# 又不误伤正常跟进。当前 lockfile 784 个条目全部通过校验。
+# 不设 minimumReleaseAgeExclude：没有无效豁免，日后装到刚发布的版本会被明确拦下并提示。
+minimumReleaseAge: 1440
+
+# 已知漏洞修复：pnpm audit（对官方 registry 报出 16 条）全部是**间接依赖**，
+# 不新增依赖，用 override 把传递依赖顶到已修复版本。
+# 用**精确版本选择器**（如 lodash@3.2.0）而不是整包覆盖：
+# 整包覆盖会把项目里已经修好的解析（如 uuid 14.0.2）一起降级，反而倒退。
+overrides:
+  # critical/high/moderate 共 5 条：mammoth>argparse 把 lodash 锁在 3.2.0（原型污染、命令注入）
+  lodash@3.2.0: 4.18.1
+  # moderate：与 lodash 同链路。审计建议的修复版 1.1.4 **并不存在**（官方 dist-tags 最新仍是 1.1.3，
+  # 已于 2023-09-11 发布后无更新），属「上游无修复」，只能顶到现存最新版，风险见 README 安全章节。
+  sprintf-js@1.0.3: 1.1.3
+  # moderate：exceljs 链路的 uuid 8.3.0（项目内另一处已是 14.0.2，不动）
+  uuid@8.3.0: 11.1.1
+  # high：pptxgenjs 读图片尺寸
+  image-size@1.2.1: 2.0.3
+  # low：@ant-design/x>mermaid 链（1.3.1 复查时 3.4.17 已发布，跟着顶上去）
+  # 1.4.2：3.4.17 已落入新的 high 公告范围（SAFE_FOR_TEMPLATES 嵌套 <form> 绕过，
+  # 修复版要求 >=3.5.0），改顶 3.5.1（当前最新稳定版，发布已超过 24h 供应链窗口）
+  dompurify@3.4.17: 3.5.1
+  # ===== 1.4.2：运行时可达的 high/critical 清零 =====
+  # high：unzipper Zip Slip 任意文件写（<=0.12.4 受影响，修复版 0.12.5）。
+  # 链路 exceljs>unzipper 是**运行时**读取 xlsx 的路径（内容提取会真的解包用户上传的表格）。
+  # exceljs 4.4.0 声明 ^0.10.11，这里跨次版本顶到 0.12.5：0.x 的次版本号不承诺兼容，
+  # 是否真的不兼容要用**实测**回答 —— smoke 的「内容提取」用例会解析真实 xlsx，
+  # 它绿了才算这条 override 可用（只看 audit 变绿是不够的）。
+  unzipper@0.10.11: 0.12.5
+  # critical + high：cross-spawn Windows 命令/参数注入（修复版 >=7.1.1）。
+  # 链路 apps/api>argon2>cross-env>cross-spawn，是**生产依赖树**里的那一条。
+  # 顶到 7.1.2（仍留在 7.x）：electron-builder 的 builder-util 与 cross-env 都按
+  # 7.x 的 API 调用，跨到 8.0.0 是大版本改动，代价与收益不成比例。
+  cross-spawn@7.0.6: 7.1.2
+  # 【已知残余风险，本轮明确不动】glob 7.2.0
+  # （exceljs>archiver>archiver-utils>glob，moderate：绝对路径 ignore 规则被静默忽略）。
+  # 修复版是 >=14.0.6，跨三个大版本。archiver 的用法是 glob(pattern, opts) 的回调式调用，
+  # 14.x 只保留 Promise API 与命名导出，硬顶上去会让**交付包打包（PPTX/zip）在运行期崩**，
+  # 而这条公告要求攻击者能控制 glob 的 pattern 与 ignore 内容才能触发。
+  # 取舍：先记录、下轮单独评估，或等 archiver 自己把下限抬上去。
+  katex@0.16.47: 0.18.2
+  # moderate/low：exceljs 链
+  bl@4.0.1: 4.0.3
+  fast-csv@4.3.1: 4.3.6
+  # high：仅 devDep 链（@nestjs/cli>cli-table3>string-width>strip-ansi）
+  ansi-regex@5.0.0: 5.0.1
+  # ===== 1.3.1：1.3.0 升级后复查 audit 新报的 4 条，同样全是间接依赖 =====
+  # 下面几条都是「上游发了修复版但还没发新大版本」，顶到已修复的补丁/次版本即可。
+  # 注意：这些 override 是**临时钉住传递依赖**，等直接依赖自己把下限抬上去之后
+  # 必须逐条撤掉，否则会把传递版本长期钉死在今天这个值（上游后续的安全修复进不来）。
+  # high：body-parser 2.3.0 DoS（express 链路，API 运行时真实暴露）
+  body-parser@2.3.0: 2.4.0
+  # moderate：qs 6.16.0 在 arrayFormat=comma 下抛未捕获异常（express 与 body-parser 两条链路）
+  qs@6.16.0: 6.16.1
+  # moderate/low：fast-uri 3.1.8 协议与主机名混淆（prisma CLI > ajv 链路，仅开发期）
+  fast-uri@3.1.8: 3.1.9
+  # high：effect 3.20.0 的 Schema.TemplateLiteral ReDoS（prisma > @prisma/config 链路，仅开发期）
+  effect@3.20.0: 3.22.1
+  # moderate：minimatch 9/10 的 globparts 放大导致的 DoS（electron-builder 打包期链路）。
+  # 该公告的修复版只发布在 11.x（9.x / 10.x 无补丁），所以只能跨大版本顶到 11.0.9。
+  # 兼容性已核实：两个消费者用法都在 11.x 的支持范围内 ——
+  #   @electron/universal 用命名导入 `{ minimatch }`；
+  #   app-builder-lib 用 `new minimatch.Minimatch(pattern, opts)`。
+  # 这两条只影响打包（开发期），不影响运行时与交付物内容。
+  minimatch@9.0.9: 11.0.9
+  minimatch@10.2.6: 11.0.9
