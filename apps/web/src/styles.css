@@ -239,6 +239,39 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
     min-height: 44px;
     line-height: 44px;
   }
+  /* 图标按钮（顶栏「打开侧栏 / 搜索页面与功能 / 返回上一页」、
+     模型配置里的删除按钮等）此前只有 27px 宽：补足到 44×44 */
+  .ant-btn-icon-only {
+    min-width: 44px;
+  }
+  /* 分页：数字项与上一页/下一页都是主要导航操作，32px 在手指上偏小。
+     选择器要带上 .ant-pagination 前缀 —— antd 自己的规则是后代选择器，
+     单类名优先级不够，min-width 会被它的 27px 顶掉（实测过）。 */
+  .ant-pagination .ant-pagination-item,
+  .ant-pagination .ant-pagination-prev,
+  .ant-pagination .ant-pagination-next {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ant-pagination .ant-pagination-item > a,
+  .ant-pagination .ant-pagination-prev > button,
+  .ant-pagination .ant-pagination-next > button {
+    line-height: 1;
+  }
+  /* 表格展开按钮：视觉保持小方块，命中区抬到 32×32（≥24px 最小目标） */
+  .ant-table .ant-table-row-expand-icon {
+    width: 32px;
+    height: 32px;
+    line-height: 30px;
+  }
+  /* 复选框本体是 18px，无法无损放大到 44；命中区随所在行单元格抬到 ≥32px */
+  .ant-checkbox-wrapper,
+  .ant-table-selection-column .ant-checkbox-wrapper {
+    min-height: 32px;
+  }
 }
 
 /* 窄屏下按钮文字不换行、不被裁切：放不下就整行换行（父级 Space 已 wrap） */
@@ -276,8 +309,70 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
   text-align: center;
 }
 
-/* ---------- 三态矩阵与场景 chips ---------- */
+/* ---------- 项目交付工作区（1.7.7） ---------- */
 
+/*
+ * 11 个交付节点：一列一行，不塞进 8 段阶段条（两者枚举不同）。
+ * 行内只有序号、状态图标、名称与原因；不通过的行用稍强的描边提示「卡在这里」。
+ */
+.gate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gate-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+
+.gate-row__index {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-ink-muted);
+  min-width: 18px;
+  margin-top: 3px;
+}
+
+.gate-row__body {
+  min-width: 0;
+}
+
+.gate-row.is-next {
+  border-color: var(--app-line);
+  background: var(--app-fill);
+}
+
+.gate-row.is-valid .gate-row__index {
+  color: var(--app-ink-secondary);
+}
+
+/* 交付记录列表：宽屏表格只在容器内横滑；窄屏整块换成卡片，不把页面撑出横向滚动 */
+.delivery-table-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+
+.delivery-cards {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .delivery-table-wrap {
+    display: none;
+  }
+  .delivery-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+/* ---------- 三态矩阵与场景 chips ---------- */
 .tri-row {
   display: grid;
   grid-template-columns: minmax(104px, 1.1fr) minmax(190px, 220px) auto;

@@ -1,7 +1,5 @@
 import {
   ArrowRightOutlined,
-  CheckCircleFilled,
-  ClockCircleOutlined,
   DollarOutlined,
   FilePptOutlined,
   ReloadOutlined,
@@ -21,7 +19,6 @@ import {
   Tabs,
   Tag,
   Typography,
-  theme,
 } from 'antd';
 import type { TableColumnsType } from 'antd';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -29,9 +26,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { PageHeader } from '../components/PageHeader';
 import { ProjectStageBar } from '../components/ProjectStageBar';
+import { ProjectDeliveryPanel } from '../components/ProjectDeliveryPanel';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { humanizeError } from '../lib/humanizeError';
+import { effectivePermissions } from '../lib/permissions';
+import { useAuth } from '../store/AuthContext';
 import { setPageTitle } from '../lib/pageTitle';
 import { NEED_OPTIONS, SYSTEMS, type SystemsMap } from '../lib/orderIntake';
 import { pageContainerStyle } from '../theme/tokens';
@@ -173,15 +173,19 @@ function jsonText(value: unknown): string {
 }
 
 /**
- * 项目工作区（1.7.4）。
+ * 项目工作区（1.7.4，1.7.7 增加「交付」工作区）。
  *
- * 三块：概览（阶段 + 11 节点准入 + 交付物）/ 需求（客户档案与系统三态）/ 报价（聚合与版本）。
- * 全部走只读接口，跨租户 404 由后端保证；本页不做编辑，编辑仍回各自的专业页。
+ * 四块：概览（阶段 + 交付进度摘要 + 交付物）/ 需求（客户档案与系统三态）/
+ * 报价（聚合与版本）/ 交付（11 节点进度 + 五类交付记录）。
+ * 概览、需求、报价全部走只读接口；交付记录按 order:write 决定能不能新建与编辑。
+ * 跨租户 404 由后端保证；编辑报价与方案仍回各自的专业页。
  */
 export function ProjectWorkspace(): ReactNode {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { token } = theme.useToken();
+  const { user } = useAuth();
+  const canWriteDelivery = effectivePermissions(user).has('order:write');
+  const [tab, setTab] = useState('overview');
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [gates, setGates] = useState<CompletionStatus | null>(null);
   const [quotes, setQuotes] = useState<ProjectQuotes | null>(null);
@@ -333,7 +337,8 @@ export function ProjectWorkspace(): ReactNode {
       ) : null}
 
       <Tabs
-        defaultActiveKey="overview"
+        activeKey={tab}
+        onChange={setTab}
         items={[
           {
             key: 'overview',
@@ -385,19 +390,24 @@ export function ProjectWorkspace(): ReactNode {
                   />
                 </Card>
 
-                <Card title="11 个阶段节点" styles={{ body: { padding: 18 } }}>
+                <Card
+                  title="交付进度"
+                  extra={<Button size="small" type="link" onClick={() => setTab('delivery')}>查看交付工作区</Button>}
+                  styles={{ body: { padding: 18 } }}
+                >
                   <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-                    {gates?.nodes.map((node) => (
-                      <div key={node.key} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                        {node.valid
-                          ? <CheckCircleFilled style={{ color: token.colorSuccess, marginTop: 3 }} />
-                          : <ClockCircleOutlined style={{ color: token.colorTextTertiary, marginTop: 3 }} />}
-                        <div style={{ minWidth: 0 }}>
-                          <Text strong={node.valid} style={{ fontSize: 13 }}>{node.label}</Text>
-                          <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>{node.reason}</Text>
-                        </div>
-                      </div>
-                    ))}
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      11 个交付节点已通过 {gates?.completed ?? 0}/{gates?.total ?? 11}；
+                      节点与上方 8 段阶段条是两套口径（阶段条走交付旅程，节点看真实记录）。
+                    </Text>
+                    {gates?.next ? (
+                      <Space size={8} wrap>
+                        <Tag style={{ marginInlineEnd: 0 }}>下一步：{gates.next.label}</Tag>
+                        <Text type="secondary" style={{ fontSize: 12 }}>{gates.next.reason}</Text>
+                      </Space>
+                    ) : (
+                      <Text style={{ fontSize: 12 }}>全部节点已通过</Text>
+                    )}
                   </Space>
                 </Card>
 
@@ -601,6 +611,21 @@ export function ProjectWorkspace(): ReactNode {
                   />
                 </Card>
               </Space>
+            ),
+          },
+          {
+            key: 'delivery',
+            label: '交付',
+            children: !project ? <Card loading /> : (
+              <ProjectDeliveryPanel
+                projectId={project.id}
+                nodes={gates?.nodes ?? null}
+                completed={gates?.completed ?? 0}
+                total={gates?.total ?? 11}
+                next={gates?.next ?? null}
+                canWrite={canWriteDelivery}
+                onChanged={() => void load()}
+              />
             ),
           },
         ]}

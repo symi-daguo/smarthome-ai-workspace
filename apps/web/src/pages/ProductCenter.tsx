@@ -558,11 +558,13 @@ export function ProductCenter(): ReactNode {
     }
   };
 
+  // 自绘品类图标：1.7.6 起列表内统一用中性墨色，不再按品类着色
+  // （品类颜色只保留给点位图标记，见 DeviceLayout）
   const thumb = (r: ProductRow): ReactNode =>
     r.imageUrl ? (
-      <Image src={fileUrl(r.imageUrl)} width={40} height={40} style={{ borderRadius: 8, objectFit: 'cover', border: '1px solid rgba(0,0,0,.06)' }} />
+      <Image src={fileUrl(r.imageUrl)} width={40} height={40} style={{ borderRadius: 8, objectFit: 'cover', border: `1px solid ${token.colorBorderSecondary}` }} />
     ) : (
-      <span style={{ width: 40, height: 40, borderRadius: 8, background: `${catMeta(r.category).color}1a`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: productIconSvg(r.category, r.iconKey, ICON_SIZE.thumb, catMeta(r.category).color) }} />
+      <span style={{ width: 40, height: 40, borderRadius: 8, background: token.colorFillQuaternary, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: productIconSvg(r.category, r.iconKey, ICON_SIZE.thumb, token.colorTextSecondary) }} />
     );
 
   return (
@@ -655,7 +657,7 @@ export function ProductCenter(): ReactNode {
                   <div style={{ minWidth: 0 }}>
                     <Space size={4}>
                       <Text strong ellipsis style={{ maxWidth: 140 }}>{r.name}</Text>
-                      {r.tenantId ? <Tag color="green" style={{ marginInlineEnd: 0 }}>我的</Tag> : null}
+                      {r.tenantId ? <Tag style={{ marginInlineEnd: 0 }}>我的</Tag> : null}
                     </Space>
                     <div><Text type="secondary" style={{ fontSize: 11 }}>SKU {r.sku || '—'}</Text></div>
                   </div>
@@ -677,7 +679,7 @@ export function ProductCenter(): ReactNode {
                 <div style={{ fontSize: 12, lineHeight: 1.7 }}>
                   <div><Text type="secondary">指导</Text> <Text strong>¥{r.priceRetail || 0}</Text></div>
                   <div><Text type="secondary">工程</Text> <Text>¥{r.priceProject || r.priceMin || 0}</Text></div>
-                  <div><Text type="secondary">经销</Text> <Text type="success">¥{r.priceDealer || 0}</Text></div>
+                  <div><Text type="secondary">经销</Text> <Text>¥{r.priceDealer || 0}</Text></div>
                 </div>
               ),
             },
@@ -686,9 +688,9 @@ export function ProductCenter(): ReactNode {
               width: 168,
               render: (_, r) => (
                 <Space size={3} wrap>
-                  <Tag color="blue" style={{ marginInlineEnd: 0 }}>{r.rebateL1}%</Tag>
-                  <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>{r.rebateL2}%</Tag>
-                  <Tag color="purple" style={{ marginInlineEnd: 0 }}>{r.rebateDesigner}%</Tag>
+                  <Tag style={{ marginInlineEnd: 0 }}>一级 {r.rebateL1}%</Tag>
+                  <Tag style={{ marginInlineEnd: 0 }}>二级 {r.rebateL2}%</Tag>
+                  <Tag style={{ marginInlineEnd: 0 }}>设计 {r.rebateDesigner}%</Tag>
                 </Space>
               ),
             },
@@ -1001,7 +1003,7 @@ export function ProductCenter(): ReactNode {
                 styles={{ popup: { root: { width: 348, padding: 8 } } }}
                 labelRender={({ value }) => (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <span dangerouslySetInnerHTML={{ __html: iconSvgByKey(String(value), ICON_SIZE.medium, '#555') }} />
+                    <span dangerouslySetInnerHTML={{ __html: iconSvgByKey(String(value), ICON_SIZE.medium, token.colorTextSecondary) }} />
                     <Text type="secondary" style={{ fontSize: 11 }}>{String(value)}</Text>
                   </span>
                 )}
@@ -1021,7 +1023,7 @@ export function ProductCenter(): ReactNode {
                             background: selected ? token.colorPrimaryBg : 'transparent',
                             boxShadow: selected ? `inset 0 0 0 1px ${token.colorPrimary}` : 'none',
                           }}
-                          dangerouslySetInnerHTML={{ __html: iconSvgByKey(k, ICON_SIZE.medium, selected ? token.colorPrimary : '#555') }}
+                          dangerouslySetInnerHTML={{ __html: iconSvgByKey(k, ICON_SIZE.medium, selected ? token.colorPrimary : token.colorTextSecondary) }}
                         />
                       );
                     })}
@@ -1029,7 +1031,7 @@ export function ProductCenter(): ReactNode {
                 )}
               />
             </Form.Item>
-            <Form.Item name="color" label="颜色" style={{ width: 100 }}>
+            <Form.Item name="color" label="颜色" style={{ width: 100 }} extra="只用于点位图标记底色">
               <ColorPicker presets={[{ label: '推荐', colors: COLOR_CHOICES }]} showText format="hex" disabledAlpha />
             </Form.Item>
           </Space.Compact>
@@ -1045,9 +1047,9 @@ export function ProductCenter(): ReactNode {
             columns={[
               // 图标给固定 32×32 居中盒子：原来 span 只有 inline-flex，在 44px 列里靠左，与右侧文字列视觉不齐
               { title: '', width: 44, align: 'center', render: (_, c) => (
-                <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 8, background: `${c.color}14`, color: c.color, flex: 'none' }} dangerouslySetInnerHTML={{ __html: iconSvgByKey(c.icon, ICON_SIZE.medium, c.color) }} />
+                <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 8, background: token.colorFillQuaternary, color: token.colorTextSecondary, flex: 'none' }} dangerouslySetInnerHTML={{ __html: iconSvgByKey(c.icon, ICON_SIZE.medium, token.colorTextSecondary) }} />
               ) },
-              { title: '分类', render: (_, c) => <Space size={6}><Text>{c.label}</Text>{c.tenantId ? <Tag color="green">自定义</Tag> : null}</Space> },
+              { title: '分类', render: (_, c) => <Space size={6}><Text>{c.label}</Text>{c.tenantId ? <Tag>自定义</Tag> : null}</Space> },
               { title: 'key', dataIndex: 'key', width: 120, render: (v: string) => <Text type="secondary" style={{ fontSize: 12 }}>{v}</Text> },
               {
                 title: '操作',
@@ -1055,7 +1057,7 @@ export function ProductCenter(): ReactNode {
                 render: (_, c) =>
                   c.tenantId ? (
                     <Popconfirm title={`删除分类「${c.label}」？`} onConfirm={() => void removeCategory(c)}>
-                      <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+                      <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label={`删除分类「${c.label}」`} title="删除分类" />
                     </Popconfirm>
                   ) : null,
               },

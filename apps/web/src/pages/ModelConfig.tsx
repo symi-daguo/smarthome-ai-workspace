@@ -604,7 +604,16 @@ export function ModelConfig(): ReactNode {
                           {r.active ? '使用中' : '切换使用'}
                         </Button>
                         {!r.active ? (
-                          <Button size="small" type="text" danger icon={<DeleteOutlined />} onClick={() => deleteProfile(r)} />
+                          <Button
+                            size="small"
+                            type="text"
+                            danger
+                            icon={<DeleteOutlined />}
+                            aria-label={`删除方案「${r.name}」`}
+                            title={`删除方案「${r.name}」`}
+                            style={{ width: 32, height: 32 }}
+                            onClick={() => deleteProfile(r)}
+                          />
                         ) : null}
                       </Space>
                     ),
