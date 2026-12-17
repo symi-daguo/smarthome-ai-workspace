@@ -1,0 +1,24 @@
+name: cleanup-release-v1.7.3
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  delete-release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete v1.7.3 Release if present
+        run: |
+          if gh release view v1.7.3 --repo ${{ github.repository }}; then
+            gh release delete v1.7.3 --yes --repo ${{ github.repository }}
+          else
+            echo "v1.7.3 Release 不存在，无需删除"
+          fi
