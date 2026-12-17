@@ -8,7 +8,24 @@ import {
   type ProjectGateInput,
   type ProjectGateResult,
 } from './project-gates.js';
-import type { CustomerListQueryDto } from './projects.schemas.js';
+import type {
+  AcceptanceListQueryDto,
+  AftersaleTicketListQueryDto,
+  CoordinationPointListQueryDto,
+  CreateAcceptanceDto,
+  CreateAftersaleTicketDto,
+  CreateCoordinationPointDto,
+  CreateExecutionTaskDto,
+  CreatePurchaseLineDto,
+  CustomerListQueryDto,
+  ExecutionTaskListQueryDto,
+  PurchaseLineListQueryDto,
+  UpdateAcceptanceDto,
+  UpdateAftersaleTicketDto,
+  UpdateCoordinationPointDto,
+  UpdateExecutionTaskDto,
+  UpdatePurchaseLineDto,
+} from './projects.schemas.js';
 
 /** 客户列表里每个客户最多带几个项目摘要（多了列表就变成项目清单） */
 const PROJECT_SUMMARY_LIMIT = 5;
@@ -16,6 +33,11 @@ const PROJECT_SUMMARY_LIMIT = 5;
 /** JSONB 列按数组读：脏数据一律当空数组，不让一份坏数据把整个接口打成 500 */
 function jsonArray<T>(raw: unknown): T[] {
   return Array.isArray(raw) ? (raw as T[]) : [];
+}
+
+/** 列表分页参数：与客户目录同口径，默认一页 20 条 */
+function pageOf(q: { limit?: number; offset?: number }): { limit: number; offset: number } {
+  return { limit: q.limit ?? 20, offset: q.offset ?? 0 };
 }
 
 /**
@@ -35,11 +57,12 @@ const CONSISTENCY_REASON: Record<QuoteConsistency, string> = {
 };
 
 /**
- * 客户 / 项目只读读模型（1.7.4 P0）。
+ * 客户 / 项目读模型（1.7.4 P0）与交付链记录（1.7.7）。
  *
  * 三条口径与仓库其他模块保持一致：
  * - **租户隔离**：所有查询都带 `tenantId`；跨租户拿 id 一律 404（不返回 403，不泄漏资源是否存在）；
- * - **权限**：客户与项目读 `order:read`，报价聚合读 `quote:read`（守卫在 controller 上）；
+ * - **权限**：客户、项目与交付链记录读 `order:read`、写 `order:write`（守卫在 controller 上）；
+ *   报价聚合仍读 `quote:read`；
  * - **阶段不落库**：由 `project-gates.ts` 按当下数据算（详见该文件顶部说明）。
  */
 @Injectable()
@@ -397,8 +420,335 @@ export class ProjectsService {
     };
   }
 
+  // ---------- 交付链（1.7.7）：水电点位 / 采购行 / 执行任务 / 验收记录 / 售后工单 ----------
+  //
+  // 五组接口的共同口径：
+  //   * 先按 (tenantId, projectId) 确认项目存在 —— 跨租户与不存在都返回 404，不泄漏资源是否存在；
+  //   * 列表分页用 limit + offset，返回 { items, total, limit, offset, hasMore }，与客户目录一致；
+  //   * 只提供创建与更新，不提供删除：状态关闭即可，避免误删不可逆的交付记录。
+
+  /** 水电点位列表（可按状态筛选） */
+  async listCoordinationPoints(tenantId: string, projectId: string, q: CoordinationPointListQueryDto) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    const { limit, offset } = pageOf(q);
+    const where: Prisma.ProjectCoordinationPointWhereInput = {
+      tenantId,
+      projectId,
+      ...(q.status ? { status: q.status } : {}),
+    };
+    const [total, rows] = await Promise.all([
+      this.prisma.projectCoordinationPoint.count({ where }),
+      this.prisma.projectCoordinationPoint.findMany({
+        where,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip: offset,
+        take: limit,
+      }),
+    ]);
+    return { items: rows, total, limit, offset, hasMore: offset + rows.length < total };
+  }
+
+  /** 新建水电点位；照片只存 MediaAsset.id 引用 */
+  async createCoordinationPoint(tenantId: string, projectId: string, dto: CreateCoordinationPointDto) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    return this.prisma.projectCoordinationPoint.create({
+      data: {
+        tenantId,
+        projectId,
+        name: dto.name,
+        area: dto.area ?? '',
+        status: dto.status ?? 'pending',
+        photoAssetId: dto.photoAssetId ? dto.photoAssetId : null,
+        note: dto.note ?? '',
+      },
+    });
+  }
+
+  /** 更新水电点位（状态从待确认改为已确认也走这里） */
+  async updateCoordinationPoint(
+    tenantId: string,
+    projectId: string,
+    pointId: string,
+    dto: UpdateCoordinationPointDto,
+  ) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    const existing = await this.prisma.projectCoordinationPoint.findFirst({
+      where: { id: pointId, tenantId, projectId },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('COORDINATION_POINT_NOT_FOUND');
+    return this.prisma.projectCoordinationPoint.update({
+      where: { id: pointId },
+      data: {
+        name: dto.name,
+        area: dto.area,
+        status: dto.status,
+        photoAssetId: dto.photoAssetId === undefined ? undefined : dto.photoAssetId || null,
+        note: dto.note,
+      },
+    });
+  }
+
+  /** 采购行列表（可按状态筛选） */
+  async listPurchaseLines(tenantId: string, projectId: string, q: PurchaseLineListQueryDto) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    const { limit, offset } = pageOf(q);
+    const where: Prisma.ProjectPurchaseLineWhereInput = {
+      tenantId,
+      projectId,
+      ...(q.status ? { status: q.status } : {}),
+    };
+    const [total, rows] = await Promise.all([
+      this.prisma.projectPurchaseLine.count({ where }),
+      this.prisma.projectPurchaseLine.findMany({
+        where,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip: offset,
+        take: limit,
+      }),
+    ]);
+    return { items: rows, total, limit, offset, hasMore: offset + rows.length < total };
+  }
+
+  /** 新建采购行；金额一律整数分 */
+  async createPurchaseLine(tenantId: string, projectId: string, dto: CreatePurchaseLineDto) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    return this.prisma.projectPurchaseLine.create({
+      data: {
+        tenantId,
+        projectId,
+        name: dto.name,
+        quantity: dto.quantity ?? 1,
+        unitPriceCents: dto.unitPriceCents ?? 0,
+        supplier: dto.supplier ?? '',
+        status: dto.status ?? 'pending',
+      },
+    });
+  }
+
+  /** 更新采购行（下单 / 到货 / 取消都走这里） */
+  async updatePurchaseLine(
+    tenantId: string,
+    projectId: string,
+    lineId: string,
+    dto: UpdatePurchaseLineDto,
+  ) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    const existing = await this.prisma.projectPurchaseLine.findFirst({
+      where: { id: lineId, tenantId, projectId },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('PURCHASE_LINE_NOT_FOUND');
+    return this.prisma.projectPurchaseLine.update({
+      where: { id: lineId },
+      data: {
+        name: dto.name,
+        quantity: dto.quantity,
+        unitPriceCents: dto.unitPriceCents,
+        supplier: dto.supplier,
+        status: dto.status,
+      },
+    });
+  }
+
+  /** 执行任务列表（可按类型 / 状态筛选） */
+  async listExecutionTasks(tenantId: string, projectId: string, q: ExecutionTaskListQueryDto) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    const { limit, offset } = pageOf(q);
+    const where: Prisma.ProjectExecutionTaskWhereInput = {
+      tenantId,
+      projectId,
+      ...(q.kind ? { kind: q.kind } : {}),
+      ...(q.status ? { status: q.status } : {}),
+    };
+    const [total, rows] = await Promise.all([
+      this.prisma.projectExecutionTask.count({ where }),
+      this.prisma.projectExecutionTask.findMany({
+        where,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip: offset,
+        take: limit,
+      }),
+    ]);
+    return { items: rows, total, limit, offset, hasMore: offset + rows.length < total };
+  }
+
+  /** 新建安装 / 调试任务；状态直接置完成且没给完成时间时，自动记当下为完成时间 */
+  async createExecutionTask(tenantId: string, projectId: string, dto: CreateExecutionTaskDto) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    const status = dto.status ?? 'pending';
+    return this.prisma.projectExecutionTask.create({
+      data: {
+        tenantId,
+        projectId,
+        title: dto.title,
+        kind: dto.kind,
+        owner: dto.owner ?? '',
+        plannedAt: dto.plannedAt ?? null,
+        completedAt: dto.completedAt ?? (status === 'done' ? new Date() : null),
+        status,
+      },
+    });
+  }
+
+  /** 更新执行任务；标记完成时补完成时间，回退到其它状态时保留原完成时间 */
+  async updateExecutionTask(
+    tenantId: string,
+    projectId: string,
+    taskId: string,
+    dto: UpdateExecutionTaskDto,
+  ) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    const existing = await this.prisma.projectExecutionTask.findFirst({
+      where: { id: taskId, tenantId, projectId },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('EXECUTION_TASK_NOT_FOUND');
+    return this.prisma.projectExecutionTask.update({
+      where: { id: taskId },
+      data: {
+        title: dto.title,
+        kind: dto.kind,
+        owner: dto.owner,
+        plannedAt: dto.plannedAt,
+        completedAt: dto.completedAt ?? (dto.status === 'done' ? new Date() : undefined),
+        status: dto.status,
+      },
+    });
+  }
+
+  /** 验收记录列表（可按结论筛选） */
+  async listAcceptances(tenantId: string, projectId: string, q: AcceptanceListQueryDto) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    const { limit, offset } = pageOf(q);
+    const where: Prisma.ProjectAcceptanceWhereInput = {
+      tenantId,
+      projectId,
+      ...(q.result ? { result: q.result } : {}),
+    };
+    const [total, rows] = await Promise.all([
+      this.prisma.projectAcceptance.count({ where }),
+      this.prisma.projectAcceptance.findMany({
+        where,
+        orderBy: [{ acceptedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        skip: offset,
+        take: limit,
+      }),
+    ]);
+    return { items: rows, total, limit, offset, hasMore: offset + rows.length < total };
+  }
+
+  /** 新建验收记录；验收时间缺省为当下 */
+  async createAcceptance(tenantId: string, projectId: string, dto: CreateAcceptanceDto) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    return this.prisma.projectAcceptance.create({
+      data: {
+        tenantId,
+        projectId,
+        inspector: dto.inspector,
+        acceptedAt: dto.acceptedAt ?? new Date(),
+        result: dto.result,
+        issues: dto.issues ?? '',
+        basisHash: dto.basisHash ?? '',
+      },
+    });
+  }
+
+  /** 更新验收记录（补问题项 / 改结论都走这里，历史记录不删除） */
+  async updateAcceptance(
+    tenantId: string,
+    projectId: string,
+    acceptanceId: string,
+    dto: UpdateAcceptanceDto,
+  ) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    const existing = await this.prisma.projectAcceptance.findFirst({
+      where: { id: acceptanceId, tenantId, projectId },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('ACCEPTANCE_NOT_FOUND');
+    return this.prisma.projectAcceptance.update({
+      where: { id: acceptanceId },
+      data: {
+        inspector: dto.inspector,
+        acceptedAt: dto.acceptedAt,
+        result: dto.result,
+        issues: dto.issues,
+        basisHash: dto.basisHash,
+      },
+    });
+  }
+
+  /** 售后工单列表（可按状态筛选） */
+  async listAftersaleTickets(tenantId: string, projectId: string, q: AftersaleTicketListQueryDto) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    const { limit, offset } = pageOf(q);
+    const where: Prisma.ProjectAftersaleTicketWhereInput = {
+      tenantId,
+      projectId,
+      ...(q.status ? { status: q.status } : {}),
+    };
+    const [total, rows] = await Promise.all([
+      this.prisma.projectAftersaleTicket.count({ where }),
+      this.prisma.projectAftersaleTicket.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: offset,
+        take: limit,
+      }),
+    ]);
+    return { items: rows, total, limit, offset, hasMore: offset + rows.length < total };
+  }
+
+  /** 新建售后工单；处理记录是可追加的 JSON 数组 */
+  async createAftersaleTicket(tenantId: string, projectId: string, dto: CreateAftersaleTicketDto) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    return this.prisma.projectAftersaleTicket.create({
+      data: {
+        tenantId,
+        projectId,
+        type: dto.type,
+        priority: dto.priority ?? 'normal',
+        status: dto.status ?? 'open',
+        records: (dto.records ?? []) as Prisma.InputJsonValue,
+      },
+    });
+  }
+
+  /** 更新售后工单：状态关闭与追加处理记录都走这里（不做物理删除） */
+  async updateAftersaleTicket(
+    tenantId: string,
+    projectId: string,
+    ticketId: string,
+    dto: UpdateAftersaleTicketDto,
+  ) {
+    await this.mustGetProjectRef(tenantId, projectId);
+    const existing = await this.prisma.projectAftersaleTicket.findFirst({
+      where: { id: ticketId, tenantId, projectId },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('AFTERSALE_TICKET_NOT_FOUND');
+    return this.prisma.projectAftersaleTicket.update({
+      where: { id: ticketId },
+      data: {
+        type: dto.type,
+        priority: dto.priority,
+        status: dto.status,
+        records: dto.records === undefined ? undefined : (dto.records as Prisma.InputJsonValue),
+      },
+    });
+  }
+
+  /** 只确认项目归属（列表/写接口不需要把整棵关联树读出来），跨租户/不存在一律 404 */
+  private async mustGetProjectRef(tenantId: string, id: string): Promise<{ id: string }> {
+    const p = await this.prisma.project.findFirst({ where: { id, tenantId }, select: { id: true } });
+    if (!p) throw new NotFoundException('PROJECT_NOT_FOUND');
+    return p;
+  }
+
   /** 取项目（含 gate 需要的全部关联），跨租户/不存在一律 404 */
   private async mustGetProject(tenantId: string, id: string) {
+
     const p = await this.prisma.project.findFirst({
       where: { id, tenantId },
       include: {
@@ -427,29 +777,58 @@ export class ProjectsService {
     return p;
   }
 
-  /** 把项目关联数据整理成 gate 入参，并按租户单独查一次「是否已有客户确认的回执」 */
+  /** 把项目关联数据整理成 gate 入参，并按租户单独查交付链记录（1.7.7） */
   private async gatesOf(
     tenantId: string,
     p: Awaited<ReturnType<ProjectsService['mustGetProject']>>,
   ): Promise<ProjectGateResult[]> {
-    const confirmed = await this.prisma.quoteVersion.count({
-      where: {
-        tenantId,
-        confirmationStatus: 'confirmed',
-        quote: { projectId: p.id, tenantId },
-      },
-    });
+    const [houseCount, pointTotal, pointConfirmed, purchaseTotal, purchaseClosed, tasks, acceptanceTotal, latestAcceptance, openTickets] =
+      await Promise.all([
+        this.prisma.customerHouse.count({ where: { tenantId, customerId: p.customerId } }),
+        this.prisma.projectCoordinationPoint.count({ where: { tenantId, projectId: p.id } }),
+        this.prisma.projectCoordinationPoint.count({
+          where: { tenantId, projectId: p.id, status: 'confirmed' },
+        }),
+        this.prisma.projectPurchaseLine.count({ where: { tenantId, projectId: p.id } }),
+        this.prisma.projectPurchaseLine.count({
+          where: { tenantId, projectId: p.id, status: { in: ['received', 'canceled'] } },
+        }),
+        this.prisma.projectExecutionTask.findMany({
+          where: { tenantId, projectId: p.id },
+          select: { kind: true, status: true },
+        }),
+        this.prisma.projectAcceptance.count({ where: { tenantId, projectId: p.id } }),
+        this.prisma.projectAcceptance.findFirst({
+          where: { tenantId, projectId: p.id },
+          orderBy: [{ acceptedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+          select: { result: true },
+        }),
+        this.prisma.projectAftersaleTicket.count({
+          where: { tenantId, projectId: p.id, status: { in: ['open', 'processing'] } },
+        }),
+      ]);
+
+    const taskStat = (kind: 'install' | 'commission'): { total: number; done: number } => {
+      const ofKind = tasks.filter((t) => t.kind === kind);
+      return { total: ofKind.length, done: ofKind.filter((t) => t.status === 'done').length };
+    };
+
     const input: ProjectGateInput = {
       customer: p.customer
         ? { name: p.customer.name, phone: p.customer.phone, wechat: p.customer.wechat, needs: p.customer.needs }
         : null,
-      houseCount: (await this.prisma.customerHouse.count({ where: { tenantId, customerId: p.customerId } })),
+      houseCount,
       planPageCounts: p.plans.map((pl) => jsonArray(pl.pages).length),
       planPointCount: p.plans.reduce((a, pl) => a + jsonArray(pl.layoutPoints).length, 0),
       layoutPointCount: p.layouts.reduce((a, l) => a + jsonArray(l.points).length, 0),
       quoteStatuses: p.quotes.map((q) => q.status),
-      quoteConfirmed: confirmed > 0,
       journeyStage: p.order?.journeyStage ?? null,
+      coordination: { total: pointTotal, confirmed: pointConfirmed },
+      purchase: { total: purchaseTotal, closed: purchaseClosed },
+      install: taskStat('install'),
+      commission: taskStat('commission'),
+      acceptance: { total: acceptanceTotal, latestResult: latestAcceptance?.result ?? null },
+      aftersale: { open: openTickets },
     };
     return evaluateProjectGates(input);
   }

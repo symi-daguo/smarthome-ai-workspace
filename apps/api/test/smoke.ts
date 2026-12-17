@@ -2704,6 +2704,19 @@ async function main(): Promise<void> {
     '全库备份覆盖 schema 每一张表（漏表=恢复后数据消失）',
     schemaModels.length > 0 && missingBackup.length === 0,
   );
+  // 1.7.7 交付链五张表必须都在备份清单里：漏一张，恢复后对应阶段会退回「未采集」
+  const deliveryBackupTables = [
+    'projectCoordinationPoint',
+    'projectPurchaseLine',
+    'projectExecutionTask',
+    'projectAcceptance',
+    'projectAftersaleTicket',
+  ];
+  check(
+    '备份清单包含交付链五张表（1.7.7）',
+    deliveryBackupTables.every((t) => backedUpTables.has(t)),
+    `缺少：${deliveryBackupTables.filter((t) => !backedUpTables.has(t)).join(', ')}`,
+  );
   check(
     '备份导出（本租户，tables 完整）',
     backupRes.status === 200 && Boolean(backupJson?.exportedAt) && Array.isArray(backupJson?.tables?.user) && (backupJson?.tables?.user?.length ?? 0) >= 1,
@@ -9553,8 +9566,8 @@ async function main(): Promise<void> {
       `status=${statusOk.status} keys=${nodes.map((n) => n.key).join(',')}`,
     );
     check(
-      '数据齐备的节点 valid=true（档案/方案/邀约/成交/交付准备/验收）',
-      ['profile', 'proposal', 'invite', 'deal', 'delivery', 'acceptance'].every((k) => nodeOf(k)?.valid === true),
+      '数据齐备的节点 valid=true（档案/方案/邀约/成交/交付准备）',
+      ['profile', 'proposal', 'invite', 'deal', 'delivery'].every((k) => nodeOf(k)?.valid === true),
       JSON.stringify(nodes.filter((n) => !n.valid).map((n) => `${n.key}:${n.reason}`)),
     );
     check(
@@ -9563,9 +9576,15 @@ async function main(): Promise<void> {
       `stage=${statusOk.body.stage} next=${statusOk.body.next?.key}`,
     );
     check(
-      '后续交付链如实返回 false 并说明未采集（不默认放行）',
-      ['coordination', 'purchase', 'install', 'commission', 'aftersale'].every((k) => nodeOf(k)?.valid === false),
+      '没有交付链记录时，水电交底 / 采购 / 安装 / 调试 / 验收如实返回 false（不默认放行）',
+      ['coordination', 'purchase', 'install', 'commission', 'acceptance'].every((k) => nodeOf(k)?.valid === false),
       JSON.stringify(nodes.map((n) => `${n.key}=${n.valid}`)),
+    );
+    check(
+      '售后没有未关闭工单时通过（没有工单本身就是干净状态），但阶段仍停在水电交底',
+      nodeOf('aftersale')?.valid === true && /没有未关闭/.test(nodeOf('aftersale')?.reason ?? '')
+      && statusOk.body.stage === 5,
+      `aftersale=${nodeOf('aftersale')?.valid} reason=${nodeOf('aftersale')?.reason}`,
     );
     check(
       'completed 只统计通过数（6），与 stage（5）不同 —— 顺序不能靠计数表达',
@@ -9680,6 +9699,272 @@ async function main(): Promise<void> {
       (await request(base, `/api/projects/${gateProject.id}/quotes`, orderOnlyAuth)).status === 403,
     );
 
+    // ⑦b 交付链最小闭环（1.7.7）：五组记录的创建 / 列表 / 更新、跨租户 404 与 gate 翻转
+    {
+      type GateBody = {
+        stage: number;
+        completed: number;
+        total: number;
+        next: { key: string } | null;
+        nodes: { key: string; valid: boolean; reason: string }[];
+      };
+      const basePath = `/api/projects/${gateProject.id}`;
+      const gateOf = async (): Promise<GateBody> =>
+        (await request<GateBody>(base, `${basePath}/completion-status`, authA)).body;
+      const validOf = (g: GateBody, key: string): boolean | undefined => g.nodes.find((n) => n.key === key)?.valid;
+      const reasonOf = (g: GateBody, key: string): string => g.nodes.find((n) => n.key === key)?.reason ?? '';
+
+      // —— 水电交底：只有待确认点位不通过，改成已确认才通过 ——
+      const point = await request<{ id: string; status: string; tenantId: string; photoAssetId: string | null }>(
+        base,
+        `${basePath}/coordination-points`,
+        { ...authA, method: 'POST', body: JSON.stringify({ name: '客厅主灯线盒', area: '客厅', photoAssetId: '' }) },
+      );
+      check(
+        '新建水电点位（默认待确认；空照片引用落为 null）',
+        point.status === 201 && point.body.status === 'pending' && point.body.tenantId === tenantA
+        && point.body.photoAssetId === null,
+        `status=${point.status} body=${JSON.stringify(point.body).slice(0, 160)}`,
+      );
+      const pointList = await request<{ items: { id: string }[]; total: number; limit: number; offset: number; hasMore: boolean }>(
+        base,
+        `${basePath}/coordination-points?limit=10&offset=0`,
+        authA,
+      );
+      check(
+        '点位列表分页返回 items / total / limit / offset',
+        pointList.status === 200 && pointList.body.total === 1 && pointList.body.items[0]?.id === point.body.id
+        && pointList.body.limit === 10 && pointList.body.offset === 0 && pointList.body.hasMore === false,
+        JSON.stringify(pointList.body).slice(0, 200),
+      );
+      const gatePendingPoint = await gateOf();
+      check(
+        '只有待确认点位时水电交底不通过（原因说明没有已确认点位）',
+        validOf(gatePendingPoint, 'coordination') === false
+        && /没有.*已确认/.test(reasonOf(gatePendingPoint, 'coordination')),
+        `reason=${reasonOf(gatePendingPoint, 'coordination')}`,
+      );
+      const pointConfirm = await request<{ status: string }>(base, `${basePath}/coordination-points/${point.body.id}`, {
+        ...authA,
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'confirmed', note: '现场已核对线盒位置' }),
+      });
+      check('更新点位为已确认', pointConfirm.status === 200 && pointConfirm.body.status === 'confirmed',
+        `status=${pointConfirm.status}`);
+      const gatePoint = await gateOf();
+      check(
+        '水电交底 gate 从 false 翻到 true（至少 1 个已确认点位）',
+        validOf(gatePoint, 'coordination') === true,
+        `reason=${reasonOf(gatePoint, 'coordination')}`,
+      );
+
+      // —— 采购：全部到货 / 取消才通过 ——
+      const line = await request<{ id: string; status: string; unitPriceCents: number }>(
+        base,
+        `${basePath}/purchase-lines`,
+        {
+          ...authA,
+          method: 'POST',
+          body: JSON.stringify({ name: '智能网关', quantity: 2, unitPriceCents: 59_900, supplier: '本地供应商' }),
+        },
+      );
+      check(
+        '新建采购行（整数分单价，默认待下单）',
+        line.status === 201 && line.body.status === 'pending' && line.body.unitPriceCents === 59_900,
+        `status=${line.status} body=${JSON.stringify(line.body).slice(0, 160)}`,
+      );
+      const gatePendingLine = await gateOf();
+      check(
+        '采购行未到货时采购不通过并说明条数',
+        validOf(gatePendingLine, 'purchase') === false
+        && /未到货或未取消/.test(reasonOf(gatePendingLine, 'purchase')),
+        `reason=${reasonOf(gatePendingLine, 'purchase')}`,
+      );
+      const lineReceived = await request<{ status: string }>(base, `${basePath}/purchase-lines/${line.body.id}`, {
+        ...authA,
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'received' }),
+      });
+      check('更新采购行为已到货', lineReceived.status === 200 && lineReceived.body.status === 'received');
+      const purchaseList = await request<{ total: number }>(base, `${basePath}/purchase-lines`, authA);
+      const gatePurchase = await gateOf();
+      check(
+        '采购行全部到货后采购 gate 翻为 true，列表 total=1',
+        purchaseList.status === 200 && purchaseList.body.total === 1
+        && validOf(gatePurchase, 'purchase') === true,
+        `reason=${reasonOf(gatePurchase, 'purchase')}`,
+      );
+
+      // —— 安装 / 调试：同类任务全部完成才通过；置 done 时自动补完成时间 ——
+      const installTask = await request<{ id: string; status: string }>(base, `${basePath}/execution-tasks`, {
+        ...authA,
+        method: 'POST',
+        body: JSON.stringify({ title: '全屋设备安装', kind: 'install', owner: '安装师傅' }),
+      });
+      check('新建安装任务（默认待开始）', installTask.status === 201 && installTask.body.status === 'pending',
+        `status=${installTask.status}`);
+      check('安装任务未完成时安装不通过', validOf(await gateOf(), 'install') === false);
+      const installDone = await request<{ status: string; completedAt: string | null }>(
+        base,
+        `${basePath}/execution-tasks/${installTask.body.id}`,
+        { ...authA, method: 'PATCH', body: JSON.stringify({ status: 'done' }) },
+      );
+      check('安装任务置完成后自动补完成时间', installDone.status === 200 && installDone.body.completedAt !== null,
+        `completedAt=${installDone.body.completedAt}`);
+      check('安装任务全部完成后安装 gate 翻为 true', validOf(await gateOf(), 'install') === true);
+
+      const commissionTask = await request<{ id: string }>(base, `${basePath}/execution-tasks`, {
+        ...authA,
+        method: 'POST',
+        body: JSON.stringify({ title: '场景联调', kind: 'commission', plannedAt: new Date().toISOString() }),
+      });
+      check('新建调试任务', commissionTask.status === 201);
+      check('调试任务未完成时调试不通过', validOf(await gateOf(), 'commission') === false);
+      await request(base, `${basePath}/execution-tasks/${commissionTask.body.id}`, {
+        ...authA,
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'done' }),
+      });
+      check('调试任务全部完成后调试 gate 翻为 true', validOf(await gateOf(), 'commission') === true);
+
+      // —— 验收：以最新一条记录的结论为准 ——
+      const acceptance = await request<{ id: string; result: string }>(base, `${basePath}/acceptances`, {
+        ...authA,
+        method: 'POST',
+        body: JSON.stringify({
+          inspector: '客户张先生',
+          result: 'failed',
+          issues: '主卧面板位置偏移',
+          basisHash: 'a'.repeat(64),
+        }),
+      });
+      check('新建验收记录（不通过）', acceptance.status === 201 && acceptance.body.result === 'failed',
+        `status=${acceptance.status}`);
+      const gateFailed = await gateOf();
+      check(
+        '最新验收记录不通过时验收 gate 为 false',
+        validOf(gateFailed, 'acceptance') === false && /不通过/.test(reasonOf(gateFailed, 'acceptance')),
+        `reason=${reasonOf(gateFailed, 'acceptance')}`,
+      );
+      const acceptanceFix = await request<{ result: string }>(base, `${basePath}/acceptances/${acceptance.body.id}`, {
+        ...authA,
+        method: 'PATCH',
+        body: JSON.stringify({ result: 'passed', issues: '' }),
+      });
+      check('更新验收结论为通过', acceptanceFix.status === 200 && acceptanceFix.body.result === 'passed');
+      const acceptanceList = await request<{ total: number }>(base, `${basePath}/acceptances?result=passed`, authA);
+      check(
+        '验收记录按结论筛选 + 验收 gate 翻为 true',
+        acceptanceList.status === 200 && acceptanceList.body.total === 1
+        && validOf(await gateOf(), 'acceptance') === true,
+      );
+
+      // —— 售后：有未关闭工单不通过，关闭后通过 ——
+      const ticket = await request<{ id: string; status: string; records: unknown[] }>(
+        base,
+        `${basePath}/aftersale-tickets`,
+        {
+          ...authA,
+          method: 'POST',
+          body: JSON.stringify({ type: '维修', priority: 'high', records: [{ note: '客户报修主卧面板' }] }),
+        },
+      );
+      check(
+        '新建售后工单（默认打开，处理记录落库）',
+        ticket.status === 201 && ticket.body.status === 'open' && ticket.body.records.length === 1,
+        `status=${ticket.status} body=${JSON.stringify(ticket.body).slice(0, 160)}`,
+      );
+      const gateOpenTicket = await gateOf();
+      check(
+        '存在未关闭售后工单时售后 gate 为 false',
+        validOf(gateOpenTicket, 'aftersale') === false && /未关闭/.test(reasonOf(gateOpenTicket, 'aftersale')),
+        `reason=${reasonOf(gateOpenTicket, 'aftersale')}`,
+      );
+      const ticketList = await request<{ total: number }>(base, `${basePath}/aftersale-tickets?status=open`, authA);
+      check('售后工单按状态筛选', ticketList.status === 200 && ticketList.body.total === 1);
+      const ticketClosed = await request<{ status: string; records: unknown[] }>(
+        base,
+        `${basePath}/aftersale-tickets/${ticket.body.id}`,
+        {
+          ...authA,
+          method: 'PATCH',
+          body: JSON.stringify({
+            status: 'closed',
+            records: [{ note: '客户报修主卧面板' }, { note: '已上门修复并复测' }],
+          }),
+        },
+      );
+      check(
+        '关闭售后工单并追加处理记录',
+        ticketClosed.status === 200 && ticketClosed.body.status === 'closed' && ticketClosed.body.records.length === 2,
+      );
+      const gateAll = await gateOf();
+      check(
+        '交付链记录齐备后 11 个节点全通过（stage=11 / completed=11 / next=null）',
+        gateAll.nodes.length === 11 && gateAll.nodes.every((n) => n.valid)
+        && gateAll.stage === 11 && gateAll.completed === 11 && gateAll.total === 11 && gateAll.next === null,
+        JSON.stringify(gateAll.nodes.filter((n) => !n.valid).map((n) => `${n.key}:${n.reason}`)),
+      );
+
+      // —— 参数校验：脏值 400，不静默兜底 ——
+      const badLine = await request(base, `${basePath}/purchase-lines`, {
+        ...authA,
+        method: 'POST',
+        body: JSON.stringify({ name: '坏数据', quantity: 0 }),
+      });
+      check('采购行 quantity=0 → 400（参数校验不静默兜底）', badLine.status === 400, `status=${badLine.status}`);
+      const badStatus = await request(base, `${basePath}/coordination-points?status=bogus`, authA);
+      check('点位列表 status=bogus → 400', badStatus.status === 400, `status=${badStatus.status}`);
+
+      // —— 跨租户：列表与更新一律 404（不返回 403，不泄漏存在性） ——
+      const crossPaths = [
+        `${basePath}/coordination-points`,
+        `${basePath}/purchase-lines`,
+        `${basePath}/execution-tasks`,
+        `${basePath}/acceptances`,
+        `${basePath}/aftersale-tickets`,
+      ];
+      const crossStatuses: number[] = [];
+      for (const p of crossPaths) crossStatuses.push((await request(base, p, authB)).status);
+      const crossUpdate = await request(base, `${basePath}/coordination-points/${point.body.id}`, {
+        ...authB,
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'pending' }),
+      });
+      check(
+        '跨租户读五组交付记录一律 404',
+        crossStatuses.every((s) => s === 404),
+        `statuses=${crossStatuses.join(',')}`,
+      );
+      check('跨租户更新点位 404', crossUpdate.status === 404, `status=${crossUpdate.status}`);
+      const crossCreate = await request(base, `${basePath}/purchase-lines`, {
+        ...authB,
+        method: 'POST',
+        body: JSON.stringify({ name: '越界采购' }),
+      });
+      check('跨租户创建采购行 404', crossCreate.status === 404, `status=${crossCreate.status}`);
+
+      // —— 权限：viewer 无 order:read；只有 order:read 的岗位能读不能写 ——
+      check(
+        '没有 order:read 的只读成员读写交付记录都被拒（403）',
+        (await request(base, `${basePath}/coordination-points`, viewerAuth)).status === 403
+        && (await request(base, `${basePath}/coordination-points`, {
+          ...viewerAuth,
+          method: 'POST',
+          body: JSON.stringify({ name: '越权点位' }),
+        })).status === 403,
+      );
+      check(
+        '只有 order:read 能读交付记录、写被拒（403）',
+        (await request(base, `${basePath}/execution-tasks`, orderOnlyAuth)).status === 200
+        && (await request(base, `${basePath}/execution-tasks`, {
+          ...orderOnlyAuth,
+          method: 'POST',
+          body: JSON.stringify({ title: '越权任务', kind: 'install' }),
+        })).status === 403,
+      );
+    }
+
     // ⑧ 迁移可重复执行：已应用的新迁移有完成时间，重跑 deploy 不会再次应用
     const applied = await prisma.$queryRawUnsafe<{ migration_name: string; finished_at: Date | null }[]>(
       'SELECT migration_name, finished_at FROM "_prisma_migrations" WHERE migration_name LIKE \'%customer_project_core%\'',
@@ -9691,6 +9976,15 @@ async function main(): Promise<void> {
       '新迁移已应用且有完成时间（不是 failed 残留）',
       applied.length === 1 && applied[0].finished_at !== null,
       JSON.stringify(applied).slice(0, 200),
+    );
+    // 1.7.7 交付链迁移：同样要确认已应用且不是 failed 残留
+    const appliedDelivery = await prisma.$queryRawUnsafe<{ migration_name: string; finished_at: Date | null }[]>(
+      'SELECT migration_name, finished_at FROM "_prisma_migrations" WHERE migration_name LIKE \'%delivery_chain_core%\'',
+    );
+    check(
+      '交付链迁移已应用且有完成时间（1.7.7）',
+      appliedDelivery.length === 1 && appliedDelivery[0].finished_at !== null,
+      JSON.stringify(appliedDelivery).slice(0, 200),
     );
     check('库里没有 failed 状态的迁移（没有半应用状态）', failedMigrations[0]?.n === 0, `failed=${failedMigrations[0]?.n}`);
     let redeployLog = '';
@@ -9709,6 +10003,43 @@ async function main(): Promise<void> {
       redeployOk,
       redeployLog.replace(/\s+/g, ' ').slice(-300),
     );
+
+    // 迁移空库（1.7.7）：临时建一个空库跑一遍全量 migrate deploy。
+    // 「在已有库上再跑一次」证明不了新用户部署不会炸 —— 只有从零跑通才说明迁移链完整。
+    {
+      const rawUrl = process.env.DATABASE_URL ?? '';
+      const tempName = `smoke_migrate_${Date.now().toString(36)}`;
+      let emptyLog = '';
+      let emptyOk = false;
+      let created = false;
+      try {
+        if (!rawUrl) throw new Error('DATABASE_URL 未设置，无法建临时空库');
+        await prisma.$executeRawUnsafe(`CREATE DATABASE "${tempName}"`);
+        created = true;
+        const tempUrl = new URL(rawUrl);
+        tempUrl.pathname = `/${tempName}`;
+        emptyLog = execFileSync(join(process.cwd(), 'node_modules', '.bin', 'prisma'), ['migrate', 'deploy'], {
+          cwd: process.cwd(),
+          encoding: 'utf8',
+          timeout: 300_000,
+          env: { ...process.env, DATABASE_URL: tempUrl.toString() },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        emptyOk = /All migrations have been successfully applied|No pending migrations/i.test(emptyLog);
+      } catch (e) {
+        emptyLog = `${(e as { stdout?: string }).stdout ?? ''}${(e as { stderr?: string }).stderr ?? ''}`
+          || (e instanceof Error ? e.message : String(e));
+      } finally {
+        if (created) {
+          await prisma.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${tempName}" WITH (FORCE)`).catch(() => undefined);
+        }
+      }
+      check(
+        '空库 migrate deploy 一次跑通（全新部署不留半应用状态）',
+        emptyOk,
+        emptyLog.replace(/\s+/g, ' ').slice(-300),
+      );
+    }
 
     // 清理：本轮造的数据（客户/房屋/项目/方案/报价/版本/订单）一条不留
     await prisma.quoteVersion.deleteMany({ where: { quoteId: gateQuote.id } });

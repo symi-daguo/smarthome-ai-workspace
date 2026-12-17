@@ -75,6 +75,8 @@ type BackupTableSpec = {
  *   对标账号情报：benchmarkAccount/benchmarkContent/benchmarkInsight　方案页型配图：planPageImage
  *   1.3.9 报价后端化：quote/quoteItem/quoteFee/quoteVersion
  *   1.7.4 客户/房屋/项目主数据：customer/customerHouse/project（顺序约束见下方注释）
+ *   1.7.7 交付链：projectCoordinationPoint/projectPurchaseLine/projectExecutionTask/
+ *         projectAcceptance/projectAftersaleTicket（都必须排在 project 之后）
  */
 const BACKUP_TABLE_SPECS: BackupTableSpec[] = [
   // 身份骨架：不删（删了会级联清掉成员关系与额度流水），只按备份内容更新
@@ -107,6 +109,13 @@ const BACKUP_TABLE_SPECS: BackupTableSpec[] = [
   { table: 'orderRequest', scope: 'own', clear: true, write: 'create' },
   { table: 'orderNote', scope: 'child', parent: 'orderRequest', fk: 'orderId', clear: true, write: 'create' },
   { table: 'project', scope: 'own', clear: true, write: 'create' },
+  // 交付链五类记录（1.7.7）：都挂在 project 下且带 tenantId，必须排在 project 之后。
+  // 它们彼此没有外键依赖，顺序在组内不重要；漏掉任何一张，恢复后对应阶段会凭空退回「未采集」。
+  { table: 'projectCoordinationPoint', scope: 'own', clear: true, write: 'create' },
+  { table: 'projectPurchaseLine', scope: 'own', clear: true, write: 'create' },
+  { table: 'projectExecutionTask', scope: 'own', clear: true, write: 'create' },
+  { table: 'projectAcceptance', scope: 'own', clear: true, write: 'create' },
+  { table: 'projectAftersaleTicket', scope: 'own', clear: true, write: 'create' },
   { table: 'planProject', scope: 'own', clear: true, write: 'create' },
   { table: 'product', scope: 'own', clear: true, write: 'create', note: '只含本租户「我的产品库」；公共库（tenantId=null）是平台种子，不动' },
   { table: 'categoryDef', scope: 'own', clear: true, write: 'create', note: '只含本租户自定义品类；平台预置 39 类不动' },

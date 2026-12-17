@@ -56,11 +56,22 @@ export interface ProjectGateInput {
   layoutPointCount: number;
   /** 该项目关联报价单的状态 */
   quoteStatuses: string[];
-  /** 是否已有客户确认过的报价回执版本（QuoteVersion.confirmationStatus = confirmed） */
-  quoteConfirmed: boolean;
   /** 接单的交付旅程（null = 项目未关联接单记录） */
   journeyStage: string | null;
+  /** 水电点位：总数与已确认数（1.7.7） */
+  coordination: { total: number; confirmed: number };
+  /** 采购行：总数与已到货/取消数（1.7.7） */
+  purchase: { total: number; closed: number };
+  /** 安装任务：总数与完成数（1.7.7） */
+  install: { total: number; done: number };
+  /** 调试任务：总数与完成数（1.7.7） */
+  commission: { total: number; done: number };
+  /** 验收记录：总数与最新一条的结论（1.7.7） */
+  acceptance: { total: number; latestResult: string | null };
+  /** 未关闭的售后工单数（open / processing，1.7.7） */
+  aftersale: { open: number };
 }
+
 
 export interface ProjectGateResult {
   key: ProjectGateNode;
@@ -85,9 +96,9 @@ function journeyLabel(stage: string | null): string {
 /**
  * 算 11 个节点的 valid / reason。
  *
- * 后续交付链（水电交底 / 采购 / 安装 / 调试 / 售后）本版本还没有对应数据模型，
- * 一律返回 valid=false 并写明「记录未采集」——**刻意不默认 true**：
- * 默认通过会让「什么都没做」看起来像「可以进下一段」，比返回 false 危险得多。
+ * 判据只认**已落库的记录**，不看人工标记、也不默认放行：
+ * 没有记录时必须返回 false 并说清缺什么 —— 「什么都没做」不能看起来像「可以进下一段」。
+ * 每条判据都写在这里的注释与《架构与实现说明》里，两处口径必须一致。
  */
 export function evaluateProjectGates(input: ProjectGateInput): ProjectGateResult[] {
   const nodes: ProjectGateResult[] = [];
@@ -150,20 +161,65 @@ export function evaluateProjectGates(input: ProjectGateInput): ProjectGateResult
     push('delivery', false, '方案与图纸都还没有标注点位');
   }
 
-  // ⑥–⑨、⑪ 交付链：本版本无数据源，如实返回 false
-  push('coordination', false, '本版本尚未采集水电交底记录');
-  push('purchase', false, '本版本尚未采集采购记录');
-  push('install', false, '本版本尚未采集安装记录');
-  push('commission', false, '本版本尚未采集调试记录');
-
-  // ⑩ 验收：目前唯一的客户确认数据是报价回执（客户在分享页确认/提出调整）
-  if (input.quoteConfirmed) {
-    push('acceptance', true, '客户已在分享页确认报价回执');
+  // ⑥ 水电交底：至少 1 个已确认点位（照片与备注是补充信息，不作为准入条件）
+  if (input.coordination.total === 0) {
+    push('coordination', false, '还没有水电点位记录');
+  } else if (input.coordination.confirmed === 0) {
+    push('coordination', false, `已记录 ${input.coordination.total} 个点位，但没有一个标记为已确认`);
   } else {
-    push('acceptance', false, '客户尚未确认报价回执');
+    push(
+      'coordination',
+      true,
+      `已确认 ${input.coordination.confirmed} 个水电点位（共 ${input.coordination.total} 个）`,
+    );
   }
 
-  push('aftersale', false, '本版本尚未采集售后工单');
+  // ⑦ 采购：至少 1 条采购行，且全部到货或取消（一条没建时不算「全都到货」）
+  if (input.purchase.total === 0) {
+    push('purchase', false, '还没有采购行');
+  } else if (input.purchase.closed < input.purchase.total) {
+    const pending = input.purchase.total - input.purchase.closed;
+    push('purchase', false, `还有 ${pending} 条采购行未到货或未取消（共 ${input.purchase.total} 条）`);
+  } else {
+    push('purchase', true, `采购行全部到货或取消（共 ${input.purchase.total} 条）`);
+  }
+
+  // ⑧ 安装 / ⑨ 调试：各自至少 1 条任务，且同类任务全部完成
+  const taskNode = (
+    key: 'install' | 'commission',
+    label: string,
+    stat: { total: number; done: number },
+  ): void => {
+    if (stat.total === 0) {
+      push(key, false, `还没有${label}任务`);
+    } else if (stat.done < stat.total) {
+      push(key, false, `还有 ${stat.total - stat.done} 条${label}任务未完成（共 ${stat.total} 条）`);
+    } else {
+      push(key, true, `${label}任务全部完成（共 ${stat.total} 条）`);
+    }
+  };
+  taskNode('install', '安装', input.install);
+  taskNode('commission', '调试', input.commission);
+
+  // ⑩ 验收：以验收记录的结论为准（最新一条通过才算通过）
+  if (input.acceptance.total === 0) {
+    push('acceptance', false, '还没有验收记录');
+  } else if (input.acceptance.latestResult === 'passed') {
+    push('acceptance', true, '最新一条验收记录结论为通过');
+  } else {
+    push(
+      'acceptance',
+      false,
+      `最新一条验收记录结论为${input.acceptance.latestResult === 'failed' ? '不通过' : '未知'}`,
+    );
+  }
+
+  // ⑪ 售后：没有未关闭工单（open / processing）。没有工单本身就是「干净」状态。
+  if (input.aftersale.open > 0) {
+    push('aftersale', false, `还有 ${input.aftersale.open} 个未关闭的售后工单`);
+  } else {
+    push('aftersale', true, '没有未关闭的售后工单');
+  }
 
   return nodes;
 }

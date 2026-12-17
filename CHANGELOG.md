@@ -2,6 +2,33 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.7.7] - 2026-12-18
+
+### 交付链最小闭环（后端）
+
+- **数据模型**：新增 5 类交付记录 —— 水电点位、采购行、执行任务、验收记录、售后工单。
+  全部带 `tenantId` / `projectId`、`createdAt` / `updatedAt` 与 `[tenantId, projectId]` 复合索引，
+  外键挂在 `Project` 上（项目删除时级联清理）。迁移 `20261218100000_delivery_chain_core`
+  只加表与索引，不删列、不改现有列类型、不回填历史数据；空库 `prisma migrate deploy` 一次跑通。
+- **接口**：五组资源都挂在 `/api/projects/{id}/...` 下，提供列表 / 创建 / 更新：
+  `/coordination-points`、`/purchase-lines`、`/execution-tasks`、`/acceptances`、`/aftersale-tickets`。
+  读复用 `order:read`、写复用 `order:write`；所有查询带 `tenantId`，跨租户 404；
+  列表统一 `limit + offset`（默认 20，上限 100），状态白名单外的值 400；不提供物理删除，状态关闭即可。
+- **11 节点准入**：水电交底、采购、安装、调试、验收、售后不再硬编码 `valid=false`，
+  改为按真实记录计算 —— 至少 1 个已确认点位；采购行全部到货/取消；同类执行任务全部完成；
+  最新一条验收结论为通过；没有未关闭售后工单。`stage` 仍是第一个不通过节点的下标，
+  `completed` 是通过数。判据与接口口径写在《架构与实现说明》。
+- **联动**：能力清单 205 → 220 条（仍 21 组），新增记录写入 `OP_PERMISSIONS`；
+  备份清单纳入 5 张新表（排在 `project` 之后，按外键依赖）；README 与《Agent 接入指南》同步数字。
+
+### 验证口径
+
+- 与 CI 同序跑完：`typecheck → check:docs → check:brand → check:templates → check:pptx
+  → check:plan-html → check:release-signing → build → smoke → check:backup`。
+- 冒烟新增：五组记录的创建 / 列表 / 更新、跨租户 404、viewer 403、只读岗位能读不能写、
+  gate 从 false 翻到 true、临时空库全量迁移、备份清单包含新表；全部不依赖外网。
+- 本版不提供前端页面，先交付后端契约；字段与接口见《架构与实现说明》第 5 节。
+
 ## [1.7.6] - 2026-12-17
 
 ### 视觉与交互（全站黑白体系）

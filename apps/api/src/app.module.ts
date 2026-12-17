@@ -30,7 +30,7 @@ import { BenchmarkModule } from './benchmark/benchmark.module.js';
 import { DesktopModule } from './desktop/desktop.module.js';
 // 1.6.0：工作台首页概览（按权限裁剪的聚合接口）
 import { DashboardModule } from './dashboard/dashboard.module.js';
-// 1.7.4：客户 / 房屋 / 项目主数据（只读目录 + 阶段准入校验）
+// 1.7.4：客户 / 房屋 / 项目主数据 + 阶段准入；1.7.7 起含交付链记录（水电 / 采购 / 安装调试 / 验收 / 售后）
 import { ProjectsModule } from './projects/projects.module.js';
 import { AuditInterceptor } from './agent/audit.interceptor.js';
 import { securityHeaders } from './common/security-headers.js';

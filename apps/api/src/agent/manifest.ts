@@ -142,13 +142,30 @@ export const OP_PERMISSIONS: Record<string, string[]> = {
   'POST /api/orders/{id}/notes': ['order:write'],
   'POST /api/orders/{id}/followup': ['order:write'],
 
-  // 客户 / 房屋 / 项目只读读模型（1.7.4）。权限只映射到现有 action：
+  // 客户 / 房屋 / 项目读模型（1.7.4）。权限只映射到现有 action：
   // 客户与项目属接单交付域（order:read），报价聚合属报价域（quote:read）。
   'GET /api/customers': ['order:read'],
   'GET /api/customers/{id}': ['order:read'],
   'GET /api/projects/{id}': ['order:read'],
   'GET /api/projects/{id}/completion-status': ['order:read'],
   'GET /api/projects/{id}/quotes': ['quote:read'],
+  // 交付链记录（1.7.7）：读用 order:read，写用 order:write。
+  // 五组都只有「列表 + 创建 + 更新」，没有删除 —— 状态关闭即可，交付记录不做物理删除。
+  'GET /api/projects/{id}/coordination-points': ['order:read'],
+  'POST /api/projects/{id}/coordination-points': ['order:write'],
+  'PATCH /api/projects/{id}/coordination-points/{pointId}': ['order:write'],
+  'GET /api/projects/{id}/purchase-lines': ['order:read'],
+  'POST /api/projects/{id}/purchase-lines': ['order:write'],
+  'PATCH /api/projects/{id}/purchase-lines/{lineId}': ['order:write'],
+  'GET /api/projects/{id}/execution-tasks': ['order:read'],
+  'POST /api/projects/{id}/execution-tasks': ['order:write'],
+  'PATCH /api/projects/{id}/execution-tasks/{taskId}': ['order:write'],
+  'GET /api/projects/{id}/acceptances': ['order:read'],
+  'POST /api/projects/{id}/acceptances': ['order:write'],
+  'PATCH /api/projects/{id}/acceptances/{acceptanceId}': ['order:write'],
+  'GET /api/projects/{id}/aftersale-tickets': ['order:read'],
+  'POST /api/projects/{id}/aftersale-tickets': ['order:write'],
+  'PATCH /api/projects/{id}/aftersale-tickets/{ticketId}': ['order:write'],
 
   'GET /api/plans': ['content:read'],
   'POST /api/plans': ['content:generate'],
@@ -508,14 +525,29 @@ export const MANIFEST: ManifestGroup[] = [
   {
     id: 'customer',
     name: '客户与项目',
-    about: '客户档案 → 房屋 → 项目的只读目录，以及「这个项目能不能进下一段」的准入校验。'
-      + '本组全部只读：写接口后续批次接入，现在不要指望能靠它建档。',
+    about: '客户档案 → 房屋 → 项目的目录、11 节点阶段准入，以及交付链记录（水电点位 / 采购 / 安装调试 / 验收 / 售后）。'
+      + '阶段由记录实时算出，不靠人工标记；交付记录只增改、不物理删除。',
     ops: [
       { m: 'GET', p: '/api/customers', d: '客户目录（分页 + 关键字）：带房屋与项目摘要，关键字同时匹配姓名/手机号/小区', risk: R, q: { q: '关键字', limit: '1-100，默认 20', offset: '从 0 开始' } },
       { m: 'GET', p: '/api/customers/{id}', d: '客户详情：档案（含结构化 JSON）+ 房屋 + 项目摘要（带报价/方案数量）', risk: R },
       { m: 'GET', p: '/api/projects/{id}', d: '项目详情：客户 / 房屋 / 阶段 / 下一步（阶段由数据算出，不是人工标记）', risk: R },
       { m: 'GET', p: '/api/projects/{id}/completion-status', d: '★ 11 个节点的准入结果（valid + 人话 reason）：档案/方案/邀约/成交/交付准备/水电交底/采购/安装/调试/验收/售后', risk: R },
       { m: 'GET', p: '/api/projects/{id}/quotes', d: '项目级报价聚合：current（在谈的单）/ latest（最新冻结版本）/ consistency（empty|void|no_version|draft_ahead|synced）', risk: R },
+      { m: 'GET', p: '/api/projects/{id}/coordination-points', d: '水电点位列表（可按 status 筛选）：点位名称 / 区域 / 状态 / 照片引用 / 备注', risk: R, q: { status: 'pending|confirmed，空串=不筛选', limit: '1-100，默认 20', offset: '从 0 开始' } },
+      { m: 'POST', p: '/api/projects/{id}/coordination-points', d: '新建水电点位。至少 1 个 status=confirmed 时「水电交底」节点才通过', risk: W, q: { name: '点位名称，必填', status: 'pending|confirmed，默认 pending', photoAssetId: '选填，本租户 MediaAsset.id' } },
+      { m: 'PATCH', p: '/api/projects/{id}/coordination-points/{pointId}', d: '更新水电点位：现场确认后把 status 改为 confirmed', risk: W },
+      { m: 'GET', p: '/api/projects/{id}/purchase-lines', d: '采购行列表（可按 status 筛选）：名称 / 数量 / 单价（整数分）/ 供应商 / 状态', risk: R, q: { status: 'pending|ordered|received|canceled，空串=不筛选' } },
+      { m: 'POST', p: '/api/projects/{id}/purchase-lines', d: '新建采购行。全部到货或取消时「采购」节点才通过', risk: W, q: { name: '必填', quantity: '整数，默认 1', unitPriceCents: '整数分，默认 0', supplier: '选填' } },
+      { m: 'PATCH', p: '/api/projects/{id}/purchase-lines/{lineId}', d: '更新采购行：待下单 → 已下单 → 已到货 / 取消', risk: W },
+      { m: 'GET', p: '/api/projects/{id}/execution-tasks', d: '安装与调试任务列表（可按 kind / status 筛选）', risk: R, q: { kind: 'install|commission，空串=不筛选', status: 'pending|in_progress|done|blocked，空串=不筛选' } },
+      { m: 'POST', p: '/api/projects/{id}/execution-tasks', d: '新建安装 / 调试任务。同类任务全部 done 时「安装」或「调试」节点才通过', risk: W, q: { title: '必填', kind: 'install|commission，必填', owner: '负责人，选填', plannedAt: '计划时间（ISO）' } },
+      { m: 'PATCH', p: '/api/projects/{id}/execution-tasks/{taskId}', d: '更新执行任务：改负责人 / 计划时间 / 状态；置 done 且未给完成时间时自动补当下', risk: W },
+      { m: 'GET', p: '/api/projects/{id}/acceptances', d: '验收记录列表（可按 result 筛选）：验收人 / 时间 / 结论 / 问题项 / 依据 hash', risk: R, q: { result: 'passed|failed，空串=不筛选' } },
+      { m: 'POST', p: '/api/projects/{id}/acceptances', d: '新建验收记录。最新一条结论为 passed 时「验收」节点才通过', risk: W, q: { inspector: '必填', result: 'passed|failed，必填', acceptedAt: '选填，默认当下', basisHash: '选填，64 位十六进制' } },
+      { m: 'PATCH', p: '/api/projects/{id}/acceptances/{acceptanceId}', d: '更新验收记录：补问题项或改结论（历史记录保留）', risk: W },
+      { m: 'GET', p: '/api/projects/{id}/aftersale-tickets', d: '售后工单列表（可按 status 筛选）', risk: R, q: { status: 'open|processing|closed，空串=不筛选' } },
+      { m: 'POST', p: '/api/projects/{id}/aftersale-tickets', d: '新建售后工单。存在 open/processing 工单时「售后」节点不通过', risk: W, q: { type: '必填，如 维修/更换/咨询', priority: 'low|normal|high|urgent', records: '[{ at?, by?, note }]' } },
+      { m: 'PATCH', p: '/api/projects/{id}/aftersale-tickets/{ticketId}', d: '更新售后工单：追加处理记录或把状态改为 closed', risk: W },
     ],
   },
   {

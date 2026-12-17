@@ -5,9 +5,9 @@ import { ProjectsController } from './projects.controller.js';
 import { ProjectsService } from './projects.service.js';
 
 /**
- * 客户 / 房屋 / 项目只读读模型（1.7.4 P0）。
+ * 客户 / 房屋 / 项目读模型（1.7.4 P0）与交付链记录（1.7.7）。
  *
- * 只有 controller + service：没有写接口、没有幂等键、没有额度消耗，
+ * 只有 controller + service：交付链写接口只落库、不扣额度，也不走幂等键，
  * 所以不引入 BillingModule / LlmModule（与 orders 模块不同）。
  */
 @Module({

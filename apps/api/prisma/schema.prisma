@@ -1334,7 +1334,7 @@ model CustomerHouse {
  * 项目：一次「客户 × 房屋」的交付过程。
  *
  * **刻意不存 stage 列**：阶段由 `project-gates.ts` 按现有数据（档案/方案/报价/点位/
- * 旅程/回执）算出来。存一份「推进到第几段」的标记，就会和数据实际状态对不上
+ * 旅程/回执/交付链记录）算出来。存一份「推进到第几段」的标记，就会和数据实际状态对不上
  * —— 这类「标记与数据不一致」的坑本仓库踩过（AGENTS 第 20 条）。
  * 交付旅程沿用 OrderRequest.journeyStage 的词表，不复制一份新的阶段枚举。
  */
@@ -1362,7 +1362,123 @@ model Project {
   quotes        Quote[]
   plans         PlanProject[]
   layouts       FloorplanLayout[]
+  // 交付链五类记录（1.7.7）：阶段准入据此计算「水电交底 / 采购 / 安装 / 调试 / 验收 / 售后」
+  coordinationPoints ProjectCoordinationPoint[]
+  purchaseLines      ProjectPurchaseLine[]
+  executionTasks     ProjectExecutionTask[]
+  acceptances        ProjectAcceptance[]
+  aftersaleTickets   ProjectAftersaleTicket[]
 
   @@index([tenantId, customerId])
   @@index([tenantId, updatedAt])
+}
+
+// ---------- 交付链（1.7.7） ----------
+//
+// 五类交付记录都挂在项目下，共同约定：
+//   * 必带 tenantId（查询条件本身）与 projectId（外键，项目删除时级联清理）；
+//   * 状态用字符串而不是枚举 —— 与 Quote.status / OrderRequest.status 同口径，
+//     取值白名单由 zod 与服务层收口，加状态不需要改库；
+//   * 都建 [tenantId, projectId] 复合索引：列表接口的 where 一定是这两个字段。
+// 迁移只新增表与索引，不改现有表结构、不回填数据。
+
+/** 水电点位 / 现场照片：交底时逐点确认，照片引用与 floorplanAssetId 同口径（不建外键） */
+model ProjectCoordinationPoint {
+  id        String @id @default(uuid())
+  tenantId  String
+  projectId String
+  // 点位名称，如「客厅主灯线盒」
+  name      String
+  area      String @default("")
+  // pending 待确认 | confirmed 已确认（阶段准入要求至少 1 个已确认）
+  status    String @default("pending")
+  // MediaAsset.id：只存引用，不存 dataURL
+  photoAssetId String?
+  note      String @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, projectId])
+}
+
+/** 采购行：数量与单价（整数分），金额不存浮点 */
+model ProjectPurchaseLine {
+  id             String @id @default(uuid())
+  tenantId       String
+  projectId      String
+  name           String
+  quantity       Int    @default(1)
+  unitPriceCents Int    @default(0)
+  supplier       String @default("")
+  // pending 待下单 | ordered 已下单 | received 已到货 | canceled 取消
+  status         String @default("pending")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, projectId])
+}
+
+/** 执行任务：安装 / 调试两类，负责人与计划完成时间可空 */
+model ProjectExecutionTask {
+  id          String    @id @default(uuid())
+  tenantId    String
+  projectId   String
+  title       String
+  // install 安装 | commission 调试
+  kind        String
+  owner       String    @default("")
+  plannedAt   DateTime?
+  completedAt DateTime?
+  // pending 待开始 | in_progress 进行中 | done 完成 | blocked 阻塞
+  status      String    @default("pending")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, projectId])
+}
+
+/** 验收记录：结论通过 / 不通过，依据 hash 记录验收时依据的冻结内容 */
+model ProjectAcceptance {
+  id         String   @id @default(uuid())
+  tenantId   String
+  projectId  String
+  inspector  String
+  acceptedAt DateTime @default(now())
+  // passed 通过 | failed 不通过
+  result     String
+  issues     String   @default("")
+  // 验收依据（如报价/方案冻结体的 SHA-256），空串表示未记录
+  basisHash  String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, projectId])
+}
+
+/** 售后工单：打开 / 处理中 / 已关闭；处理记录按时间追加 */
+model ProjectAftersaleTicket {
+  id        String   @id @default(uuid())
+  tenantId  String
+  projectId String
+  type      String
+  // low | normal | high | urgent
+  priority  String   @default("normal")
+  // open 打开 | processing 处理中 | closed 已关闭
+  status    String   @default("open")
+  // [{ at?, by?, note }]
+  records   Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, projectId])
 }
