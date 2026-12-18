@@ -120,8 +120,8 @@ function viewOf(city: CityPreset | null, items: MapCustomer[], animate: boolean,
     };
   }
   const [lng, lat] = centroidOf(city, items);
-  // 3D 建筑（OpenFreeMap liberty）从 z14 起才有挤出，低于它只能看到平面轮廓
-  return { lng, lat, zoom: 14.1, pitch: CITY_VIEW.pitch, bearing: CITY_VIEW.bearing, animate, nonce };
+  // 3D 建筑（OpenFreeMap liberty）从 z14 起才有挤出；z15 左右单体建筑才看得清
+  return { lng, lat, zoom: 15.1, pitch: CITY_VIEW.pitch, bearing: CITY_VIEW.bearing, animate, nonce };
 }
 
 /** 8 段进度：小方块，当前段高亮；不用第二套图表库 */
@@ -410,13 +410,19 @@ export function MapCard({
           maxWidth: 'calc(100% - 120px)',
         }}
       >
-        {provider.id === 'openfreemap' ? (
+        {provider.id === 'tianditu' ? attributionOf(provider) : city ? (
           <>
             城市底图 © <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>
             {' · '}数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a>
-            {'（ODbL）· 全国视图为中国轮廓（含台湾）'}
+            {'（ODbL）'}
           </>
-        ) : attributionOf(provider)}
+        ) : (
+          <>
+            全国视图：中国轮廓 © Natural Earth（公有领域）· 十段线 ©{' '}
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a>
+            {'（ODbL）'}
+          </>
+        )}
       </div>
       {mapError ? (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isDark ? 'rgba(8,8,10,.72)' : 'rgba(255,255,255,.86)', padding: 16 }}>
@@ -579,6 +585,11 @@ export function MapCard({
         </div>
       ) : (
         <>
+          {!city ? (
+            <Text type="secondary" style={{ fontSize: 11 }}>
+              全国视图用本地中国轮廓（含台湾省）与十段线，刻意不使用底图国界；南海诸岛附图与审图号尚未接入，正式发布前替换为自然资源部标准地图矢量。
+            </Text>
+          ) : null}
           {isNarrow ? (
             <Segmented
               block

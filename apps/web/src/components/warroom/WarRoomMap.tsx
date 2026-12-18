@@ -9,8 +9,10 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
 import { stageOf, STAGE_COLORS, type MapCustomer } from '../../lib/customerMap';
+import { CHINA_TEN_DASH_LINE } from '../../data/chinaOutline';
 import {
   CHINA_OUTLINE_DATA,
+  COUNTRY_VIEW,
   MAP_THEME,
   buildMapStyle,
   type MapProviderMeta,
@@ -261,6 +263,13 @@ export function WarRoomMap({
   itemsRef.current = items;
   const trailsItemsRef = useRef(trailItems);
   trailsItemsRef.current = trailItems;
+  /**
+   * 样式加载回调里要读的是**当前**的地图参数。
+   * 如果直接用初始化时的 props，切到城市视图后重装 overlay 仍按「国家视图」处理，
+   * 中国的 fill 会把整个城市盖住（看起来地图是空白/米色）。
+   */
+  const renderRef = useRef({ items, selectedId, city, theme, provider, mode });
+  renderRef.current = { items, selectedId, city, theme, provider, mode };
 
   // 初始化一次；样式切换、数据更新都在后续 effect 里做（重建地图会丢相机）
   useEffect(() => {
@@ -272,9 +281,9 @@ export function WarRoomMap({
       map = new MapLibreMap({
         container,
         style: buildMapStyle(provider, theme, mode),
-        center: [104.2, 35.6],
-        zoom: 3.15,
-        pitch: 38,
+        center: [COUNTRY_VIEW.lng, COUNTRY_VIEW.lat],
+        zoom: COUNTRY_VIEW.zoom,
+        pitch: COUNTRY_VIEW.pitch,
         bearing: 0,
         maxPitch: 75,
         minZoom: 2,
@@ -292,8 +301,9 @@ export function WarRoomMap({
 
     const onStyleLoad = (): void => {
       styleReadyRef.current = true;
-      installOverlays(map, theme, provider, mode);
-      applyData(map, items, selectedId, city, trailsItemsRef.current, provider, mode);
+      const cur = renderRef.current;
+      installOverlays(map, cur.theme, cur.provider, cur.mode);
+      applyData(map, cur.items, cur.selectedId, cur.city, trailsItemsRef.current, cur.provider, cur.mode);
       callbacksRef.current.onReady();
     };
     map.on('style.load', onStyleLoad);
@@ -513,6 +523,21 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
         'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
         'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
         'fill-extrusion-opacity': 0.92,
+      },
+    });
+  }
+
+  // 十段线只在国家视图绘制：它是国家主权要素，不能跟着城市视图一起缩放漂移
+  if (mode === 'country' && !map.getSource('warroom-ten-dash')) {
+    map.addSource('warroom-ten-dash', { type: 'geojson', data: CHINA_TEN_DASH_LINE as never });
+    map.addLayer({
+      id: 'warroom-ten-dash',
+      type: 'line',
+      source: 'warroom-ten-dash',
+      paint: {
+        'line-color': theme === 'dark' ? '#8A93C9' : '#3F4AB5',
+        'line-width': 1.6,
+        'line-opacity': 0.72,
       },
     });
   }

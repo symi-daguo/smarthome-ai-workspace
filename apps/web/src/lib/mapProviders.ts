@@ -299,7 +299,7 @@ export const CITY_PRESETS: CityPreset[] = [
 ];
 
 /** 国家视图：中国全图（含台湾省） */
-export const COUNTRY_VIEW = { lng: 104.2, lat: 35.6, zoom: 3.15, pitch: 38, bearing: 0 } as const;
+export const COUNTRY_VIEW = { lng: 105.5, lat: 24.0, zoom: 2.1, pitch: 18, bearing: 0 } as const;
 
 /** 城市视图：俯仰约 50°，允许旋转 */
 export const CITY_VIEW = { zoom: 13.2, pitch: 52, bearing: -18 } as const;
