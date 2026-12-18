@@ -1,0 +1,83 @@
+{
+  "customers": [
+    {
+      "id": "e4ac4548-6f99-422e-aa80-3ea07747d7ab",
+      "name": "王建国",
+      "phone": "13900001001",
+      "community": "示例小区",
+      "houseId": "22677879-0e5a-4fd9-874d-3ef644542dc2",
+      "area": "142",
+      "houseType": "三室两厅",
+      "existingProjects": []
+    },
+    {
+      "id": "91c66a61-cb46-4bc4-ac2e-0768646cb6b3",
+      "name": "李秀兰",
+      "phone": "13900001002",
+      "community": "示例小区",
+      "houseId": "fe578ae3-99ee-4637-93aa-4c04907a96ab",
+      "area": "126",
+      "houseType": "三室两厅",
+      "existingProjects": []
+    },
+    {
+      "id": "1421f18d-8714-4071-a924-37e9f46a28de",
+      "name": "张伟",
+      "phone": "13900001003",
+      "community": "示例路",
+      "houseId": "cac6d967-3d0b-493d-b1d5-8d792558292d",
+      "area": "98",
+      "houseType": "两室两厅",
+      "existingProjects": []
+    },
+    {
+      "id": "8fecfe64-3567-43c0-a290-c9ec9dedb828",
+      "name": "陈晓梅",
+      "phone": "13900001004",
+      "community": "示例小区",
+      "houseId": "e1d3b42c-d1ef-4bdc-ba04-dc644f2893d5",
+      "area": "168",
+      "houseType": "四室两厅",
+      "existingProjects": []
+    },
+    {
+      "id": "8a3ee12c-ce3f-45e8-9cd1-ba4d82ad7727",
+      "name": "刘志强",
+      "phone": "13900001005",
+      "community": "示例路",
+      "houseId": "5592c5f8-f143-41f3-b639-c2845af4115a",
+      "area": "89",
+      "houseType": "两室一厅",
+      "existingProjects": []
+    }
+  ],
+  "projects": [
+    {
+      "id": "359f5c4b-8462-4ada-b5e3-ddf5f1ee4865",
+      "name": "示例小区 8-1-802 全屋智能",
+      "customerName": "李秀兰"
+    },
+    {
+      "id": "c608c048-f1ef-4170-ba9c-bbcdf2f90d1d",
+      "name": "示例路 12 号两居改造",
+      "customerName": "张伟"
+    }
+  ],
+  "orders": [
+    {
+      "id": "aadc2c6f-21b0-4e6d-813c-e82583e417b5",
+      "customer": "王建国",
+      "projectId": "c41f81ba-4ac5-4d46-a788-2763f25da3f0"
+    }
+  ],
+  "quotes": [
+    {
+      "id": "248450fd-4fae-4ca0-b440-78509d895859",
+      "quoteNo": "Q202612180001",
+      "status": "issued",
+      "title": "示例小区 3-2-601 全屋智能报价",
+      "projectId": "c41f81ba-4ac5-4d46-a788-2763f25da3f0"
+    }
+  ],
+  "projectIdForQuote": "c41f81ba-4ac5-4d46-a788-2763f25da3f0"
+}

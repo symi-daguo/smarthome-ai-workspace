@@ -1,0 +1,98 @@
+[
+  {
+    "name": "浏览器真实登录",
+    "ok": true,
+    "detail": {
+      "path": "/"
+    }
+  },
+  {
+    "name": "客户建档入口可点开",
+    "ok": true,
+    "detail": {
+      "drawer": true
+    }
+  },
+  {
+    "name": "客户详情 → 进入项目工作区",
+    "ok": true,
+    "detail": {
+      "path": "/projects/c41f81ba-4ac5-4d46-a788-2763f25da3f0"
+    }
+  },
+  {
+    "name": "项目工作区报价页签显示已签发报价",
+    "ok": true,
+    "detail": {
+      "errors": []
+    }
+  },
+  {
+    "name": "项目工作区 → 生成方案入口",
+    "ok": true,
+    "detail": {
+      "url": "http://127.0.0.1:8080/plan?projectId=c41f81ba-4ac5-4d46-a788-2763f25da3f0&orderId=aadc2c6f-21b0-4e6d-813c-e82583e417b5"
+    }
+  },
+  {
+    "name": "项目工作区 → 点位布局入口",
+    "ok": true,
+    "detail": {
+      "url": "http://127.0.0.1:8080/device-layout?projectId=c41f81ba-4ac5-4d46-a788-2763f25da3f0&orderId=aadc2c6f-21b0-4e6d-813c-e82583e417b5"
+    }
+  },
+  {
+    "name": "报价 A4 文档可打开",
+    "ok": true,
+    "detail": {
+      "w": 794,
+      "h": 1173,
+      "text": "示例小区 3-2-601 全屋智能报价 智能家居 AI 工作台 单号：Q202612180001 版本：第 1 版 日期：2026/12/18 状态：已定稿 客"
+    }
+  },
+  {
+    "name": "页面 /knowledge 正常渲染",
+    "ok": true,
+    "detail": {
+      "textLen": 1049,
+      "hasErr": false,
+      "errors": []
+    }
+  },
+  {
+    "name": "页面 /model-config 正常渲染",
+    "ok": true,
+    "detail": {
+      "textLen": 2502,
+      "hasErr": false,
+      "errors": []
+    }
+  },
+  {
+    "name": "页面 /audit 正常渲染",
+    "ok": true,
+    "detail": {
+      "textLen": 766,
+      "hasErr": false,
+      "errors": []
+    }
+  },
+  {
+    "name": "页面 /tokens 正常渲染",
+    "ok": true,
+    "detail": {
+      "textLen": 1767,
+      "hasErr": false,
+      "errors": []
+    }
+  },
+  {
+    "name": "页面 /quota 正常渲染",
+    "ok": true,
+    "detail": {
+      "textLen": 1017,
+      "hasErr": false,
+      "errors": []
+    }
+  }
+]
