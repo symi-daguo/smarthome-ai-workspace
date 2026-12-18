@@ -134,6 +134,15 @@ export const orderListQuerySchema = z.object({
   userId: z.union([z.string(), z.array(z.string())]).optional(),
   from: optionalDay,
   to: optionalDay,
+  /**
+   * 按**创建时间**筛选（1.7.13）。
+   *
+   * `from` / `to` 筛的是「最近跟进时间」（列表显示的就是那一列），
+   * 而「本月新进客资」是经营口径，必须按创建时间算 —— 老客户改一次单
+   * 不该被算成新客资。两个口径分开传参，避免在同一组参数上互相覆盖。
+   */
+  createdFrom: optionalDay,
+  createdTo: optionalDay,
   page: z.coerce.number().int().min(1).max(10_000).optional(),
   pageSize: z.coerce.number().int().min(1).max(100).optional(),
 });

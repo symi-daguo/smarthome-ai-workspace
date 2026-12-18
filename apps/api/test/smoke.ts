@@ -25,6 +25,7 @@ import { manifestRouteKeys, destructiveOps, MANIFEST, OP_PERMISSIONS, OP_ANY_PER
 import { pickImageSize } from '../src/plans/plans.service.js';
 import { probeImageSize } from '../src/common/image-size.js';
 import { buildSkeleton } from '../src/plans/plans.service.js';
+import { wgs84ToGcj02 } from '../src/map/coordinates.js';
 import { PERMISSIONS, WRITE_IMPLIES_READ } from '../src/rbac/permissions.js';
 import { migrateUploadPrefix } from '../src/media/migrate-upload-prefix.js';
 import {
@@ -6030,29 +6031,33 @@ async function main(): Promise<void> {
     const layout = webSrc('layouts/MainLayout.tsx');
     const overview = webSrc('components/DashboardOverview.tsx');
     const speechHook = webSrc('hooks/useSpeechInput.ts');
+    // 1.7.13：首页改为经营看板，对话输入区整体搬到浮动助手（AssistantPanel），
+    // 下面这些「输入区能力」的判据跟着改指新文件 —— 能力没砍，只是换了位置。
+    const assistant = webSrc('components/warroom/AssistantPanel.tsx');
 
     check(
       '语音输入用浏览器识别（SpeechRecognition + zh-CN + 中间结果）且标了「不上传音频」',
       speechHook.includes('webkitSpeechRecognition')
         && /rec\.lang = 'zh-CN'/.test(speechHook)
         && speechHook.includes('interimResults = true')
-        && dash.includes('不上传音频'),
+        && assistant.includes('不上传音频'),
     );
-    check('不支持语音识别时麦克风按钮不渲染', /speech\.supported \?/.test(dash) && dash.includes('aria-label="语音输入"'));
-    check('发送时停止语音识别（不会把下一段话塞进已清空的输入框）', dash.includes('speech.stop();'));
+    check('不支持语音识别时麦克风按钮不渲染', /speech\.supported \?/.test(assistant) && assistant.includes('aria-label="语音输入"'));
+    check('发送时停止语音识别（不会把下一段话塞进已清空的输入框）', assistant.includes('speech.stop();'));
     check('停止是真中止：ChatStore 用 AbortController 且把 signal 传进 api', store.includes('AbortController') && store.includes('signal: controller.signal'));
     check('api 层透传外部 signal（不被内部超时 signal 覆盖）', /signal: externalSignal/.test(apiSrc) && apiSrc.includes("code = 'ABORTED'"));
     check(
       '发送中按钮变「停止」、助手消息有「重新生成」、失败消息有「重试」',
-      dash.includes('停止生成') && dash.includes('重新生成') && /retry\(m\.id\)/.test(dash) && /regenerate\(m\.id\)/.test(dash),
+      assistant.includes('aria-label="停止生成"') && assistant.includes('重新生成')
+      && /retry\(m\.id\)/.test(assistant) && /regenerate\(m\.id\)/.test(assistant),
     );
     check(
       '快捷键统一：Enter / Ctrl+⌘+Enter 发送、Shift+Enter 换行、Esc 停止',
-      dash.includes('onKeyDownCapture={onComposerKeyDown}')
-        && dash.includes('native.isComposing')
-        && dash.includes('e.shiftKey')
-        && dash.includes("'Escape'")
-        && dash.includes("addEventListener('keydown', onKey)"),
+      assistant.includes('onKeyDownCapture={onComposerKeyDown}')
+        && assistant.includes('native.isComposing')
+        && assistant.includes('e.shiftKey')
+        && assistant.includes("'Escape'")
+        && assistant.includes("addEventListener('keydown', onKey)"),
     );
     /**
      * 1.7.1 三条 P1 的静态守卫。
@@ -6062,32 +6067,83 @@ async function main(): Promise<void> {
      */
     const ball = webSrc('components/TaskBall.tsx');
     check(
-      '会话态也有可读的停止按钮（aria / title「停止生成」，点击走 stop）',
-      /suffix=\{sending \?/.test(dash) && dash.includes('aria-label="停止生成"') && dash.includes('onClick={stop}'),
+      '会话态也有可读的停止按钮（aria-label「停止生成」，点击走 Sender 的 onCancel=stop），Esc 是补充不是替代',
+      assistant.includes('aria-label="停止生成"') && assistant.includes('onCancel={stop}')
+      && assistant.includes('info.components.LoadingButton')
+      && assistant.includes("e.key !== 'Escape'") && assistant.includes('stop();'),
     );
     check(
-      '键盘提示两种状态共用同一句文案（不再一处只认 Ctrl+Enter、一处只认 Enter）',
-      /const COMPOSER_HINT = 'Enter 发送/.test(dash) && (dash.match(/\{COMPOSER_HINT\}/g) ?? []).length >= 2,
+      '键盘提示只有一处定义（COMPOSER_HINT 常量渲染，不再散落 Ctrl+Enter / Enter 文案）',
+      /const COMPOSER_HINT = 'Enter 发送/.test(assistant)
+        && (assistant.match(/\{COMPOSER_HINT\}/g) ?? []).length >= 1
+        && !assistant.includes('Ctrl+Enter'),
     );
     check(
-      '任务球默认位置按页面与宽度区分：首页宽屏在标题行以下，窄屏与其他页右下（不压日期/刷新）',
-      ball.includes('const DEFAULT_TOP_HOME = 160')
-        && ball.includes('const PREVIOUS_DEFAULT_TOP = 136')
-        && /p\.y === LEGACY_DEFAULT_TOP \|\| p\.y === PREVIOUS_DEFAULT_TOP/.test(ball)
+      '任务球默认位置按页面与宽度区分：首页宽屏叠在 AI 助手按钮上方（不压 KPI），窄屏与其他页贴右下',
+      ball.includes('const HOME_BOTTOM_OFFSET = 88')
+        && ball.includes('const LEGACY_HOME_TOP = 160')
+        && /p\.y === LEGACY_DEFAULT_TOP \|\| p\.y === PREVIOUS_DEFAULT_TOP \|\| p\.y === LEGACY_HOME_TOP/.test(ball)
         && ball.includes("const isHome = pathname === '/'")
-        && /y: isHome && window\.innerWidth >= 768 \? DEFAULT_TOP_HOME : window\.innerHeight - BALL_SIZE - MARGIN/.test(ball),
+        && /y: window\.innerHeight - BALL_SIZE - \(isHome && window\.innerWidth >= 768 \? HOME_BOTTOM_OFFSET : MARGIN\)/.test(ball),
     );
     check(
       '任务球恢复位置与窗口 resize 都做视口夹取（不能跑出屏幕）',
       (ball.match(/clampPos\(/g) ?? []).length >= 3 && ball.includes("addEventListener('resize'"),
     );
+
+    // ---------- 1.7.13 审查 B1/B2 / S7 / S10：地图标签、点客户切城市、补坐标搜索、主题入口 ----------
+    const warroomMapSrc = webSrc('components/warroom/WarRoomMap.tsx');
+    const mapCardSrc = webSrc('components/warroom/MapCard.tsx');
+    const labelLayoutSrc = webSrc('lib/mapLabels.ts');
+    const locationDialogSrc = webSrc('components/warroom/LocationDialog.tsx');
+    check(
+      '港澳台标签不再用固定像素偏移：按投影 + 碰撞检测摆位，密集处错开并画引线（B1）',
+      !/offset: \[(?:46|-52)/.test(warroomMapSrc)
+      && warroomMapSrc.includes('layoutMapLabels(')
+      && labelLayoutSrc.includes('candidatesFor') && labelLayoutSrc.includes('leader')
+      && warroomMapSrc.includes("map.on('move', schedule)"),
+    );
+    check(
+      '标签引线源在 apply() 内现取：首屏 style.load 后就能画引线，不等用户缩放（B1）',
+      // 源在 installOverlays（style.load）里才创建，effect 顶部取会永远拿到 undefined
+      /const apply = \(\): void => \{[\s\S]*?map\.getSource\(LABEL_LEADER_SOURCE\)[\s\S]*?leaderSource\?\.setData/.test(warroomMapSrc)
+      && !/const leaderSource = map\.getSource\(LABEL_LEADER_SOURCE\)[\s\S]{0,120}?const apply/.test(warroomMapSrc),
+    );
+    check(
+      '全国视图点客户先切到客户所在城市，附近没有预设城市时给提示与城市入口（B2）',
+      mapCardSrc.includes('cityOfPoint(')
+      && mapCardSrc.includes('pendingFocusRef')
+      && mapCardSrc.includes('onCityChange(target.key)')
+      && mapCardSrc.includes('focusHint')
+      && !/zoom: Math\.max\(CITY_VIEW\.zoom, 14\.6\)/.test(mapCardSrc),
+    );
+    check(
+      '补坐标弹窗按服务端关键字搜索客户，不再只拉前 100 位做本地过滤（S7）',
+      locationDialogSrc.includes("qs.set('q', term)")
+      && !locationDialogSrc.includes('filteredCustomers'),
+    );
+    check(
+      '主题切换只在顶栏一个入口：地图卡删掉第二套「夜间 / 白天」按钮（S10）',
+      !mapCardSrc.includes('setMode(') && !mapCardSrc.includes('切换昼夜主题')
+      && layout.includes('value={mode}'),
+    );
+    check(
+      '活动日志把房屋坐标写成「清空 / 标注房屋坐标」，不叫「删除客户地图」（S4）',
+      overview.includes('清空房屋坐标') && overview.includes('标注房屋坐标'),
+    );
     check(`单会话消息上限 ${200} 条且超出丢最早消息`, /export const MAX_MESSAGES = 200/.test(store) && store.includes('capMessages('));
-    check('发送后清空附件 state（大图不常驻内存）', dash.includes('setAttachments([])'));
+    check('发送后清空附件 state（大图不常驻内存）', assistant.includes('setAttachments([])'));
     check('页面切换过渡按 pathname 重挂且 160ms', layout.includes('route-fade') && css.includes('.route-fade') && css.includes('160ms'));
     check('减少动效下过渡与侧栏菜单动画都被压掉', /prefers-reduced-motion: reduce[\s\S]*?\.route-fade[\s\S]*?animation: none/.test(css) && css.includes('.ant-layout-sider'));
     check('主入口卡有 hover/focus/active 过渡，且减少动效下取消位移', css.includes('.entry-card:hover') && css.includes('.entry-card:focus-visible') && css.includes('.entry-card:active') && /prefers-reduced-motion: reduce[\s\S]*?\.entry-card:hover[\s\S]*?transform: none/.test(css));
-    check('最近方案/最近报价的骨架与空态走 AsyncState（不再各写一套）', overview.includes('<AsyncState') && !/plans\.length === 0 \? \(\s*<EmptyLine/.test(overview));
-    check('首页模型胶囊不再写死默认模型名', !dash.includes('MiniMax-M3.1-Flash') && dash.includes('/api/llm/chat/options'));
+    check(
+      '首页各区块的加载态统一走骨架屏（KPI / 地图 / 趋势 / 动态不再各写一套空白页）',
+      webSrc('components/warroom/KpiStrip.tsx').includes('<Skeleton')
+        && webSrc('components/warroom/MapCard.tsx').includes('<Skeleton')
+        && webSrc('components/warroom/TrendPanel.tsx').includes('<Skeleton')
+        && overview.includes('<Skeleton'),
+    );
+    check('首页模型胶囊不再写死默认模型名', !assistant.includes('MiniMax-M3.1-Flash') && assistant.includes('/api/llm/chat/options'));
 
     /**
      * 1.7.2：侧栏重复入口与品牌标识。
@@ -9181,19 +9237,25 @@ async function main(): Promise<void> {
     // 首页仍是唯一对话入口：对话能力必须保留（本轮只重构布局，不砍功能）
     const dashSrc = readFileSync(join(process.cwd(), '../web/src/pages/Dashboard.tsx'), 'utf8');
     const overviewSrc = readFileSync(join(process.cwd(), '../web/src/components/DashboardOverview.tsx'), 'utf8');
+    // 1.7.13：首页的 KPI 与对话入口分别落到 warroom 组件上，判据跟着改指生效代码
+    const kpiSrc = readFileSync(join(process.cwd(), '../web/src/components/warroom/KpiStrip.tsx'), 'utf8');
+    const assistantSrc = readFileSync(join(process.cwd(), '../web/src/components/warroom/AssistantPanel.tsx'), 'utf8');
     // 判据只落在**生效代码**上：说明性注释里会提到被删掉的旧卡片（解释为什么删），
     // 拿注释当「还在」会误判 —— 与 1.5.8 的静态守卫同一口径，先剔注释再判。
     const stripSrc = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     const dashCode = stripSrc(dashSrc);
     const overviewCode = stripSrc(overviewSrc);
+    const kpiCode = stripSrc(kpiSrc);
+    const assistantCode = stripSrc(assistantSrc);
+    const warroomCode = stripSrc(readFileSync(join(process.cwd(), '../web/src/lib/useWarRoom.ts'), 'utf8'));
+    const ordersServiceCode = readFileSync(join(process.cwd(), 'src/orders/orders.service.ts'), 'utf8');
     check(
       '首页不再有与侧栏重复的「生成智能方案 / 做一张海报」快捷卡',
       !dashCode.includes('生成智能方案') && !dashCode.includes('做一张海报') && !overviewCode.includes('做一张海报'),
     );
     check(
-      '两个被去掉的入口改成主内容区入口卡（指向真实板块 /plan 与 /image）',
-      overviewCode.includes('PRIMARY_ENTRIES')
-      && overviewCode.includes("route: '/plan'") && overviewCode.includes("route: '/image'"),
+      '生方案 / 生图入口仍在首页可达（浮动助手的快捷指令指向真实板块 /plan 与 /image）',
+      assistantCode.includes("route: '/plan'") && assistantCode.includes("route: '/image'"),
     );
     check(
       '首页只打一条聚合接口，不直连审计接口（无权限角色不会产生 403 噪音）',
@@ -9201,33 +9263,37 @@ async function main(): Promise<void> {
       && !overviewCode.includes('/api/agent/audit') && !dashCode.includes('/api/agent/audit'),
     );
     check(
-      '首页保留对话框（Sender + 发送）作为唯一对话入口',
-      dashCode.includes('<Sender') && dashCode.includes('handleSubmit'),
+      '首页保留对话框（Sender + handleSubmit）作为唯一对话入口，主画面不再有第二个输入框',
+      assistantCode.includes('<Sender') && assistantCode.includes('handleSubmit')
+      && !dashCode.includes('<Sender'),
     );
 
-    // ---------- 指标卡落地地址 / 权限卡 / 空态文案（1.6.1）----------
+    // ---------- 指标卡落地地址 / 权限卡 / 空态文案（1.6.1，1.7.13 改指 KPI 条）----------
     check(
-      '指标卡落地地址都带筛选参数：数字点进去能看到同样条数',
+      '指标卡落地地址都带筛选参数：数字点进去能看到同样条数（本月客资按创建时间口径）',
       [
-        '`/order?from=${today}&to=${today}`',
-        '`/plan?history=1&from=${today}&to=${today}`',
-        '`/quote?from=${today}&to=${today}`',
-        "'/tasks?status=running'",
-        '`/tasks?status=done&from=${today}&to=${today}`',
-      ].every((s) => overviewCode.includes(s)),
+        '/order?status=new,qualified',
+        '/quote?status=issued',
+        '/tasks?status=failed,unknown,interrupted',
+        '`/order?createdFrom=${monthStart}&createdTo=${today}`',
+        '`/quote?status=accepted&from=${monthStart}&to=${today}`',
+      ].every((s) => kpiCode.includes(s))
+      && warroomCode.includes('createdFrom: monthStart')
+      && ordersServiceCode.includes('createdFrom')
+      && ordersServiceCode.includes('createdAt: {'),
     );
     check(
-      '「最近方案 → 全部」走历史抽屉 /plan?history=1（不再跳 /works）',
-      overviewCode.includes("navigate('/plan?history=1')") && !overviewCode.includes("navigate('/works')"),
+      '首页不再指向已下线的 /works：KPI 与助手快捷指令落到的都是真实模块',
+      !dashCode.includes("'/works'") && !kpiCode.includes("'/works'") && assistantCode.includes("route: '/plan'"),
     );
     check(
-      '首页主入口卡按同一张权限表裁剪，且不再复制侧栏的「更多板块」卡片墙',
-      overviewCode.includes('PRIMARY_ENTRIES.filter') && overviewCode.includes('ROUTE_PERMISSIONS')
+      '首页入口按同一张权限表裁剪（助手快捷指令走 ROUTE_PERMISSIONS），且不再复制侧栏的「更多板块」卡片墙',
+      assistantCode.includes('INPUT_CHIPS.filter') && assistantCode.includes('ROUTE_PERMISSIONS')
       && !dashCode.includes('navCards') && !dashCode.includes('NAV_CARDS'),
     );
     check(
-      '最近报价空态指向真实入口（不再提已不存在的「AI 生图旁的报价入口」）',
-      overviewCode.includes('报价页新建') && !overviewCode.includes('AI 生图」旁'),
+      '首页不再自造列表空态（报价 / 方案空态由各自页面负责，首页不留指向旧入口的文案）',
+      !overviewCode.includes('报价页新建') && !overviewCode.includes('AI 生图」旁'),
     );
     check(
       '方案页支持 ?history=1 直达历史抽屉（指标卡与「全部」都靠它）',
@@ -9237,9 +9303,9 @@ async function main(): Promise<void> {
 
     // ---------- 1.6.2：主入口卡权限 / 报价弹窗 / 启动告警 / 空状态 ----------
     check(
-      '主入口卡也按 ROUTE_PERMISSIONS + effectivePermissions 裁剪（B1：只读看不到、点了不落 /forbidden）',
-      overviewCode.includes('ROUTE_PERMISSIONS') && overviewCode.includes('effectivePermissions')
-      && overviewCode.includes('PRIMARY_ENTRIES.filter'),
+      '首页 KPI 与助手入口都按 effectivePermissions 裁剪（只读看不到生成入口、点了不落 /forbidden）',
+      assistantCode.includes('ROUTE_PERMISSIONS') && assistantCode.includes('effectivePermissions')
+      && assistantCode.includes('canGenerate') && dashCode.includes('effectivePermissions'),
     );
 
     // C3：`status=` 空串等价于不筛选。这是**兼容约定**，不能因为「收紧参数校验」改成 400
@@ -9277,8 +9343,8 @@ async function main(): Promise<void> {
       '输入区 chip 仍按 ROUTE_PERMISSIONS 裁剪（能力标签条已删除，不重复导航入口）',
       // 用原始源码判断：本文件的 `accept="image/*"` 会让「去块注释」的正则提前进入注释态，
       // 把输入区整段吞掉（Chip 渲染恰好在那之后），去掉注释反而查不到
-      dashSrc.includes('INPUT_CHIPS.filter') && dashSrc.includes('inputChips.map')
-      && !dashSrc.includes('CAPABILITY_TAGS') && !dashSrc.includes('capabilityTags'),
+      assistantSrc.includes('INPUT_CHIPS.filter') && assistantSrc.includes('inputChips.map')
+      && !assistantSrc.includes('CAPABILITY_TAGS') && !assistantSrc.includes('capabilityTags'),
     );
     check(
       '报价历史搜索占位与真实可搜字段一致（单号 / 项目 / 客户）',
@@ -9311,13 +9377,14 @@ async function main(): Promise<void> {
     );
     check(
       '没有 content:generate 时输入区禁用并给提示（不发必然 403 的请求）',
-      dashSrc.includes("granted.has('content:generate')")
-      && dashSrc.includes('disabled={!canGenerate}') && dashSrc.includes('canGenerate')
-      && dashSrc.includes('当前角色没有内容生成权限，请联系管理员开通'),
+      assistantSrc.includes("granted.has('content:generate')")
+      && assistantSrc.includes('disabled={!canGenerate}') && assistantSrc.includes('canGenerate')
+      && assistantSrc.includes('当前角色没有内容生成权限，请联系管理员开通'),
     );
     check(
-      '390 输入卡用 flex + minWidth:0 收敛模型胶囊（不再压到「添加附件」上）',
-      dashSrc.includes("flex: '1 1 0'") && dashSrc.includes("flex: 'none'") && dashSrc.includes('minWidth: 0'),
+      '390 输入卡用 flex + wrap + minWidth:0 收敛模型胶囊（不再压到「添加附件」上）',
+      assistantSrc.includes("flexWrap: 'wrap'") && assistantSrc.includes('minWidth: 0')
+      && assistantSrc.includes("display: 'flex'"),
     );
 
     // 报价的 status= 空串与订单/任务同口径：200 且不筛选；非法值 400
@@ -9966,6 +10033,167 @@ async function main(): Promise<void> {
         (await request(base, '/api/customers', viewerAuth)).status === 200 && viewerWrites.every((r) => r.status === 403),
         `writeCodes=${viewerWrites.map((r) => r.status).join(',')}`,
       );
+
+      // —— 客户地图坐标（1.7.13）：写入 / 坐标系换算 / 越界 / 权限 / 跨租户 / 批量导入 / 计数 ——
+      {
+        const WGS_LNG = 121.4737;
+        const WGS_LAT = 31.2304;
+        const locationPath = `/api/customers/${gateCustomer.id}/houses/${gateHouse.id}/location`;
+
+        const putOk = await request<{ houseId: string; longitude: number; latitude: number; locationSource: string; locationUpdatedAt: string }>(
+          base, locationPath, { ...authA, method: 'PUT', body: JSON.stringify({ longitude: WGS_LNG, latitude: WGS_LAT }) },
+        );
+        check(
+          '写房屋坐标 200，返回落库后的 WGS84 与更新时间',
+          putOk.status === 200 && putOk.body.houseId === gateHouse.id
+          && Math.abs(putOk.body.longitude - WGS_LNG) < 1e-9 && Math.abs(putOk.body.latitude - WGS_LAT) < 1e-9
+          && putOk.body.locationSource === 'manual' && Boolean(putOk.body.locationUpdatedAt),
+          `status=${putOk.status} body=${JSON.stringify(putOk.body).slice(0, 200)}`,
+        );
+
+        const mapList = await request<{
+          items: { houseId: string; customerId: string; longitude: number; latitude: number; projectId: string | null }[];
+          located: number; unlocated: number; total: number;
+        }>(base, '/api/map/customers', authA);
+        const mapped = mapList.body.items?.find((i) => i.houseId === gateHouse.id);
+        check(
+          '地图列表返回有坐标的房屋；located === items.length 且 total = located + unlocated',
+          mapList.status === 200 && Boolean(mapped) && mapped?.customerId === gateCustomer.id
+          && mapped?.projectId === gateProject.id
+          && mapList.body.located === mapList.body.items.length
+          && mapList.body.total === mapList.body.located + mapList.body.unlocated,
+          `status=${mapList.status} located=${mapList.body?.located} unlocated=${mapList.body?.unlocated} items=${mapList.body?.items?.length}`,
+        );
+
+        const badCoord = await request(base, locationPath, {
+          ...authA, method: 'PUT', body: JSON.stringify({ longitude: 200, latitude: 31 }),
+        });
+        check('经纬度越界 400（不静默落库）', badCoord.status === 400, `status=${badCoord.status}`);
+
+        const viewerMap = await request(base, '/api/map/customers', viewerAuth);
+        const viewerPut = await request(base, locationPath, {
+          ...viewerAuth, method: 'PUT', body: JSON.stringify({ longitude: WGS_LNG, latitude: WGS_LAT }),
+        });
+        check(
+          '只读成员能看地图（200）但不能写坐标（403）',
+          viewerMap.status === 200 && viewerPut.status === 403,
+          `map=${viewerMap.status} put=${viewerPut.status}`,
+        );
+
+        const crossPut = await request(base, locationPath, {
+          ...authB, method: 'PUT', body: JSON.stringify({ longitude: WGS_LNG, latitude: WGS_LAT }),
+        });
+        const crossDel = await request(base, locationPath, { ...authB, method: 'DELETE' });
+        check(
+          '跨租户写 / 清坐标一律 404（与不存在同结果）',
+          crossPut.status === 404 && crossDel.status === 404,
+          `put=${crossPut.status} delete=${crossDel.status}`,
+        );
+
+        // 用生产换算函数把 WGS84 转成 GCJ02 再写回：往返误差必须 < 1e-5 度（约 1 米）
+        const gcj = wgs84ToGcj02(WGS_LNG, WGS_LAT);
+        const putGcj = await request<{ longitude: number; latitude: number }>(base, locationPath, {
+          ...authA, method: 'PUT', body: JSON.stringify({ longitude: gcj.longitude, latitude: gcj.latitude, coordinateSystem: 'GCJ02' }),
+        });
+        check(
+          'GCJ02 输入换算回 WGS84（往返误差 < 1e-5 度）',
+          putGcj.status === 200
+          && Math.abs(putGcj.body.longitude - WGS_LNG) < 1e-5 && Math.abs(putGcj.body.latitude - WGS_LAT) < 1e-5,
+          `status=${putGcj.status} lng=${putGcj.body?.longitude} lat=${putGcj.body?.latitude}`,
+        );
+
+        // 批量导入：2 行有效 + 1 行越界 + 1 行房屋不存在 → 部分成功，失败行不影响成功行
+        const importedGcj = wgs84ToGcj02(121.5, 31.2);
+        const imported = await request<{
+          total: number; successCount: number; failedCount: number;
+          success: { houseId: string; longitude: number }[];
+          failed: { houseId: string | null; message: string }[];
+        }>(base, '/api/map/customers/import', {
+          ...authA,
+          method: 'POST',
+          body: JSON.stringify({
+            rows: [
+              { houseId: house2.body.id, longitude: 121.5, latitude: 31.2, coordinateSystem: 'WGS84' },
+              { houseId: gateHouse.id, longitude: importedGcj.longitude, latitude: importedGcj.latitude, coordinateSystem: 'GCJ02' },
+              { houseId: house2.body.id, longitude: 999, latitude: 31.2 },
+              { houseId: '00000000-0000-0000-0000-000000000000', longitude: 121.5, latitude: 31.2 },
+            ],
+          }),
+        });
+        check(
+          '批量导入部分成功：2 行写入、2 行进 failed 明细（单行失败不影响其他行）',
+          imported.status === 201 && imported.body.total === 4
+          && imported.body.successCount === 2 && imported.body.failedCount === 2
+          && imported.body.success.length === 2 && imported.body.failed.length === 2
+          && imported.body.failed.some((f) => f.houseId === '00000000-0000-0000-0000-000000000000'),
+          `status=${imported.status} success=${imported.body?.successCount} failed=${imported.body?.failedCount} detail=${JSON.stringify(imported.body?.failed ?? []).slice(0, 200)}`,
+        );
+        const importedHouse = await prisma.customerHouse.findUnique({
+          where: { id: house2.body.id },
+          select: { longitude: true, latitude: true, locationSource: true },
+        });
+        check(
+          '导入落库统一为 WGS84，来源标 import',
+          importedHouse?.locationSource === 'import'
+          && Math.abs((importedHouse?.longitude ?? 0) - 121.5) < 1e-9
+          && Math.abs((importedHouse?.latitude ?? 0) - 31.2) < 1e-9,
+          JSON.stringify(importedHouse),
+        );
+
+        const delLoc = await request(base, locationPath, { ...authA, method: 'DELETE' });
+        const afterDel = await request<{ items: { houseId: string }[] }>(base, '/api/map/customers', authA);
+        check(
+          '清空坐标后地图列表不再包含该房屋',
+          delLoc.status === 200 && !afterDel.body.items.some((i) => i.houseId === gateHouse.id),
+          `status=${delLoc.status} remain=${afterDel.body?.items?.length}`,
+        );
+
+        // 1.7.13 审查 S8：清坐标是可重做的低风险 DELETE —— 审计照记，但不打整租户快照
+        await new Promise<void>((r) => setTimeout(r, 300));
+        const lightSnapCount = await prisma.changeSnapshot.count({
+          where: { label: `自动兜底：DELETE ${locationPath}` },
+        });
+        const lightAudit = await prisma.auditLog.findFirst({
+          where: { method: 'DELETE', path: locationPath },
+          orderBy: { createdAt: 'desc' },
+        });
+        check(
+          '清空坐标：审计照记（ok=true），但不打整租户自动快照（S8）',
+          delLoc.status === 200 && lightSnapCount === 0 && !!lightAudit
+          && lightAudit.ok === true && lightAudit.snapshotId === null,
+          `snaps=${lightSnapCount} audit=${JSON.stringify(lightAudit && { ok: lightAudit.ok, snap: lightAudit.snapshotId })}`,
+        );
+
+        // 1.7.13 审查 S1：「本月客资」按创建时间；老单改一次不算新客资
+        const leadTag = `冒烟客资口径${Date.now()}`;
+        const lead = await request<{ id: string }>(base, '/api/orders', {
+          ...authA, method: 'POST', body: JSON.stringify({ customer: leadTag }),
+        });
+        await prisma.orderRequest.update({
+          where: { id: lead.body.id },
+          data: { createdAt: new Date(Date.now() - 60 * 24 * 3600 * 1000) },
+        });
+        await request(base, `/api/orders/${lead.body.id}`, {
+          ...authA, method: 'PATCH', body: JSON.stringify({ needs: '本月跟进一次' }),
+        });
+        const shToday = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
+        const byCreated = await request<{ total: number }>(
+          base,
+          `/api/orders?q=${encodeURIComponent(leadTag)}&createdFrom=${shToday}&createdTo=${shToday}&page=1&pageSize=1`,
+          authA,
+        );
+        const byUpdated = await request<{ total: number }>(
+          base,
+          `/api/orders?q=${encodeURIComponent(leadTag)}&from=${shToday}&to=${shToday}&page=1&pageSize=1`,
+          authA,
+        );
+        check(
+          '本月客资按创建时间：改过的老单不算新客资（createdFrom 不命中、from 命中）（S1）',
+          byCreated.status === 200 && byCreated.body.total === 0
+          && byUpdated.status === 200 && byUpdated.body.total === 1,
+          `created=${byCreated.body?.total} updated=${byUpdated.body?.total} status=${byCreated.status}/${byUpdated.status}`,
+        );
+      }
     }
 
 

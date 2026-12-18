@@ -69,6 +69,8 @@ const ALLOWED_DOMAINS = new Set([
   'host.docker.internal', 'localhost',
   // 开源许可正文站点：LICENSE 里需要给出许可原文 URL（AGPL 要求随附）
   'gnu.org', 'www.gnu.org', 'fsf.org', 'www.fsf.org', 'polyformproject.org',
+  // ODbL 许可原文（Open Data Commons 官方许可站点；十段线数据按 ODbL 提供，见 LICENSE-ODbL）
+  'opendatacommons.org', 'www.opendatacommons.org',
   // example.com 是 RFC 2606 保留的示例域名（连同其子域），
   // 专门留给文档与示例用，不是真实商业平台 —— 可以进白名单。
   'example.com', 'work.example.com', 'evil.example', 'ollama.com', 'xxx.runpod.ws',
@@ -76,6 +78,9 @@ const ALLOWED_DOMAINS = new Set([
   'lmstudio.ai', 'docs.vllm.ai', 'www.apple.com',
   // 源码注释里出现的模型厂商 API 与镜像站（与上面同一批服务，只是写在代码注释里）
   'com.minimax.agent.cn', 'platform.minimax.io', 'mirror.ccs.tencentyun.com', 'ghcr.io',
+  // 开源地图底图：OpenFreeMap（开源项目，免费无 Key）与 OpenStreetMap（ODbL 数据源）。
+  // 署名是许可要求，不是「借鉴痕迹」；tiles.* 是瓦片分发端点。
+  'openfreemap.org', 'tiles.openfreemap.org', 'www.openstreetmap.org', 'openstreetmap.org',
 ]);
 
 /**

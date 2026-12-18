@@ -69,6 +69,8 @@ export class OrdersService {
    *
    * 日期按 `updatedAt`（上海整天闭区间）：列表显示的就是「最近跟进时间」，
    * 按自己看到的那一列筛才符合直觉，与报价列表同口径。
+   * 「本月新进客资」这类经营口径改用 `createdFrom` / `createdTo`（按 `createdAt`）：
+   * 老客户改一次单不该被算成新客资。
    */
   async list(tenantId: string, q: OrderListQueryDto = {}) {
     const paged = q.page !== undefined || q.pageSize !== undefined;
@@ -80,6 +82,15 @@ export class OrdersService {
     if ((q.from && !from) || (q.to && !to)) throw new BadRequestException('INVALID_DATE: from / to 必须是 YYYY-MM-DD');
     if (from && to && from.getTime() > to.getTime()) {
       throw new BadRequestException('INVALID_DATE_RANGE: from 不能晚于 to');
+    }
+    // 创建时间口径（1.7.13）：「本月新进客资」按 createdAt 算，与列表的「最近跟进」分开
+    const createdFrom = q.createdFrom ? shanghaiDayStart(q.createdFrom) : null;
+    const createdTo = q.createdTo ? shanghaiDayEnd(q.createdTo) : null;
+    if ((q.createdFrom && !createdFrom) || (q.createdTo && !createdTo)) {
+      throw new BadRequestException('INVALID_DATE: createdFrom / createdTo 必须是 YYYY-MM-DD');
+    }
+    if (createdFrom && createdTo && createdFrom.getTime() > createdTo.getTime()) {
+      throw new BadRequestException('INVALID_DATE_RANGE: createdFrom 不能晚于 createdTo');
     }
 
     const userIds = (Array.isArray(q.userId) ? q.userId : (q.userId ?? '').split(','))
@@ -103,6 +114,9 @@ export class OrdersService {
       ...(userIds.length > 0 ? { userId: { in: userIds } } : {}),
       ...(from || to
         ? { updatedAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } }
+        : {}),
+      ...(createdFrom || createdTo
+        ? { createdAt: { ...(createdFrom ? { gte: createdFrom } : {}), ...(createdTo ? { lte: createdTo } : {}) } }
         : {}),
       ...(keyword
         ? {

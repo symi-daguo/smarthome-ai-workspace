@@ -29,6 +29,7 @@ import {
   Steps,
   Tag,
   Timeline,
+  Tooltip,
   Typography,
   theme,
 } from 'antd';
@@ -220,6 +221,22 @@ export function OrderStudio(): ReactNode {
       return next;
     }, { replace: true });
   };
+  /**
+   * 创建时间口径（1.7.13）：首页「本月客资」点进来带的是 `createdFrom` / `createdTo`，
+   * 与 KPI 同口径（按创建时间算新客资）。它和筛选栏的 `from` / `to`
+   * （按最近跟进时间）是两件事，所以单独展示、单独清除。
+   */
+  const createdFrom = searchParams.get('createdFrom') ?? '';
+  const createdTo = searchParams.get('createdTo') ?? '';
+  const clearCreatedRange = (): void => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('createdFrom');
+      next.delete('createdTo');
+      next.delete('page');
+      return next;
+    }, { replace: true });
+  };
   const [current, setCurrent] = useState<Order | null>(null);
   /** 列表加载失败的原因（中文）；有值时左栏显示「原因 + 重试」而不是一句 toast 后空着 */
   const [listError, setListError] = useState<string | null>(null);
@@ -279,6 +296,8 @@ export function OrderStudio(): ReactNode {
     if (filters.member.length > 0) qs.set('userId', filters.member.join(','));
     if (filters.from) qs.set('from', filters.from);
     if (filters.to) qs.set('to', filters.to);
+    if (createdFrom) qs.set('createdFrom', createdFrom);
+    if (createdTo) qs.set('createdTo', createdTo);
     if (statusFilter) qs.set('status', statusFilter);
     // 带 page/pageSize 时接口返回信封（不带则仍是旧数组，其他调用方不受影响）
     const r = await api<{ items: Order[]; total: number }>(`/api/orders?${qs.toString()}`);
@@ -286,7 +305,7 @@ export function OrderStudio(): ReactNode {
     setOrders(items);
     setTotal(r.total ?? 0);
     return items;
-  }, [filters, statusFilter]);
+  }, [filters, statusFilter, createdFrom, createdTo]);
 
   // 筛选条件一变就收起「不在当前筛选范围」的提示：那条提示只对刚保存的那一次成立
   useEffect(() => {
@@ -298,7 +317,7 @@ export function OrderStudio(): ReactNode {
    * 只在**有筛选**时判（单纯翻页不算「不符合筛选」，提示语会不准确）。
    */
   const notVisible = (items: Order[], id: string): boolean => {
-    const filtered = activeCount > 0 || Boolean(statusFilter);
+    const filtered = activeCount > 0 || Boolean(statusFilter) || Boolean(createdFrom || createdTo);
     return filtered && !items.some((o) => o.id === id);
   };
 
@@ -706,14 +725,23 @@ export function OrderStudio(): ReactNode {
           searchPlaceholder="搜索客户 / 电话 / 小区 / 地址 / 需求"
           loading={loading}
           extra={(
-            <Select
-              allowClear
-              placeholder="全部状态"
-              style={{ width: 140 }}
-              value={statusFilter || undefined}
-              onChange={(v) => setStatusFilter(v ?? '')}
-              options={statusOptions}
-            />
+            <>
+              <Select
+                allowClear
+                placeholder="全部状态"
+                style={{ width: 140 }}
+                value={statusFilter || undefined}
+                onChange={(v) => setStatusFilter(v ?? '')}
+                options={statusOptions}
+              />
+              {createdFrom || createdTo ? (
+                <Tooltip title="从首页 KPI 带过来的口径：按创建时间统计新进客资，与「最近跟进」日期不是同一列">
+                  <Tag closable onClose={clearCreatedRange} style={{ marginInlineEnd: 0 }}>
+                    本月新进（{createdFrom || '最早'} ~ {createdTo || '今天'}）
+                  </Tag>
+                </Tooltip>
+              ) : null}
+            </>
           )}
         />
       </div>

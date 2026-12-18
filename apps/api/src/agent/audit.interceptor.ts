@@ -13,6 +13,16 @@ const WRITE_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 const SKIP_PREFIXES = ['/api/health', '/api/agent/audit'];
 
 /**
+ * 可重做的低风险 DELETE（1.7.13）。
+ *
+ * 清空房屋坐标只丢掉两个数字，重新标注一次就恢复，却因为「DELETE 一律打快照」
+ * 触发一份**整租户 JSON 快照**：批量整理坐标时按次放大，存储与耗时都不成比例。
+ * 这里只跳过**自动快照**，审计行照旧记录（谁、何时、哪个接口），追溯能力不变；
+ * 能力清单里它仍标为破坏性操作（Agent 侧语义不变）。
+ */
+const LIGHT_DELETE_PATTERNS = [/^\/api\/customers\/[^/]+\/houses\/[^/]+\/location$/];
+
+/**
  * 每写多少条审计，才做一次保留期清理。
  *
  * 为什么不能「每个写请求都清一次」：审计表本身就是只增的流水，
@@ -76,9 +86,9 @@ export class AuditInterceptor implements NestInterceptor {
       .catch((e: unknown) => this.logger.warn(`审计保留期清理失败 tenant=${tenantId}: ${String(e)}`));
   }
 
-  /** 命中破坏性操作模板才算；DELETE 一律算，POST/PATCH 只认清单里标了 destructive 的 */
+  /** 命中破坏性操作模板才算；DELETE 默认算，但低风险且可重做的路径除外（见 LIGHT_DELETE_PATTERNS） */
   private isDestructive(method: string, path: string): boolean {
-    if (method === 'DELETE') return true;
+    if (method === 'DELETE') return !LIGHT_DELETE_PATTERNS.some((re) => re.test(path));
     return this.destructive.some((d) => d.method === method && d.pattern.test(path));
   }
 

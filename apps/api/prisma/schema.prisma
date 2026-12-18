@@ -1327,6 +1327,17 @@ model CustomerHouse {
   layout     Json   @default("{}")
   // 户型底图（MediaAsset.id）；不存 dataURL，与 Quote.planImageAssetId 同口径
   floorplanAssetId String?
+  /**
+   * WGS84 坐标（1.7.13）：地图接口的唯一落库口径。
+   * 不存 GCJ-02 / BD-09 —— 前端或导入数据带哪种坐标系都先转成 WGS84 再写，
+   * 只有一份真值，读出时不需要调用方再猜一次。
+   * 两个都为 null 表示「还没标注位置」，不是 (0,0)。
+   */
+  longitude  Float?
+  latitude   Float?
+  // manual 手工写入 | import 批量导入；null = 从未标注
+  locationSource    String?
+  locationUpdatedAt DateTime?
   remark     String @default("")
   revision   Int    @default(0)
   createdAt  DateTime @default(now())
@@ -1337,6 +1348,8 @@ model CustomerHouse {
 
   @@index([tenantId, customerId])
   @@index([tenantId, updatedAt])
+  // 地图接口按租户取「有坐标的房屋」：复合索引让租户条件走索引，坐标列用于过滤空值
+  @@index([tenantId, latitude, longitude])
 }
 
 /**

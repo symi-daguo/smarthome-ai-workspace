@@ -15,20 +15,23 @@ const BALL_SIZE = 52;
 const MARGIN = 24;
 const POS_KEY = 'task_ball_pos';
 /**
- * 首页 / 对话页的默认位置：标题行以下、右距 24（1.7.3）。
+ * 首页 / 对话页的默认位置（1.7.13 再调）。
  *
- * 1.7.1 把球从右下角挪到 `top=84` 后，又撞上了对话页标题右侧的「新对话」按钮 ——
- * 1440 重叠 54%、390 重叠 33%，按钮中心被球截获。标题行底边在 104 上下，
- * 所以首页 / 对话页默认放到 136（球顶），避开标题行；其他页面仍回右下角。
+ * 1.7.3 把球放在 `top=160`，是为了避开标题行右侧的「刷新」按钮；
+ * 1.7.13 首页改版后第一行就是 `.warroom-kpi`（实测顶边约 158px），
+ * 球正好压住第一张 KPI 卡的数字区。顶部右侧已经没有可用空白，
+ * 改成右下角并**叠在 AI 助手浮动按钮上方**（两者都是 52px 圆钮，错开 88px）。
+ * 其他页面没有 KPI 行，仍用原来的右下角默认。
  */
-const DEFAULT_TOP_HOME = 160;
+const HOME_BOTTOM_OFFSET = 88;
 /**
- * 1.7.1 的旧默认值。1.7.2 及以前没拖过球的人，localStorage 里记的就是这个值，
- * 不迁移的话「改默认位置」对老用户完全无效（球还压在「新对话」上）。
+ * 1.7.1 / 1.7.12 的旧默认值。老用户 localStorage 里记的就是这些值，
+ * 不迁移的话「改默认位置」对他们完全无效（球还压在按钮 / KPI 上）。
  */
 const LEGACY_DEFAULT_TOP = 84;
-/** 1.7.12 之前的默认值：它在首页会压住标题行右侧的「刷新」（实测重叠 29%） */
 const PREVIOUS_DEFAULT_TOP = 136;
+/** 1.7.13 的首页默认 top=160：会压住第一张 KPI，读到即视为旧默认值 */
+const LEGACY_HOME_TOP = 160;
 
 /**
  * 任务轮询节奏：原先是固定 6s，无任务、接口失败、页面隐藏时照打不误
@@ -58,7 +61,7 @@ function loadPos(): { x: number; y: number } | null {
     const p = JSON.parse(raw) as { x: number; y: number };
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
     // 旧默认值直接丢弃：那是我们写进去的、不是用户拖出来的（恰好被拖到同一像素的概率可忽略）
-    if (p.y === LEGACY_DEFAULT_TOP || p.y === PREVIOUS_DEFAULT_TOP) {
+    if (p.y === LEGACY_DEFAULT_TOP || p.y === PREVIOUS_DEFAULT_TOP || p.y === LEGACY_HOME_TOP) {
       localStorage.removeItem(POS_KEY);
       return null;
     }
@@ -132,9 +135,9 @@ export function TaskBall(): ReactNode {
 
   const defaultPos = useCallback((): { x: number; y: number } => clampPos({
     x: window.innerWidth - BALL_SIZE - MARGIN,
-    // 首页宽屏把球放在右上空白处；窄屏没有这块空白，统一放右下角，
-    // 避免压住日期 / 刷新按钮或指标卡（移动端实测会盖住「刷新」）。
-    y: isHome && window.innerWidth >= 768 ? DEFAULT_TOP_HOME : window.innerHeight - BALL_SIZE - MARGIN,
+    // 首页宽屏：右下角、叠在 AI 助手浮动按钮上方（顶部是 KPI 行，放不下）；
+    // 窄屏与 AI 按钮已经上下错开（按钮 bottom=84），球直接贴底不会撞上。
+    y: window.innerHeight - BALL_SIZE - (isHome && window.innerWidth >= 768 ? HOME_BOTTOM_OFFSET : MARGIN),
   }), [isHome]);
 
   const resetHome = useCallback(() => {
