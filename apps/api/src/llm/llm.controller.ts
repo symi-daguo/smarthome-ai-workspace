@@ -47,26 +47,30 @@ export class ChatController {
      * 反过来「扣了钱才发现方案不存在/没有对话配置」= 白扣一次。
      */
     const runtime = await this.llm.resolveChatRuntime(tenantId, dto.profileId);
-    await this.tokens.consume(
+    /**
+     * 计费统一走 `chargeAndRun`（1.7.13）：先确认 Key 存在（无 Key 直接 503、不扣费），
+     * 再扣 3，上游失败自动退款。原先「先扣费再调 chat()」在无 Key 时同样会留下 -3 的流水。
+     */
+    return this.tokens.chargeAndRun({
       tenantId,
-      CHAT_TOKENS,
-      'CONSUME',
-      {
+      userId: user.id,
+      amount: CHAT_TOKENS,
+      meta: {
         kind: 'chat',
         prompt: dto.prompt.slice(0, 80),
         // 审计只记「用了哪条方案」，**不记 Key、不记 baseUrl**：审计日志面向店主可查，
         // 凭据不该出现在任何可读日志里。
         ...(runtime ? { profileId: runtime.profileId, profileName: runtime.profileName } : {}),
       },
-      user.id,
-    );
-    return this.llm.chat({
-      model: dto.model,
-      prompt: dto.prompt,
-      attachments: dto.attachments,
-      systemPrompt: dto.systemPrompt,
-      runtime,
-      rag: { tenantId, userId: user.id, scene: 'chat' },
+      precheck: () => this.llm.assertChatReady(runtime),
+      run: () => this.llm.chat({
+        model: dto.model,
+        prompt: dto.prompt,
+        attachments: dto.attachments,
+        systemPrompt: dto.systemPrompt,
+        runtime,
+        rag: { tenantId, userId: user.id, scene: 'chat' },
+      }),
     });
   }
 }

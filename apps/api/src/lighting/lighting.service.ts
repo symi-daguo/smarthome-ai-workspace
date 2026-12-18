@@ -224,35 +224,48 @@ export class LightingDiagnosisService {
       };
     }
     try {
-      await this.tokens.consume(tenantId, DIAGNOSE_TOKENS, 'CONSUME', { kind: 'lighting-diagnose', title: dto.modeId }, userId);
       /**
-       * 现场图纸：先用视觉模型反推成文字描述，再拼进提示词。
-       *
-       * schema 里一直有这个字段（「上传图纸找问题」模式），但 run() 的入参类型里没有它、
-       * buildPrompt 也只用问答 —— 用户上传了户型图，诊断结果与图毫无关系，且没有任何提示。
-       * 生图通道没有跨 provider 的图像输入，所以走「反推描述」这条路（与画布参考图同一做法）。
-       * 反推要额外扣一次视觉调用额度；失败不阻断问诊，如实写明这次没用上图。
+       * 计费统一走 `chargeAndRun`（1.7.13 终验 B-1）：
+       * 先确认模型 Key 存在（没有就 503、**一分不扣**），再扣 60，
+       * 上游失败自动退款 —— 失败请求不再留下 -60 的 CONSUME 流水。
        */
-      let siteHint = '';
-      if (dto.floorplanAssetId) {
-        try {
-          const { prompt: described } = await this.media.reverseImagePrompt(tenantId, userId, dto.floorplanAssetId);
-          siteHint = `\n\n【现场图纸/照片描述】${described}\n请结合这个空间形态与已有灯位给出建议。`;
-        } catch {
-          siteHint = '\n\n（客户上传了现场图纸，但当前对话模型无法读图，本次按问答内容作答）';
-        }
-      }
-      const prompt = this.buildPrompt(dto.modeId, dto.answers) + siteHint;
-      // 预算 6000 是实测值，不是拍脑袋：这份提示词要 3-6 条问题分级 + 3-6 条灯组
-      // + 3-6 条场景 + 3-6 条灯位，全中文结构化输出。
-      // 原先给 1200，M3.1-Flash 的**思考 token 也占 max_tokens 预算**，
-      // 实测 1200 里 1199 被思考吃掉、正文长度 0（finish_reason=length）——
-      // 表现是「点生成毫无反应、页面全是暂无数据」，且完全看不出是预算问题。
-      // 6000 实测 finish_reason=stop，正文 2312 字符。
-      const res = await this.llm.chat({ prompt, maxTokens: 6000, systemPrompt: DIAGNOSIS_BOUNDARY });
-      const out = this.parse(res.reply);
-      await this.idem.complete(tenantId, dto.clientRequestId, 'lighting-diagnose', out);
-      return out;
+      return await this.tokens.chargeAndRun({
+        tenantId,
+        userId,
+        amount: DIAGNOSE_TOKENS,
+        meta: { kind: 'lighting-diagnose', title: dto.modeId },
+        precheck: () => this.llm.assertChatReady(),
+        run: async () => {
+          /**
+           * 现场图纸：先用视觉模型反推成文字描述，再拼进提示词。
+           *
+           * schema 里一直有这个字段（「上传图纸找问题」模式），但 run() 的入参类型里没有它、
+           * buildPrompt 也只用问答 —— 用户上传了户型图，诊断结果与图毫无关系，且没有任何提示。
+           * 生图通道没有跨 provider 的图像输入，所以走「反推描述」这条路（与画布参考图同一做法）。
+           * 反推要额外扣一次视觉调用额度；失败不阻断问诊，如实写明这次没用上图。
+           */
+          let siteHint = '';
+          if (dto.floorplanAssetId) {
+            try {
+              const { prompt: described } = await this.media.reverseImagePrompt(tenantId, userId, dto.floorplanAssetId);
+              siteHint = `\n\n【现场图纸/照片描述】${described}\n请结合这个空间形态与已有灯位给出建议。`;
+            } catch {
+              siteHint = '\n\n（客户上传了现场图纸，但当前对话模型无法读图，本次按问答内容作答）';
+            }
+          }
+          const prompt = this.buildPrompt(dto.modeId, dto.answers) + siteHint;
+          // 预算 6000 是实测值，不是拍脑袋：这份提示词要 3-6 条问题分级 + 3-6 条灯组
+          // + 3-6 条场景 + 3-6 条灯位，全中文结构化输出。
+          // 原先给 1200，M3.1-Flash 的**思考 token 也占 max_tokens 预算**，
+          // 实测 1200 里 1199 被思考吃掉、正文长度 0（finish_reason=length）——
+          // 表现是「点生成毫无反应、页面全是暂无数据」，且完全看不出是预算问题。
+          // 6000 实测 finish_reason=stop，正文 2312 字符。
+          const res = await this.llm.chat({ prompt, maxTokens: 6000, systemPrompt: DIAGNOSIS_BOUNDARY });
+          const out = this.parse(res.reply);
+          await this.idem.complete(tenantId, dto.clientRequestId, 'lighting-diagnose', out);
+          return out;
+        },
+      });
     } catch (e) {
       // 失败要能重试：否则用户第一次失败后就再也提交不了
       await this.idem.release(tenantId, dto.clientRequestId);

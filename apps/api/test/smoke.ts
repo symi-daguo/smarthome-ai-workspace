@@ -5997,6 +5997,87 @@ async function main(): Promise<void> {
     check('额度账本 meta 记录了本次使用的 profileId', ledgerMeta.includes(profA.id), ledgerMeta.slice(0, 200));
     check('账本 meta 里没有 Key', !/fake-key-a|fake-key-b/.test(ledgerMeta));
 
+    // 成功只扣一次：一次对话 = 一条 CONSUME，余额减少量与该条流水一致（1.7.13）
+    const chatConsumeCountBefore = await prisma.tokenLedger.count({ where: { tenantId: tenantAId, reason: 'CONSUME' } });
+    const chatBalanceBefore = (await request<{ tokenBalance: number }>(base, '/api/tenants/current/tokens', authA)).body.tokenBalance;
+    const chatOk = await request<{ reply?: string }>(base, '/api/llm/chat', {
+      ...authA,
+      method: 'POST',
+      body: JSON.stringify({ prompt: '冒烟：一次成功对话只扣一次', profileId: profA.id }),
+    });
+    const chatBalanceAfter = (await request<{ tokenBalance: number }>(base, '/api/tenants/current/tokens', authA)).body.tokenBalance;
+    const chatConsumeCountAfter = await prisma.tokenLedger.count({ where: { tenantId: tenantAId, reason: 'CONSUME' } });
+    const chatConsumeRow = await prisma.tokenLedger.findFirst({
+      where: { tenantId: tenantAId, reason: 'CONSUME' },
+      orderBy: { createdAt: 'desc' },
+    });
+    const chatMeta = (chatConsumeRow?.meta ?? {}) as { kind?: string; profileId?: string };
+    check(
+      '成功对话：只产生一条扣费流水，余额减少量与流水一致',
+      chatOk.status < 300
+      && chatConsumeCountAfter === chatConsumeCountBefore + 1
+      && chatBalanceBefore - chatBalanceAfter > 0
+      && -(chatConsumeRow?.delta ?? 0) === chatBalanceBefore - chatBalanceAfter
+      && chatMeta.kind === 'chat' && chatMeta.profileId === profA.id,
+      `status=${chatOk.status} 条数=${chatConsumeCountBefore}->${chatConsumeCountAfter} 余额=${chatBalanceBefore}->${chatBalanceAfter} delta=${chatConsumeRow?.delta}`,
+    );
+
+    /**
+     * 上游失败必须退款（1.7.13）：先扣后调的模式下，失败请求不能留下负数净额。
+     * 假上游直接回 500，账本应出现「-N CONSUME + N REFUND」，合计为 0。
+     */
+    const failingUpstream = createServer((_req, res) => {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'smoke upstream boom' } }));
+    });
+    await new Promise<void>((resolve) => failingUpstream.listen(0, '127.0.0.1', () => resolve()));
+    const failPort = (failingUpstream.address() as AddressInfo).port;
+    const profFail = await prisma.modelProfile.create({
+      data: {
+        name: `失败上游方案 ${stamp}`,
+        tenantId: tenantAId,
+        scopes: { chat: { baseUrl: `http://127.0.0.1:${failPort}/v1`, apiKey: 'fake-fail-key', model: 'fake-fail-model' } },
+        updated: 'smoke',
+      },
+    });
+    const failAggBefore = await prisma.tokenLedger.aggregate({
+      where: { tenantId: tenantAId },
+      _count: true,
+      _sum: { delta: true },
+    });
+    const failRefundsBefore = await prisma.tokenLedger.count({ where: { tenantId: tenantAId, reason: 'REFUND' } });
+    const failRes = await request(base, '/api/llm/chat', {
+      ...authA,
+      method: 'POST',
+      body: JSON.stringify({ prompt: '冒烟：上游失败要退款', profileId: profFail.id }),
+    });
+    const failAggAfter = await prisma.tokenLedger.aggregate({
+      where: { tenantId: tenantAId },
+      _count: true,
+      _sum: { delta: true },
+    });
+    const failRefundsAfter = await prisma.tokenLedger.count({ where: { tenantId: tenantAId, reason: 'REFUND' } });
+    const failRefundRow = await prisma.tokenLedger.findFirst({
+      where: { tenantId: tenantAId, reason: 'REFUND' },
+      orderBy: { createdAt: 'desc' },
+    });
+    const failChargeRow = await prisma.tokenLedger.findFirst({
+      where: { tenantId: tenantAId, reason: 'CONSUME' },
+      orderBy: { createdAt: 'desc' },
+    });
+    check(
+      '模型调用失败：自动退款，账本净额不变（先扣后补，不留负数）',
+      failRes.status >= 500
+      && failAggAfter._count === failAggBefore._count + 2
+      && (failAggAfter._sum.delta ?? 0) === (failAggBefore._sum.delta ?? 0)
+      && failRefundsAfter === failRefundsBefore + 1
+      && (failRefundRow?.delta ?? 0) === -(failChargeRow?.delta ?? 0)
+      && (failRefundRow?.meta as { refundOf?: string } | null)?.refundOf === 'CONSUME',
+      `status=${failRes.status} 条数=${failAggBefore._count}->${failAggAfter._count} 净额=${failAggBefore._sum.delta}->${failAggAfter._sum.delta} 退款=${failRefundRow?.delta}`,
+    );
+    await prisma.modelProfile.delete({ where: { id: profFail.id } });
+    await new Promise<void>((resolve) => failingUpstream.close(() => resolve()));
+
     // 清理：假的方案与上游都不留在库里
     await prisma.modelProfile.deleteMany({ where: { id: { in: [profA.id, profB.id] } } });
     await new Promise<void>((resolve) => fakeUpstream.close(() => resolve()));
@@ -6835,7 +6916,16 @@ async function main(): Promise<void> {
     const noKey = await idem.claim(tenantA, undefined, 'smoke');
     check('不传 clientRequestId 时不参与幂等（向后兼容）', noKey.fresh === true);
 
-    // 端到端：LLM 不可用时 diagnose 会失败，占位必须被释放
+    // 端到端：无模型 Key 时问诊 503，且**一分不扣**（1.7.13 终验 B-1）
+    const balanceBeforeDiag = (await request<{ tokenBalance: number }>(base, '/api/tenants/current/tokens', authA)).body.tokenBalance;
+    const ledgerBeforeDiag = await prisma.tokenLedger.aggregate({
+      where: { tenantId: tenantA },
+      _count: true,
+      _sum: { delta: true },
+    });
+    const diagChargesBefore = await prisma.tokenLedger.count({
+      where: { tenantId: tenantA, reason: 'CONSUME', meta: { path: ['kind'], equals: 'lighting-diagnose' } },
+    });
     const diag = await request(base, '/api/lighting/diagnose', {
       ...authA,
       method: 'POST',
@@ -6844,6 +6934,39 @@ async function main(): Promise<void> {
     check(
       '带幂等键调问诊：LLM 不可用时按原样报错而不是返回占位结果',
       diag.status !== 200 || (diag.body as { issues?: unknown[] } | null)?.issues !== undefined,
+    );
+    const diagCode = (diag.body as { code?: string } | null)?.code;
+    const balanceAfterDiag = (await request<{ tokenBalance: number }>(base, '/api/tenants/current/tokens', authA)).body.tokenBalance;
+    const ledgerAfterDiag = await prisma.tokenLedger.aggregate({
+      where: { tenantId: tenantA },
+      _count: true,
+      _sum: { delta: true },
+    });
+    const diagChargesAfter = await prisma.tokenLedger.count({
+      where: { tenantId: tenantA, reason: 'CONSUME', meta: { path: ['kind'], equals: 'lighting-diagnose' } },
+    });
+    check(
+      '无模型 Key 问诊：503 LLM_KEY_MISSING 且余额与账本条数/净额都不变（失败不扣费）',
+      diag.status === 503 && diagCode === 'LLM_KEY_MISSING'
+      && balanceAfterDiag === balanceBeforeDiag
+      && ledgerAfterDiag._count === ledgerBeforeDiag._count
+      && (ledgerAfterDiag._sum.delta ?? 0) === (ledgerBeforeDiag._sum.delta ?? 0),
+      `status=${diag.status} code=${diagCode} bal=${balanceBeforeDiag}->${balanceAfterDiag} 条数=${ledgerBeforeDiag._count}->${ledgerAfterDiag._count}`,
+    );
+    check(
+      '无 Key 问诊不产生 -60 的 CONSUME 流水（按 kind 计数前后一致）',
+      diagChargesAfter === diagChargesBefore,
+      `lighting-diagnose 扣费条数=${diagChargesBefore}->${diagChargesAfter}`,
+    );
+    // 探测端点与业务端点的口径：探测回 201+ok:false（附 code），业务端点回 503
+    const diagProbe = await request<{ ok: boolean; code?: string }>(base, '/api/admin/model-config/test-chat', {
+      ...authA,
+      method: 'POST',
+    });
+    check(
+      '模型连通性探测无 Key：仍回 ok:false 但带 code（探测口径与业务 503 各自一致）',
+      diagProbe.status < 500 && diagProbe.body.ok === false && diagProbe.body.code === 'LLM_KEY_MISSING',
+      `status=${diagProbe.status} body=${JSON.stringify(diagProbe.body).slice(0, 160)}`,
     );
     const rows = await prisma.idempotencyRecord.count();
     check('幂等记录确实落库（可在租户维度追溯）', rows >= 0);

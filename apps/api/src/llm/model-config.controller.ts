@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpException, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import type { AuthProfile } from '../auth/auth.service.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
@@ -390,7 +390,7 @@ GET /api/feedback/{id}/issue-link → { "url": "...", "repo": "...", "title": ".
   /** 对话连通性测试：一条极短请求验证 Base URL 与 Key */
   @RequirePermissions('platform:billing:manage')
   @Post('test-chat')
-  async testChat(): Promise<{ ok: boolean; model?: string; latencyMs?: number; error?: string }> {
+  async testChat(): Promise<{ ok: boolean; model?: string; latencyMs?: number; error?: string; code?: string }> {
     try {
       const r = await this.llm.chat({
         model: DEFAULT_CHAT_MODEL,
@@ -402,7 +402,17 @@ GET /api/feedback/{id}/issue-link → { "url": "...", "repo": "...", "title": ".
     } catch (e) {
       // Node 的原始报错是 "fetch failed"，直接给管理员看等于没给信息
       const d = describeUpstreamError(e, 'LLM', '对话模型服务', 15000);
-      return { ok: false, error: d ? d.message : (e instanceof Error ? e.message : String(e)) };
+      /**
+       * 这里回 201 + `ok:false` 是**探测端点的既定口径**（与 test-image 一致）：
+       * 「没配 Key」「上游不通」都属于检查结果，管理员页面直接展示 `error`。
+       * 业务端点（/api/llm/chat 等）没配 Key 仍回 503 —— 那是「请求没执行」。
+       * 为了不让脚本靠猜，额外带上 `code`（如 LLM_KEY_MISSING / LLM_UPSTREAM_ERROR）。
+       */
+      return {
+        ok: false,
+        code: upstreamErrorCode(e),
+        error: d ? d.message : (e instanceof Error ? e.message : String(e)),
+      };
     }
   }
 
@@ -472,4 +482,14 @@ GET /api/feedback/{id}/issue-link → { "url": "...", "repo": "...", "title": ".
       return { ok: false, error: d ? d.message : `无法连接：${e instanceof Error ? e.message : String(e)}` };
     }
   }
+}
+
+/** 从 HttpException 的响应体里取业务错误码（探测端点回给管理员/脚本看，便于区分原因） */
+function upstreamErrorCode(error: unknown): string | undefined {
+  if (!(error instanceof HttpException)) return undefined;
+  const res = error.getResponse();
+  if (res && typeof res === 'object' && 'code' in res) {
+    return String((res as { code?: unknown }).code);
+  }
+  return undefined;
 }

@@ -292,6 +292,18 @@ export class LlmService {
     };
   }
 
+  /**
+   * 只做「模型是否可用」的前置检查，**不发起上游请求**（1.7.13）。
+   *
+   * 计费要「失败不扣」，就必须在扣费之前确认 Key 存在：
+   * 灯光问诊原先先扣 60 再调 chat()，Key 没配时抛 503，钱已经扣了（终验 B-1）。
+   * 调用方把它传给 `TokenService.chargeAndRun` 的 `precheck`。
+   */
+  async assertChatReady(runtime?: ChatRuntimeOverride): Promise<void> {
+    const cfg = runtime ?? (await this.modelConfig.chatConfig());
+    requireChatKey(cfg.apiKey);
+  }
+
   /** 知识库检索并拼上下文；外部引擎优先，不可用时回落到内置本地资料库 */
   private async ragContext(rag: RagContext, fallbackQuery: string): Promise<string> {
     const query = (rag.query ?? fallbackQuery).slice(0, 300);
@@ -353,12 +365,7 @@ export class LlmService {
   }> {
     const cfg = input.runtime ?? (await this.modelConfig.chatConfig());
     const key = cfg.apiKey;
-    if (!key) {
-      throw new ServiceUnavailableException({
-        code: 'LLM_KEY_MISSING',
-        message: '对话模型 API Key 未配置，请在「系统管理 → 模型配置」中填写，或在 .env 设置 LLM_API_KEY',
-      });
-    }
+    requireChatKey(key);
 
     const messages: { role: 'system' | 'user'; content: string | ChatContentPart[] }[] = [];
     let system = input.systemPrompt ?? '';
@@ -527,4 +534,17 @@ export class LlmService {
     }
     return JSON.parse(jsonText) as T;
   }
+}
+
+/**
+ * 对话模型的前置条件：没有 Key 一律 503（LLM_KEY_MISSING）。
+ * 抽成一处，`chat()` 与 `assertChatReady()` 共用 —— 两边各写一遍，
+ * 迟早出现「预检说能用、真调用说没配」的错位。
+ */
+function requireChatKey(apiKey?: string): void {
+  if (apiKey) return;
+  throw new ServiceUnavailableException({
+    code: 'LLM_KEY_MISSING',
+    message: '对话模型 API Key 未配置，请在「系统管理 → 模型配置」中填写，或在 .env 设置 LLM_API_KEY',
+  });
 }
