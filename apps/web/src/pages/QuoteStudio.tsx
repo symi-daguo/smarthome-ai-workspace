@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { App as AntApp, Button, Card, Empty, Grid, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Space, Switch, Table, Tag, Tooltip, Typography, theme } from 'antd';
 import type { TableColumnType, TableColumnsType } from 'antd';
 import {
@@ -156,6 +156,8 @@ interface QuoteDetail {
   currency: string;
   /** 关联的接单线索；null = 独立报价单 */
   orderId: string | null;
+  /** 关联项目（1.7.9）：从项目工作区建单时写入，项目详情据此列出报价 */
+  projectId?: string | null;
   items: QuoteItemRow[];
   fees: QuoteFeeRow[];
   totals: QuoteTotals;
@@ -767,7 +769,10 @@ export function QuoteStudio(): ReactNode {
 
   /** 从接单页「进入报价」带来：建单时带上 orderId，报价单与线索从此可互相反查 */
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const linkOrderId = searchParams.get('orderId') ?? undefined;
+  /** 从项目工作区「新建报价」带来：建单时透传 projectId，报价与项目从此可互相反查（1.7.10） */
+  const linkProjectId = searchParams.get('projectId') ?? undefined;
   /** 历史弹窗的状态筛选：与任务中心一样写进 URL（status），可复制分享 */
   const quoteStatus = searchParams.get('status') ?? '';
   const setQuoteStatus = (v: string): void => {
@@ -1058,6 +1063,7 @@ export function QuoteStudio(): ReactNode {
   /** 新建入参：从接单进入时带上 orderId，并把页面上已回填的抬头一起落库 */
   const newQuoteBody = (): Record<string, unknown> => ({
     priceMode: mode,
+    ...(linkProjectId ? { projectId: linkProjectId } : {}),
     ...(linkOrderId ? {
       orderId: linkOrderId,
       ...(project.trim() ? { title: project.trim() } : {}),
@@ -1830,6 +1836,16 @@ export function QuoteStudio(): ReactNode {
               {QUOTE_STATUS_TEXT[quote?.status ?? 'draft']}
             </Tag>
             {(quote ? quote.orderId : linkOrderId) ? <Tag style={{ marginInlineEnd: 0 }}>关联接单</Tag> : null}
+            {(quote?.projectId || linkProjectId) ? (
+              <Button
+                size="small"
+                type="link"
+                style={{ paddingInline: 0 }}
+                onClick={() => navigate(`/projects/${quote?.projectId ?? linkProjectId}`)}
+              >
+                关联项目
+              </Button>
+            ) : null}
             {quote ? <Text type="secondary" style={{ fontSize: 12 }}>修订 {quote.revision} 次 · 更新于 {formatTime(quote.updatedAt, 'ymd-hm')}</Text> : null}
             {dirty ? <Tag color="orange" style={{ marginInlineEnd: 0 }}>有未保存的修改</Tag> : <Text type="secondary" style={{ fontSize: 12 }}>已与服务端一致</Text>}
             {!canWrite ? <Tag style={{ marginInlineEnd: 0 }}>只读账号</Tag> : null}

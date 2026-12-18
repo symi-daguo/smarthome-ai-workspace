@@ -59,6 +59,7 @@ export const ROUTE_PERMISSIONS: Record<string, string | undefined> = {
   '/benchmark': 'benchmark:read',
   '/order': 'order:read',
   '/customers': 'order:read',
+  '/projects/new': 'order:read',
   '/projects/:id': 'order:read',
   '/quote': 'quote:read',
   '/products': 'quote:read',

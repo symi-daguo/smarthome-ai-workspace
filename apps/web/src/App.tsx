@@ -85,6 +85,7 @@ const PAGES: { path: string; element: ReactNode }[] = [
   { path: 'plan', element: <PlanStudio /> },
   { path: 'order', element: <OrderStudio /> },
   { path: 'customers', element: <Customers /> },
+  { path: 'projects/new', element: <ProjectWorkspace /> },
   { path: 'projects/:id', element: <ProjectWorkspace /> },
   { path: 'biography', element: <BiographyStudio /> },
   { path: 'benchmark', element: <Benchmark /> },

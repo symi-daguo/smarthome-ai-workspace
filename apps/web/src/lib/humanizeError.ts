@@ -14,6 +14,11 @@ const CODE_TEXT: Record<string, string> = {
   QUOTE_SHARE_VOID: '这张报价单已作废，链接不再提供内容',
   QUOTE_SHARE_NOT_FOUND: '报价链接无效，请确认链接是否完整',
   ORDER_NOT_FOUND: '没有找到这条接待记录，可能已被删除',
+  // 1.7.10：客户 / 房屋 / 项目写入口的冲突码。重复手机号不静默覆盖，
+  // 这里只说「已被占用」，引导文案由页面就地给（搜索已有客户 / 打开已有客户）。
+  CUSTOMER_PHONE_EXISTS: '这个手机号在本团队已有客户档案，请改用搜索已有客户，或换一个号码',
+  CUSTOMER_HOUSE_NOT_FOUND: '这套房屋不属于这位客户，请刷新客户详情后重试',
+  PROJECT_NAME_EXISTS: '这位客户在同一套房下已有同名项目，请换一个项目名称',
   FORBIDDEN: '当前账号没有查看这项内容的权限',
   UNAUTHORIZED: '登录已过期，请重新登录',
 };
@@ -26,6 +31,9 @@ export function humanizeError(error: unknown): string {
   if (err.status === 403) return '当前账号没有查看这项内容的权限，请联系管理员开通';
   if (err.status === 404) return '没有找到这项内容，可能已被删除或不属于当前团队';
   if (err.status === 429) return '操作太频繁了，请稍等片刻再试';
+  // 409 = 与已有记录冲突（手机号 / 项目重名等）：具体原因优先走下面的 code 表，
+  // code 没登记时也给一句中文，避免把 Conflict 的英文原文露在界面上。
+  if (err.status === 409 && !(err.code && CODE_TEXT[err.code])) return '已有相同记录，请检查后重试';
 
   if (err.code && CODE_TEXT[err.code]) return CODE_TEXT[err.code];
 

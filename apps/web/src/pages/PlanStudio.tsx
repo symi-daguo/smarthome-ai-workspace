@@ -389,6 +389,8 @@ const [editing, setEditing] = useState<{
   const planId = searchParams.get('id');
   /** 关联接单 id：从接单/报价/项目工作区带过来，用于顶部阶段条跨页常驻 */
   const orderId = searchParams.get('orderId') ?? undefined;
+  /** 关联项目（1.7.10）：从项目工作区「生成方案」带过来，建方案时透传给后端 */
+  const projectId = searchParams.get('projectId') ?? undefined;
 
   /**
    * 工作台指标卡 / 「最近方案 → 全部」直达历史抽屉（1.6.1）：
@@ -721,6 +723,8 @@ const [editing, setEditing] = useState<{
           // 选了 9 页但素材撑到 11 页时，按 9 提交就会真的少给客户 2 页，
           // 而且扣费也跟着按 9 算 —— 提示里写了「自动扩至 11 页」却不扩，是最坏的组合。
           pageCount: resolvePageCount(pageCount, materials, editionKey),
+          // 从项目工作区进来时把方案挂到该项目下；没有 projectId 的旧路径完全不变
+          ...(projectId ? { projectId } : {}),
           clientRequestId: rid,
         }),
       });

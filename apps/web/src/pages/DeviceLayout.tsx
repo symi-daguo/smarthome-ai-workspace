@@ -133,6 +133,8 @@ export function DeviceLayout(): ReactNode {
   const planId = params.get('planId') ?? '';
   /** 关联接单 id：从方案/项目工作区带过来，用于顶部阶段条跨页常驻 */
   const orderId = params.get('orderId') ?? undefined;
+  /** 关联项目（1.7.10）：从项目工作区「点位布局」带过来，保存图纸时透传给后端 */
+  const projectId = params.get('projectId') ?? undefined;
   const screens = Grid.useBreakpoint();
   const isWide = screens.xl ?? false;
 
@@ -720,6 +722,8 @@ export function DeviceLayout(): ReactNode {
           x: +x.toFixed(4),
           y: +y.toFixed(4),
         })),
+        // 从项目工作区进来时把图纸挂到该项目下；没有 projectId 的旧路径完全不变
+        ...(projectId ? { projectId } : {}),
       };
       // 同一张底图重复保存时更新同一条图纸。
       // 原来这里永远 POST：点两次「保存图纸」就多一条重复记录，
@@ -739,7 +743,7 @@ export function DeviceLayout(): ReactNode {
       const saved = reuse && reuse.assetId === assetId
         ? await api<{ id: string }>(`/api/layouts/${reuse.id}`, {
             method: 'PATCH',
-            body: JSON.stringify({ title: dto.title, points: dto.points }),
+            body: JSON.stringify({ title: dto.title, points: dto.points, ...(projectId ? { projectId } : {}) }),
           })
         : await api<{ id: string }>('/api/layouts', { method: 'POST', body: JSON.stringify(dto) });
       if (saved?.id) layoutRef.current = { id: saved.id, assetId };

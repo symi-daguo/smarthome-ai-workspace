@@ -6,14 +6,18 @@ import {
 } from '@ant-design/icons';
 import {
   Alert,
+  App as AntApp,
   Button,
   Card,
   Col,
   Descriptions,
   Divider,
   Empty,
+  Form,
+  Input,
   Progress,
   Row,
+  Select,
   Space,
   Table,
   Tabs,
@@ -22,7 +26,7 @@ import {
 } from 'antd';
 import type { TableColumnsType } from 'antd';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { PageHeader } from '../components/PageHeader';
 import { ProjectStageBar } from '../components/ProjectStageBar';
@@ -42,6 +46,8 @@ const { Text, Title } = Typography;
 interface ProjectDetail {
   id: string;
   name: string;
+  /** 项目类型（1.7.9 自由文本：住宅 / 别墅 / 商业…） */
+  type: string;
   stage: number;
   stageLabel: string;
   nextStep: { key: string; label: string; reason: string } | null;
@@ -172,6 +178,189 @@ function jsonText(value: unknown): string {
   }
 }
 
+interface CustomerOptionRow {
+  id: string;
+  name: string;
+  phone: string;
+  community: string;
+  houses: { id: string; name: string; community: string; area: string; houseType: string }[];
+}
+
+interface CreateProjectValues {
+  customerId: string;
+  customerHouseId?: string;
+  name: string;
+  type?: string;
+  remark?: string;
+}
+
+/**
+ * 新建项目（1.7.10）：`/projects/new` 与「没有项目时」的落地页。
+ *
+ * 客户必选、房屋可选；从客户页「建项目」进来时带 `?customerId=` 预选。
+ * 项目是报价 / 方案 / 点位图的归属，建完直接进项目工作区，不再让人回列表找一遍。
+ */
+function CreateProjectPanel({ presetCustomerId }: { presetCustomerId?: string }): ReactNode {
+  const { message } = AntApp.useApp();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const canWrite = effectivePermissions(user).has('order:write');
+  const [form] = Form.useForm<CreateProjectValues>();
+  const [customers, setCustomers] = useState<CustomerOptionRow[]>([]);
+  const [houses, setHouses] = useState<CustomerOptionRow['houses']>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [conflict, setConflict] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    api<{ items: CustomerOptionRow[] }>('/api/customers?limit=100')
+      .then((r) => {
+        if (!alive) return;
+        setCustomers(r.items ?? []);
+        setError(null);
+      })
+      .catch((e) => {
+        if (alive) setError(humanizeError(e));
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const loadHouses = useCallback(async (customerId: string): Promise<void> => {
+    form.setFieldsValue({ customerHouseId: undefined });
+    setHouses([]);
+    if (!customerId) return;
+    try {
+      const d = await api<{ houses: CustomerOptionRow['houses'] }>(`/api/customers/${customerId}`);
+      const list = d.houses ?? [];
+      setHouses(list);
+      // 只有一套房时默认选上（与客户页「建项目」同一口径）
+      if (list.length === 1) form.setFieldsValue({ customerHouseId: list[0].id });
+    } catch {
+      // 房屋拉不到不挡建项目：房屋是可选关联
+      setHouses([]);
+    }
+  }, [form]);
+
+  useEffect(() => {
+    if (!presetCustomerId) return;
+    form.setFieldsValue({ customerId: presetCustomerId });
+    void loadHouses(presetCustomerId);
+  }, [presetCustomerId, form, loadHouses]);
+
+  const submit = async (): Promise<void> => {
+    let values: CreateProjectValues;
+    try {
+      values = await form.validateFields();
+    } catch {
+      return;
+    }
+    setSaving(true);
+    setConflict('');
+    try {
+      const created = await api<{ id: string }>('/api/projects', {
+        method: 'POST',
+        body: JSON.stringify({
+          customerId: values.customerId,
+          ...(values.customerHouseId ? { customerHouseId: values.customerHouseId } : {}),
+          name: values.name.trim(),
+          type: values.type ?? '',
+          remark: values.remark ?? '',
+        }),
+      });
+      message.success('项目已创建，正在打开项目工作区');
+      navigate(`/projects/${created.id}`);
+    } catch (e) {
+      const err = e as { status?: number };
+      if (err.status === 409) {
+        setConflict(humanizeError(e));
+        return;
+      }
+      message.error(humanizeError(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!canWrite) {
+    return (
+      <Card>
+        <Alert
+          type="info"
+          showIcon
+          title="当前账号是只读成员，不能新建项目"
+          description="项目属于接单主数据，需要「接单与项目」的写权限（order:write）。可以联系管理员开通，或先查看已有项目。"
+          action={<Button size="small" onClick={() => navigate('/customers')}>回客户列表</Button>}
+        />
+      </Card>
+    );
+  }
+
+  if (error) {
+    return <ErrorState reason={error} onRetry={() => window.location.reload()} onBack={() => navigate('/customers')} backText="回客户列表" />;
+  }
+
+  return (
+    <Card loading={loading} styles={{ body: { padding: 20 } }}>
+      {conflict ? <Alert type="warning" showIcon style={{ marginBottom: 14 }} title="项目名称重复" description={conflict} /> : null}
+      <Form form={form} layout="vertical" style={{ maxWidth: 560 }}>
+        <Form.Item
+          name="customerId"
+          label="客户"
+          rules={[{ required: true, message: '请选择客户' }]}
+          extra="列表只显示最近 100 位；找不到时先到客户页搜索并建档"
+        >
+          <Select
+            showSearch
+            placeholder="选择客户"
+            optionFilterProp="label"
+            onChange={(v: string) => void loadHouses(v)}
+            options={customers.map((c) => ({
+              value: c.id,
+              label: [c.name, c.phone, c.community].filter(Boolean).join(' · '),
+            }))}
+          />
+        </Form.Item>
+        <Form.Item name="customerHouseId" label="关联房屋（可选）">
+          <Select
+            allowClear
+            placeholder={houses.length ? '选择客户的一套房屋' : '这位客户还没有登记房屋'}
+            disabled={houses.length === 0}
+            options={houses.map((h) => ({
+              value: h.id,
+              label: [h.community || h.name || '未命名房屋', h.area ? `${h.area}㎡` : '', h.houseType].filter(Boolean).join(' · '),
+            }))}
+          />
+        </Form.Item>
+        <Form.Item
+          name="name"
+          label="项目名称"
+          rules={[{ required: true, message: '请填写项目名称' }, { max: 80, message: '项目名称最多 80 字' }]}
+        >
+          <Input placeholder="例：东湖玖章全屋智能" maxLength={80} />
+        </Form.Item>
+        <Form.Item name="type" label="项目类型" rules={[{ max: 40, message: '项目类型最多 40 字' }]}>
+          <Input placeholder="例：住宅 / 别墅 / 大平层 / 商业" maxLength={40} />
+        </Form.Item>
+        <Form.Item name="remark" label="备注" rules={[{ max: 500, message: '备注最多 500 字' }]}>
+          <Input.TextArea rows={2} maxLength={500} showCount />
+        </Form.Item>
+        <Space wrap>
+          <Button type="primary" loading={saving} onClick={() => void submit()}>创建项目</Button>
+          <Button onClick={() => navigate('/customers')}>回客户列表</Button>
+        </Space>
+      </Form>
+    </Card>
+  );
+}
+
 /**
  * 项目工作区（1.7.4，1.7.7 增加「交付」工作区）。
  *
@@ -182,9 +371,16 @@ function jsonText(value: unknown): string {
  */
 export function ProjectWorkspace(): ReactNode {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
+  /** `/projects/new`（含直接访问 /projects）：渲染建项目表单，不请求项目详情 */
+  const isNewProject = !id || id === 'new';
   const navigate = useNavigate();
   const { user } = useAuth();
-  const canWriteDelivery = effectivePermissions(user).has('order:write');
+  const perms = effectivePermissions(user);
+  const canWriteDelivery = perms.has('order:write');
+  const canWriteQuote = perms.has('quote:write');
+  const canWritePlan = perms.has('content:generate');
+  const canOpenLayout = perms.has('content:read');
   const [tab, setTab] = useState('overview');
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [gates, setGates] = useState<CompletionStatus | null>(null);
@@ -292,6 +488,18 @@ export function ProjectWorkspace(): ReactNode {
     },
   ], [navigate]);
 
+  if (isNewProject) {
+    return (
+      <div style={pageContainerStyle}>
+        <PageHeader
+          title="新建项目"
+          description="给客户开一个交付项目：报价、方案与点位图都挂在这个项目下，交付进度也按项目汇总。"
+        />
+        <CreateProjectPanel presetCustomerId={searchParams.get('customerId') ?? undefined} />
+      </div>
+    );
+  }
+
   if (error) {
     return (
       <div style={pageContainerStyle}>
@@ -312,8 +520,9 @@ export function ProjectWorkspace(): ReactNode {
         <PageHeader title="项目工作区" />
         <EmptyState
           title="没有找到这个项目"
-          description="它可能已被删除，或不属于当前团队。"
-          primaryAction={<Button onClick={() => navigate('/customers')}>回客户列表</Button>}
+          description="它可能已被删除，或不属于当前团队。也可以直接为一位客户新建项目。"
+          primaryAction={<Button type="primary" onClick={() => navigate('/projects/new')}>创建项目</Button>}
+          secondaryAction={<Button onClick={() => navigate('/customers')}>回客户列表</Button>}
         />
       </div>
     );
@@ -326,6 +535,21 @@ export function ProjectWorkspace(): ReactNode {
         description={project ? `${project.customer?.name ?? '未关联客户'} · ${project.house?.community || project.house?.name || '未登记房屋'} · ${project.stageLabel}` : '项目概览、需求与报价的只读视图。'}
         extra={
           <Space wrap>
+            {canWriteQuote ? (
+              <Button onClick={() => navigate(`/quote?projectId=${project?.id ?? id}${project?.order ? `&orderId=${project.order.id}` : ''}`)}>
+                新建报价
+              </Button>
+            ) : null}
+            {canWritePlan ? (
+              <Button onClick={() => navigate(`/plan?projectId=${project?.id ?? id}${project?.order ? `&orderId=${project.order.id}` : ''}`)}>
+                生成方案
+              </Button>
+            ) : null}
+            {canOpenLayout ? (
+              <Button onClick={() => navigate(`/device-layout?projectId=${project?.id ?? id}${project?.order ? `&orderId=${project.order.id}` : ''}`)}>
+                点位布局
+              </Button>
+            ) : null}
             <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>刷新</Button>
             <Button onClick={() => navigate('/customers')}>回客户列表</Button>
           </Space>
@@ -378,6 +602,7 @@ export function ProjectWorkspace(): ReactNode {
                     column={{ xs: 1, sm: 2, lg: 3 }}
                     items={[
                       { key: 'customer', label: '客户', children: project.customer?.name || '—' },
+                      { key: 'type', label: '项目类型', children: project.type || '未填写' },
                       { key: 'phone', label: '电话', children: project.customer?.phone || '—' },
                       { key: 'house', label: '房屋', children: [project.house?.community, project.house?.name].filter(Boolean).join(' · ') || '—' },
                       { key: 'area', label: '面积 / 户型', children: [project.house?.area ? `${project.house.area}㎡` : '', project.house?.houseType].filter(Boolean).join(' · ') || '—' },
@@ -423,7 +648,7 @@ export function ProjectWorkspace(): ReactNode {
                             type="link"
                             size="small"
                             style={{ paddingInline: 0 }}
-                            onClick={() => navigate(`/plan?id=${p.id}${project.order ? `&orderId=${project.order.id}` : ''}`)}
+                            onClick={() => navigate(`/plan?id=${p.id}&projectId=${project.id}${project.order ? `&orderId=${project.order.id}` : ''}`)}
                           >
                             {p.title || '未命名方案'}
                           </Button>
@@ -547,7 +772,7 @@ export function ProjectWorkspace(): ReactNode {
                 <EmptyState
                   title="项目下还没有报价单"
                   description="在智能报价页建单后，这里会显示当前报价、最近冻结版本与一致性状态。"
-                  primaryAction={<Button type="primary" onClick={() => navigate('/quote')}>去建报价单</Button>}
+                  primaryAction={<Button type="primary" onClick={() => navigate(`/quote?projectId=${project?.id ?? id}${project?.order ? `&orderId=${project.order.id}` : ''}`)}>去建报价单</Button>}
                 />
               </Card>
             ) : (

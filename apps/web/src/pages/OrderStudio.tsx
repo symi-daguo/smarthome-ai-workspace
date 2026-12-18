@@ -134,6 +134,10 @@ interface Order {
   lostReason: string;
   createdAt: string;
   updatedAt: string;
+  /** 自动建档写回的客户（1.7.9）；null = 下单时没带手机号，只落了单 */
+  customerId?: string | null;
+  /** 仅在下单响应里返回（1.7.9）：建出来的项目 id，前端建完可直接跳项目工作区 */
+  projectId?: string | null;
   notes?: OrderNote[];
   _count?: { notes: number };
 }
@@ -253,6 +257,21 @@ export function OrderStudio(): ReactNode {
   const [adviceLoading, setAdviceLoading] = useState(false);
   const [plans, setPlans] = useState<PlanBrief[]>([]);
   const [pickedPlan, setPickedPlan] = useState<string | undefined>();
+  /**
+   * 客户页「去接单建档」带来的预填（1.7.10）：姓名 / 手机 / 小区 / 地址。
+   * 只预填、不自动保存 —— 接单仍要人工核对，避免把搜索条件当成客户档案。
+   */
+  const prefillName = searchParams.get('name') ?? '';
+  const prefillPhone = searchParams.get('phone') ?? '';
+  const prefillCommunity = searchParams.get('community') ?? '';
+  const prefillAddress = searchParams.get('address') ?? '';
+  const prefilledRef = useRef('');
+  const [prefillHint, setPrefillHint] = useState(false);
+  /**
+   * 本次会话的客户 / 项目关联：后端只在下单响应里给 projectId（订单行本身没有这一列），
+   * 打开已有订单时只能拿到 customerId。两者都为空就什么都不显示。
+   */
+  const [linked, setLinked] = useState<{ customerId: string | null; projectId: string | null; customerName: string } | null>(null);
 
   const reload = useCallback(async (): Promise<Order[]> => {
     const qs = new URLSearchParams({ page: String(filters.page), pageSize: String(filters.pageSize) });
@@ -300,10 +319,38 @@ export function OrderStudio(): ReactNode {
       setPickedPlan(o.planId ?? undefined);
       setIntake(null);
       setIntakeText(o.rawInput ?? '');
+      // 打开已有订单：只可能拿到 customerId（projectId 只在下单响应里）
+      setLinked({ customerId: o.customerId ?? null, projectId: null, customerName: o.customer });
     } catch (e) {
       message.error(humanizeError(e));
     }
   };
+
+  /** 预填只做一次：同一组参数不会因为重渲染反复弹窗，也不覆盖用户已填的内容 */
+  useEffect(() => {
+    const key = [prefillName, prefillPhone, prefillCommunity, prefillAddress].join('|');
+    if (key === '|||') return;
+    if (prefilledRef.current === key) return;
+    prefilledRef.current = key;
+    form.resetFields();
+    const systems: SystemsMap = {};
+    for (const s of SYSTEMS) systems[s.value] = { need: 'maybe', area: '', detail: '' };
+    form.setFieldsValue({
+      customer: prefillName,
+      phone: prefillPhone,
+      community: prefillCommunity,
+      address: prefillAddress,
+      renoStage: 'undecided',
+      scenes: [],
+      systems,
+    });
+    setIntake(null);
+    setEditingId(null);
+    setPrefillHint(true);
+    setNewOpen(true);
+    // form 是 antd 的稳定实例；预填值用 key 判重，不再把整组依赖塞进来
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillName, prefillPhone, prefillCommunity, prefillAddress]);
 
   /** 从项目工作区 / 阶段条带 ?id= 进来：直接打开这条接单记录 */
   const linkedOrderId = searchParams.get('id');
@@ -361,6 +408,7 @@ export function OrderStudio(): ReactNode {
     form.setFieldsValue({ renoStage: 'undecided', scenes: [], systems });
     setIntake(null);
     setEditingId(null);
+    setPrefillHint(false);
     setNewOpen(true);
   };
 
@@ -404,6 +452,7 @@ export function OrderStudio(): ReactNode {
     });
     setIntakeText(current.rawInput ?? '');
     setIntake(null);
+    setPrefillHint(false);
     setEditingId(current.id);
     setNewOpen(true);
   };
@@ -442,15 +491,54 @@ export function OrderStudio(): ReactNode {
       });
       setNewOpen(false);
       setEditingId(null);
+      setPrefillHint(false);
       form.resetFields();
       setIntake(null);
       setIntakeText('');
       const items = await reload();
       setOutOfFilter(notVisible(items, o.id));
       await openOrder(o.id);
+      // 后端在下单响应里回写 customerId / projectId：直接拿来用，不再猜「刚建的是哪一条」
+      setLinked({
+        customerId: o.customerId ?? null,
+        projectId: o.projectId ?? null,
+        customerName: o.customer,
+      });
       message.success(editingId ? '客户档案已更新' : '接待线索已创建');
     } catch (e) {
+      const err = e as { status?: number; code?: string };
+      if (err.status === 409) {
+        // 手机号冲突：就地给「打开已有客户」这条路，而不是让人对着英文错误码发愣
+        await openExistingCustomer(String(values.phone ?? ''));
+        return;
+      }
       message.error(humanizeError(e));
+    }
+  };
+
+  /** 409 引导：按手机号查已有客户，唯一命中就直接打开客户详情 */
+  const openExistingCustomer = async (phone: string): Promise<void> => {
+    const trimmed = phone.trim();
+    if (!trimmed) {
+      message.warning('这个手机号已有客户档案，请在客户页按号码搜索');
+      return;
+    }
+    try {
+      const r = await api<{ items: { id: string; name: string }[]; total: number }>(
+        `/api/customers?q=${encodeURIComponent(trimmed)}&limit=5`,
+      );
+      setNewOpen(false);
+      if (r.items.length === 1) {
+        navigate(`/customers?open=${r.items[0].id}`);
+        message.info('这个手机号已有客户档案，已为你打开');
+      } else if (r.total > 0) {
+        navigate(`/customers?q=${encodeURIComponent(trimmed)}`);
+        message.info(`找到 ${r.total} 位客户，已按手机号筛选`);
+      } else {
+        message.warning('没有按这个号码搜到客户，请确认号码是否完整');
+      }
+    } catch {
+      message.warning('这个手机号已有客户档案，请在客户页按号码搜索');
     }
   };
 
@@ -763,6 +851,30 @@ export function OrderStudio(): ReactNode {
             </Card>
           ) : (
             <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+              {linked && (linked.customerId || linked.projectId) ? (
+                <Alert
+                  type="success"
+                  showIcon
+                  title={linked.projectId ? '已自动建档并关联项目' : '已关联客户档案'}
+                  description={
+                    linked.projectId
+                      ? `客户「${linked.customerName || current.customer}」与本次接单已写入客户目录，并建好对应的交付项目；报价 / 方案 / 点位图都可以挂到这个项目下。`
+                      : `客户「${linked.customerName || current.customer}」已写入客户目录；本次没有建出项目（可在客户页「建项目」补一个）。`
+                  }
+                  action={
+                    <Space wrap size={6}>
+                      {linked.customerId ? (
+                        <Button size="small" onClick={() => navigate(`/customers?open=${linked.customerId}`)}>打开客户</Button>
+                      ) : null}
+                      {linked.projectId ? (
+                        <Button size="small" type="primary" onClick={() => navigate(`/projects/${linked.projectId}`)}>
+                          进入项目工作区
+                        </Button>
+                      ) : null}
+                    </Space>
+                  }
+                />
+              ) : null}
               <Card styles={{ body: { padding: 18 } }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                   <Space>
@@ -791,6 +903,17 @@ export function OrderStudio(): ReactNode {
               {/* 客户与需求 */}
               <Card title="客户与需求" styles={{ body: { padding: 18 } }}>
                 <Descriptions size="small" column={isWide ? 3 : 1} items={[
+                  {
+                    key: '0',
+                    label: '客户档案',
+                    children: current.customerId
+                      ? (
+                        <Button size="small" type="link" style={{ paddingInline: 0 }} onClick={() => navigate(`/customers?open=${current.customerId}`)}>
+                          已建档 · 查看
+                        </Button>
+                      )
+                      : <Text type="secondary">未建档（下单时没带手机号）</Text>,
+                  },
                   { key: '1', label: '电话', children: current.phone || '-' },
                   { key: '2', label: '小区', children: current.community || '-' },
                   { key: '3', label: '面积/户型', children: `${areaText(current.area) || '-'} ${current.layout}` },
@@ -942,6 +1065,15 @@ export function OrderStudio(): ReactNode {
         okText={editingId ? '保存修改' : intake ? '保存线索' : '直接保存'}
         onOk={() => void saveOrder()}
       >
+        {!editingId && prefillHint ? (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title="已按客户档案预填姓名 / 手机 / 小区 / 地址"
+            description="核对补全后点「直接保存」即可建档；带手机号保存会自动关联（或新建）客户与项目。"
+          />
+        ) : null}
         {!editingId ? (
           <>
             <Alert type="info" showIcon style={{ marginBottom: 12 }} title="把客户微信原话、电话纪要等原始描述粘贴进来，AI 自动解析成结构化档案（含体验场景、系统范围、预算上下限）并推荐关注品类。" />
