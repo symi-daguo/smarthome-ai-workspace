@@ -555,7 +555,7 @@ export function ModelConfig(): ReactNode {
           {/* —— 模型方案（多套配置，不同需求用不同模型） —— */}
           <Card
             title={<Space><ApiOutlined style={{ color: BRAND_PRIMARY }} />模型方案（多套配置 · 一键切换）</Space>}
-            styles={{ body: { padding: 18 } }}
+            styles={{ body: { padding: 16 } }}
           >
             <Text type="secondary">
               把当前「对话 / 生图 / ComfyUI / 生视频」的全部配置存为一个命名方案（如「文案快省」用 DeepSeek、「出图高质量」用 OpenAI 图像），
@@ -627,7 +627,7 @@ export function ModelConfig(): ReactNode {
           <Card
             title={<Tooltip title="对话大模型（OpenAI 兼容协议）"><Space><ApiOutlined style={{ color: BRAND_PRIMARY }} />对话大模型（OpenAI 兼容协议）</Space></Tooltip>}
             extra={<StatusTag view={status.chat} />}
-            styles={{ body: { padding: 18 } }}
+            styles={{ body: { padding: 16 } }}
           >
             <Form form={chatForm} layout={isWide ? 'horizontal' : 'vertical'} labelCol={isWide ? { span: 4 } : undefined} wrapperCol={isWide ? { span: 20 } : undefined}>
               <Form.Item name="baseUrl" label="Base URL" rules={[{ required: true, message: '请填写 Base URL' }, { pattern: /^https?:\/\/.+/, message: '需以 http:// 或 https:// 开头' }]} extra="云端填服务商地址，本地填 http://localhost:端口/v1">
@@ -703,7 +703,7 @@ export function ModelConfig(): ReactNode {
           <Card
             title={<Tooltip title="生图服务"><Space><PictureOutlined style={{ color: BRAND_PRIMARY }} />生图服务</Space></Tooltip>}
             extra={<StatusTag view={status.image} />}
-            styles={{ body: { padding: 18 } }}
+            styles={{ body: { padding: 16 } }}
           >
             <Form form={imageForm} layout={isWide ? 'horizontal' : 'vertical'} labelCol={isWide ? { span: 4 } : undefined} wrapperCol={isWide ? { span: 20 } : undefined}>
               <Form.Item name="provider" label="Provider" rules={[{ required: true }]} extra="选 ComfyUI 时请在下方「ComfyUI 生图」卡片配置地址与工作流">
@@ -736,7 +736,7 @@ export function ModelConfig(): ReactNode {
           {/* —— ComfyUI 生图（常驻可见，本机 / 云端均支持） —— */}
           <Card
             title={<Space><DesktopOutlined style={{ color: BRAND_PRIMARY }} />ComfyUI 生图（本地 / 云端，工作流配置）</Space>}
-            styles={{ body: { padding: 18 } }}
+            styles={{ body: { padding: 16 } }}
           >
             <Text type="secondary">本机启动 ComfyUI 后，在此填写地址与工作流；把上方「生图服务」Provider 选为 ComfyUI 即启用。镜像已内置 SD1.5 模板（apps/api/comfyui-workflow.json），留空即用；也可填自定义导出文件路径。云端实例（RunPod / autodl 反代 / 自建网关）同样支持：填云端地址 + API Key 即可。</Text>
             <Divider style={{ margin: '12px 0' }} />
@@ -768,7 +768,7 @@ export function ModelConfig(): ReactNode {
           <Card
             title={<Tooltip title={`生视频服务（${status.video.provider}）`}><Space><VideoCameraOutlined style={{ color: BRAND_PRIMARY }} />生视频服务（{status.video.provider}）</Space></Tooltip>}
             extra={<StatusTag view={status.video} />}
-            styles={{ body: { padding: 18 } }}
+            styles={{ body: { padding: 16 } }}
           >
             <Form form={videoForm} layout={isWide ? 'horizontal' : 'vertical'} labelCol={isWide ? { span: 4 } : undefined} wrapperCol={isWide ? { span: 20 } : undefined}>
               <Form.Item name="provider" label="Provider" rules={[{ required: true }]} extra="MiniMax（默认走 T2V/I2V-01-Director，也可填 MiniMax-H3 等带原生音轨的新模型）或 OpenAI Sora 2（videos API）">
@@ -794,7 +794,7 @@ export function ModelConfig(): ReactNode {
           {/* —— Agent 集成技能包 —— */}
           <Card
             title={<Space><RobotOutlined style={{ color: BRAND_PRIMARY }} />Agent 集成技能包（Skill Pack）</Space>}
-            styles={{ body: { padding: 18 } }}
+            styles={{ body: { padding: 16 } }}
           >
             <Text type="secondary">
               一键复制完整接入文档（能力清单入口 + JWT 认证 + 端点清单 + 计费/权限/限流规则 + 典型工作流提示词），

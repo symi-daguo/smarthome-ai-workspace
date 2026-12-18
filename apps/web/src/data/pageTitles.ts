@@ -24,6 +24,9 @@ export const PAGE_TITLES: Record<string, string> = {
   ...SIDEBAR_LABELS,
   // 1.4.4：报价 / 设备布局 / 智能灯光 / 短视频工作台已提升为侧栏一级入口，
   // 它们的标题改由 SIDEBAR_LABELS 提供（原来这里手写的三条已删除，避免又出现两份副本）
+  // 1.7.12：从客户详情 / 项目工作区点「创建项目」落地的新建页，此前没有登记，
+  // 表现为浏览器标签与页头都退回默认标题
+  '/projects/new': '新建项目',
   '/quota': '开源说明与额度',
   '/feedback': '问题反馈',
   '/lighting-diagnosis': '智能灯光问诊',

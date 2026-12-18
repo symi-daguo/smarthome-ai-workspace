@@ -27,6 +27,7 @@ import {
 import type { SignalSource, WallSeg } from '../lib/signalHeatmap';
 import { productIconSvg, ICON_SIZE } from '../lib/product-icons';
 import { PageHeader } from '../components/PageHeader';
+import { ProjectContextTag } from '../components/ProjectContextTag';
 import { ProjectStageBar } from '../components/ProjectStageBar';
 import { pageContainerStyle } from '../theme/tokens';
 import { PAGE_TITLES } from '../data/pageTitles';
@@ -778,6 +779,7 @@ export function DeviceLayout(): ReactNode {
         description={`当前视图：${MODE_LABEL[mode]}。上传户型平面图，从产品库点选设备布点，拖拽微调位置，导出标注图纸与设备清单${planId ? '，并挂接到当前方案的空间动线页' : ''}。`}
         extra={(
           <Space wrap>
+            <ProjectContextTag projectId={projectId} />
             <Segmented
               value={mode}
               onChange={(v) => { setMode(v as Mode); setPending(null); }}

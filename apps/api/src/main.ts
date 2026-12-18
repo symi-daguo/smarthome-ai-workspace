@@ -6,6 +6,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
 import { brandName } from './branding/branding.module.js';
+import { isFallbackAdminPassword } from './seed/admin-defaults.js';
 
 const IS_PROD = process.env.NODE_ENV === 'production';
 
@@ -42,7 +43,7 @@ async function bootstrap(): Promise<void> {
       throw new Error('生产环境必须设置 JWT_SECRET（随机长密钥），拒绝以默认密钥启动');
     }
     // 桌面单机模式例外：预置默认密码是它的既定行为（首启弹窗会告知用户改密）
-    if (!IS_DESKTOP && (!process.env.SEED_ADMIN_PASSWORD || process.env.SEED_ADMIN_PASSWORD === 'Admin@123456')) {
+    if (!IS_DESKTOP && (!process.env.SEED_ADMIN_PASSWORD || isFallbackAdminPassword(process.env.SEED_ADMIN_PASSWORD))) {
       throw new Error('生产环境必须设置 SEED_ADMIN_PASSWORD，拒绝以默认密码启动');
     }
   }

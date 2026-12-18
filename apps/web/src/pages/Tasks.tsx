@@ -393,7 +393,7 @@ export function Tasks(): ReactNode {
                     key={row.id}
                     size="small"
                     hoverable
-                    styles={{ body: { padding: 10 } }}
+                    styles={{ body: { padding: 12 } }}
                     cover={
                       row.resultUrl && row.kind !== 'video' ? (
                         <a href={fileUrl(row.resultUrl)} target="_blank" rel="noreferrer">

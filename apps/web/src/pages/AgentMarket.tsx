@@ -108,7 +108,7 @@ export function AgentMarket(): ReactNode {
       localStorage.setItem(savedKey(accountId), JSON.stringify([...next]));
     } catch {
       // 不静默降级：用户以为存下了，下次打开发现没了，比当场报错更气人
-      message.warning('浏览器未允许保存，常用设置仅在本次浏览中有效。');
+      message.warning('这个浏览器没给本地存储权限，收藏只在当前这一页有效，关掉重开就没了。');
     }
   };
 
@@ -154,7 +154,7 @@ export function AgentMarket(): ReactNode {
     try {
       localStorage.setItem(disabledKey(accountId), JSON.stringify([...off]));
     } catch {
-      message.warning('浏览器未允许保存，启用状态仅在本次浏览中有效。');
+      message.warning('这个浏览器没给本地存储权限，开关状态带不到下次打开，重开还得再拨一次。');
     }
   };
 
@@ -309,7 +309,7 @@ export function AgentMarket(): ReactNode {
                     </div>
                     <Text strong style={{ fontSize: 15, flex: 1 }} ellipsis>{a.name}</Text>
                   </div>
-                  <Text type="secondary" style={{ fontSize: 12.5, lineHeight: '19px', flex: 1 }} ellipsis={{ tooltip: a.description }}>
+                  <Text type="secondary" style={{ fontSize: 12, lineHeight: '19px', flex: 1 }} ellipsis={{ tooltip: a.description }}>
                     {a.description || '（无简介）'}
                   </Text>
                   <Text type="secondary" style={{ fontSize: 11 }}>
@@ -413,7 +413,7 @@ export function AgentMarket(): ReactNode {
                 <Text
                   type="secondary"
                   style={{
-                    fontSize: 12.5,
+                    fontSize: 12,
                     lineHeight: '19px',
                     flex: 1,
                     display: '-webkit-box',

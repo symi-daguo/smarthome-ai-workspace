@@ -39,6 +39,11 @@ export function humanizeError(error: unknown): string {
 
   const message = (err.message ?? '').trim();
   if (!message) return '操作没有完成，请稍后重试';
+  // 网络层错误：浏览器把 fetch 的失败原样抛成英文（Failed to fetch / NetworkError / Load failed），
+  // 用户看到的是「系统坏了」，实际只是网断了或服务没起来。这里先于 message 兜底翻译。
+  if (/failed to fetch|networkerror|load failed|net::ERR_/i.test(message) || err.name === 'TypeError' && /fetch/i.test(message)) {
+    return '网络连接失败，请检查网络后重试';
+  }
   if (CODE_TEXT[message]) return CODE_TEXT[message];
   // 纯英文大写 + 下划线 = 机器码，不外露；其余（后端已经是中文）原样使用
   if (/^[A-Z][A-Z0-9_]+$/.test(message)) return '操作没有完成，请稍后重试';

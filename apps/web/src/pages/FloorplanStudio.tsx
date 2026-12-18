@@ -182,7 +182,7 @@ export function FloorplanStudio(): ReactNode {
         <Col xs={24} lg={8}>
           <Card title="新建平面图">
             <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-              <Text type="secondary" style={{ fontSize: 12.5 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>
                 上传客户户型图后开始布点。点位会先存为独立图纸，需要挂到方案时再从上方选方案进入。
               </Text>
               <Button type="primary" block onClick={() => navigate('/device-layout')}>

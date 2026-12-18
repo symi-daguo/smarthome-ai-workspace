@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { App as AntApp, Button, Card, Empty, Grid, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Space, Switch, Table, Tag, Tooltip, Typography, theme } from 'antd';
+import { App as AntApp, Button, Card, Collapse, Empty, Grid, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Space, Switch, Table, Tag, Tooltip, Typography, theme } from 'antd';
 import type { TableColumnType, TableColumnsType } from 'antd';
 import {
   ArrowDownOutlined, ArrowUpOutlined, CheckCircleOutlined, DeleteOutlined, DownOutlined, DownloadOutlined, EditOutlined,
@@ -10,6 +10,7 @@ import {
   RightOutlined, SaveOutlined, StopOutlined, SwapOutlined, UndoOutlined,
 } from '@ant-design/icons';
 import { api, tokenStore } from '../lib/api';
+import { ProjectContextTag, useProjectContext } from '../components/ProjectContextTag';
 import { compressImage } from '../lib/compress';
 import { downloadBlob } from '../lib/download';
 import { PageHeader } from '../components/PageHeader';
@@ -696,6 +697,8 @@ export function QuoteStudio(): ReactNode {
   const { message, modal } = AntApp.useApp();
   const { token } = theme.useToken();
   const screens = Grid.useBreakpoint();
+  /** ≥1200 才并排两栏；更窄时产品库收进折叠面板（见 productLibraryCollapsed 的注释） */
+  const wideQuoteLayout = !!screens.xl;
   // 窄屏只在首屏渲染前为 undefined，取 false 表示先按宽屏排版，避免列先出现再消失
   const isNarrow = screens.md === false;
   const [products, setProducts] = useState<Product[]>([]);
@@ -773,6 +776,8 @@ export function QuoteStudio(): ReactNode {
   const linkOrderId = searchParams.get('orderId') ?? undefined;
   /** 从项目工作区「新建报价」带来：建单时透传 projectId，报价与项目从此可互相反查（1.7.10） */
   const linkProjectId = searchParams.get('projectId') ?? undefined;
+  /** 项目上下文（名称 / 客户 / 电话）：页面顶部要有「所属项目」，新建时还要能预填抬头 */
+  const projectCtx = useProjectContext(linkProjectId);
   /** 历史弹窗的状态筛选：与任务中心一样写进 URL（status），可复制分享 */
   const quoteStatus = searchParams.get('status') ?? '';
   const setQuoteStatus = (v: string): void => {
@@ -805,6 +810,20 @@ export function QuoteStudio(): ReactNode {
       .catch((e) => message.error((e as Error).message));
     return () => { alive = false; };
   }, [linkOrderId, message]);
+
+  /**
+   * 从项目进入且还没有报价单时，用项目上的客户信息预填抬头（只补空位，不覆盖已输入）。
+   *
+   * 判据里带 `quote`：打开一张已有报价单时，抬头必须以那张单为准，
+   * 不能被项目上的当前客户盖掉（项目换过客户时尤其明显）。
+   */
+  const prefilledFromProject = useRef(false);
+  useEffect(() => {
+    if (!projectCtx || quote || prefilledFromProject.current) return;
+    prefilledFromProject.current = true;
+    setCustomer((c) => c || projectCtx.customerName);
+    setProject((p) => p || projectCtx.name);
+  }, [projectCtx, quote]);
 
   // 打开已保存的报价单时，若它关联了接单，补一次旅程阶段给顶部阶段条
   useEffect(() => {
@@ -1069,6 +1088,8 @@ export function QuoteStudio(): ReactNode {
       ...(project.trim() ? { title: project.trim() } : {}),
       ...(customer.trim() ? { customerName: customer.trim() } : {}),
     } : {}),
+    // 从项目进入时，客户电话来自项目档案（报价页没有电话输入框，但它要进报价单抬头发给客户）
+    ...(projectCtx?.customerPhone ? { customerPhone: projectCtx.customerPhone } : {}),
   });
 
   const createQuote = async (): Promise<void> => {
@@ -1779,6 +1800,58 @@ export function QuoteStudio(): ReactNode {
     };
   }, [quote, preview, project, customer, mode]);
 
+  /**
+   * 产品库两种形态（1.7.12）：
+   * - ≥1200（xl）：与报价单并排的两栏，产品库保持 380 上下的窄列；
+   * - <1200：产品库收进可折叠面板（默认展开），报价单独占主区 ——
+   *   768 宽下并排时右栏被压到 240，用户要向下滚 1.5 屏才看得到报价单。
+   */
+  const productLibraryBody = (
+    <>
+        {grouped.map(([cat, list]) => (
+          <div key={cat} style={{ marginBottom: 10 }}>
+            <Tag style={{ marginBottom: 6 }}>{catMeta(cat).label}</Tag>
+            <Space orientation="vertical" size={4} style={{ width: '100%' }}>
+              {list.map((p) => (
+                <Button key={p.id} block size="small" style={{ textAlign: 'left', height: 'auto', padding: '5px 10px', whiteSpace: 'normal' }} onClick={() => addProduct(p)}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ fontWeight: 600, fontSize: 13 }}>{p.name}</span>
+                    <span style={{ fontSize: 11, opacity: 0.7, flexShrink: 0 }}>¥{sellPrice(p, mode)}/{unitLabel(p)}</span>
+                  </div>
+                  <div style={{ fontSize: 11, opacity: 0.6 }}>
+                    {p.sku ? `SKU ${p.sku} · ` : ''}{p.perRoom || '按需布置'}
+                    {variantCount.get(p.id) ? ` · ${variantCount.get(p.id)} 个规格` : ''}
+                  </div>
+                </Button>
+              ))}
+            </Space>
+          </div>
+        ))}
+    </>
+  );
+
+  const productLibraryPanel = (
+    // 产品库窄列：380 上下是「名称 + 单价 + SKU + 规格」一行排得下的最小宽度，
+    // 再窄会出现「空调/伴侣」「智能摄/像头」这种断字；minWidth 只兜到 260，
+    // 比 320px 手机可视区还宽的话会把整页顶出横向滚动条。
+    <Card
+      title="产品库（点击加入报价单）"
+      size="small"
+      style={{ flex: '0 1 380px', minWidth: 260, maxWidth: 420 }}
+      styles={{ body: { padding: '10px 14px', maxHeight: 'calc(100dvh - 280px)', overflowY: 'auto' } }}
+    >
+      {productLibraryBody}
+    </Card>
+  );
+
+  const productLibraryCollapsed = (
+    <Collapse
+      style={{ width: '100%' }}
+      defaultActiveKey={['lib']}
+      items={[{ key: 'lib', label: '产品库（点击加入报价单）', children: productLibraryBody }]}
+    />
+  );
+
   return (
     <div style={pageContainerStyle}>
       <PageHeader
@@ -1786,6 +1859,7 @@ export function QuoteStudio(): ReactNode {
         description="从产品库选品配单，同一产品可换规格、可逐项谈定单价，按房间分组与排序、在户型图上标注房间，按官方指导价或工程价切换计价口径；金额与费用由服务端统一计算并保存，可定稿、发客户只读链接、导出报价单"
         extra={
           <Space wrap>
+            <ProjectContextTag projectId={quote?.projectId ?? linkProjectId} />
             <Segmented
               value={mode}
               onChange={(v) => setMode(v as PriceMode)}
@@ -1892,38 +1966,7 @@ export function QuoteStudio(): ReactNode {
         再让右栏 flex:1 吃掉剩余宽度 —— 左侧产品库保持窄列（maxWidth 380），右侧铺满。
       */}
       <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
-        {/* 左：产品库。
-            宽度取 380px 上下：这是「名称 + 单价 + SKU + 规格」一行排得下的最小宽度，
-            再窄就会出现「空调/伴侣」「智能摄/像头」这种断字。
-            flex-basis 用 px 而非百分比，避免被右侧挤压；右侧 flex:1 吃满剩余，不留白。
-            minWidth 只兜到 260：340 比 320px 手机的可视区还宽，会把整页顶出横向滚动条，
-            窄屏下让单价换行即可。 */}
-        <Card
-          title="产品库（点击加入报价单）"
-          size="small"
-          style={{ flex: '0 1 380px', minWidth: 260, maxWidth: 420 }}
-          styles={{ body: { padding: '10px 14px', maxHeight: 'calc(100dvh - 280px)', overflowY: 'auto' } }}
-        >
-          {grouped.map(([cat, list]) => (
-            <div key={cat} style={{ marginBottom: 10 }}>
-              <Tag style={{ marginBottom: 6 }}>{catMeta(cat).label}</Tag>
-              <Space orientation="vertical" size={4} style={{ width: '100%' }}>
-                {list.map((p) => (
-                  <Button key={p.id} block size="small" style={{ textAlign: 'left', height: 'auto', padding: '5px 10px', whiteSpace: 'normal' }} onClick={() => addProduct(p)}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                      <span style={{ fontWeight: 600, fontSize: 13 }}>{p.name}</span>
-                      <span style={{ fontSize: 11, opacity: 0.7, flexShrink: 0 }}>¥{sellPrice(p, mode)}/{unitLabel(p)}</span>
-                    </div>
-                    <div style={{ fontSize: 11, opacity: 0.6 }}>
-                      {p.sku ? `SKU ${p.sku} · ` : ''}{p.perRoom || '按需布置'}
-                      {variantCount.get(p.id) ? ` · ${variantCount.get(p.id)} 个规格` : ''}
-                    </div>
-                  </Button>
-                ))}
-              </Space>
-            </div>
-          ))}
-        </Card>
+        {wideQuoteLayout ? productLibraryPanel : productLibraryCollapsed}
 
         {/* 右：报价单 */}
         <Card

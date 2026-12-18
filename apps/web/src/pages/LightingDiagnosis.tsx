@@ -121,13 +121,13 @@ export function LightingDiagnosis(): ReactNode {
                   key={m.id}
                   hoverable
                   onClick={() => { setModeId(m.id); setAnswers({}); setStep(1); }}
-                  styles={{ body: { padding: 18 } }}
+                  styles={{ body: { padding: 16 } }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                     <span style={{ fontSize: 20, color: token.colorPrimary }}>{m.icon}</span>
                     <Text strong style={{ fontSize: 15 }}>{m.title}</Text>
                   </div>
-                  <Text type="secondary" style={{ fontSize: 12.5 }}>{m.description}</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{m.description}</Text>
                 </Card>
               ))}
             </div>
@@ -250,8 +250,8 @@ export function LightingDiagnosis(): ReactNode {
             ) : null}
 
             {/* 边界声明不是客套话：门店会把这些建议当施工依据，不写清楚会出人祸 */}
-            <Card styles={{ body: { padding: 14 } }}>
-              <Text type="secondary" style={{ fontSize: 12.5, lineHeight: 1.8 }}>
+            <Card styles={{ body: { padding: 12 } }}>
+              <Text type="secondary" style={{ fontSize: 12, lineHeight: 1.8 }}>
                 ⓘ {result.boundary || boundary}
               </Text>
             </Card>

@@ -1,6 +1,6 @@
 # 智能家居 AI 工作台
 
-> 当前版本：**1.7.11** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
+> 当前版本：**1.7.12** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
 > · 文档索引：[docs/README.md](./docs/README.md)
 
 给智能家居门店用的一套 AI 工作台：把客户的需求变成**可交付的方案、效果图、视频和报价单**，
@@ -477,7 +477,7 @@ archiver-utils 2.x 依赖的 `glob.sync` 调用形态），顶上去会换掉导
 | 分类 | 入口 |
 |---|---|
 | 使用 | [Agent 接入指南](./docs/usage/Agent接入指南.md) |
-| 开发 | [架构与实现说明](./docs/development/架构与实现说明.md) · [采集对接与讲解音频方案](./docs/development/采集对接与讲解音频-方案.md) |
+| 开发 | [架构与实现说明](./docs/development/架构与实现说明.md) · [采集对接与讲解音频方案](./docs/development/采集对接与讲解音频-方案.md) · [协作与发布流程](./docs/development/协作与发布流程.md) · [资产来源清单](./docs/development/资产来源.md) |
 | 部署 | [运维手册](./docs/deployment/运维手册.md) · [桌面打包方案](./docs/deployment/桌面打包方案.md) |
 | 合规 | [COMPLIANCE.md](./COMPLIANCE.md) · [NOTICE.md](./NOTICE.md) |
 | 历史 | [迭代记录与走查记录](./docs/history/README.md) |

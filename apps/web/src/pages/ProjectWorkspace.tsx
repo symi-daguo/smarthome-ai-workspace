@@ -569,7 +569,7 @@ export function ProjectWorkspace(): ReactNode {
             label: '概览',
             children: !project ? <Card loading /> : (
               <Space orientation="vertical" size={14} style={{ width: '100%' }}>
-                <Card styles={{ body: { padding: 18 } }}>
+                <Card styles={{ body: { padding: 16 } }}>
                   <Row gutter={[16, 16]} align="middle">
                     <Col xs={24} md={10}>
                       <Text strong style={{ fontSize: 13 }}>交付阶段</Text>
@@ -596,7 +596,7 @@ export function ProjectWorkspace(): ReactNode {
                   </Row>
                 </Card>
 
-                <Card title="项目信息" styles={{ body: { padding: 18 } }}>
+                <Card title="项目信息" styles={{ body: { padding: 16 } }}>
                   <Descriptions
                     size="small"
                     column={{ xs: 1, sm: 2, lg: 3 }}
@@ -618,7 +618,7 @@ export function ProjectWorkspace(): ReactNode {
                 <Card
                   title="交付进度"
                   extra={<Button size="small" type="link" onClick={() => setTab('delivery')}>查看交付工作区</Button>}
-                  styles={{ body: { padding: 18 } }}
+                  styles={{ body: { padding: 16 } }}
                 >
                   <Space orientation="vertical" size={8} style={{ width: '100%' }}>
                     <Text type="secondary" style={{ fontSize: 12 }}>
@@ -636,7 +636,7 @@ export function ProjectWorkspace(): ReactNode {
                   </Space>
                 </Card>
 
-                <Card title="交付物" styles={{ body: { padding: 18 } }}>
+                <Card title="交付物" styles={{ body: { padding: 16 } }}>
                   <Row gutter={[16, 16]}>
                     <Col xs={24} lg={8}>
                       <Text strong style={{ fontSize: 13 }}><FilePptOutlined /> 方案（{project.counts.plans}）</Text>
@@ -690,7 +690,7 @@ export function ProjectWorkspace(): ReactNode {
             label: '需求',
             children: !project ? <Card loading /> : (
               <Space orientation="vertical" size={14} style={{ width: '100%' }}>
-                <Card title="客户需求" styles={{ body: { padding: 18 } }}>
+                <Card title="客户需求" styles={{ body: { padding: 16 } }}>
                   <Descriptions
                     size="small"
                     column={1}
@@ -718,7 +718,7 @@ export function ProjectWorkspace(): ReactNode {
                   ) : null}
                 </Card>
 
-                <Card title="系统需求（要 / 不要 / 没聊）" styles={{ body: { padding: 18 } }}>
+                <Card title="系统需求（要 / 不要 / 没聊）" styles={{ body: { padding: 16 } }}>
                   <Space orientation="vertical" size={8} style={{ width: '100%' }}>
                     {SYSTEMS.map((sys) => {
                       const entry = (customer?.systemRequirements as SystemsMap | undefined)?.[sys.value];
@@ -735,7 +735,7 @@ export function ProjectWorkspace(): ReactNode {
                   </Space>
                 </Card>
 
-                <Card title="预算与房屋" styles={{ body: { padding: 18 } }}>
+                <Card title="预算与房屋" styles={{ body: { padding: 16 } }}>
                   <Descriptions
                     size="small"
                     column={{ xs: 1, sm: 2 }}

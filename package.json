@@ -1,6 +1,6 @@
 {
   "name": "smarthome-ai-workspace",
-  "version": "1.7.11",
+  "version": "1.7.12",
   "license": "AGPL-3.0-or-later",
   "private": true,
   "description": "智能家居 AI 工作台：多租户、RBAC、agent 工具调用、内容提取与知识库（源码公开、可自部署，模型自选；AGPL-3.0-or-later 许可）",

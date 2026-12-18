@@ -169,7 +169,41 @@ const PROCESS_NARRATION = /\bREA\b|逆向|反编译|参考站|对标站|目标�
  * 反向测试样例：往任一受跟踪文件里追加一行单独出现的品牌词，期望报
  * 「出现第三方品牌词」，撤掉后恢复全绿；追加含账号名的仓库地址则不报。
  */
-const BRAND_WORDS = /(?<![\w-])symi(?![\w-])|亖米|小米|米家|华为|绿米|Aqara|Orvibo|欧瑞博|Tuya|HomeKit|Control4|Crestron|Lutron|小度/gi;
+/** 英文品牌词：前后不能是标识符字符（`poppler` 里的 `opple` 不算命中） */
+const BRAND_LATIN = [
+  'symi', 'xiaomi', 'mijia', 'redmi', 'yeelight', 'tuya', 'aqara', 'orvibo',
+  'homekit', 'harmonyos', 'smartthings', 'control4', 'crestron', 'lutron', 'opple',
+];
+/** 中文品牌词：中文没有词边界，只能整串命中 */
+const BRAND_CN = [
+  '亖米', '小米', '米家', '红米', '华为', '鸿蒙', '绿米', '欧瑞博', '西门子', '西蒙',
+  '小度', '天猫精灵', '繁星', '睿光',
+];
+
+/**
+ * 受控品牌词表（大小写不敏感）。
+ *
+ * 三条要小心的地方，都是实测出来的：
+ * 1. **英文词必须卡词边界**：`opple` 会命中 `pdftoppm(poppler)`，
+ *    不卡边界的词表会把正常技术注释判成品牌痕迹（闸门天天误报等于没有闸门）。
+ * 2. **中文里有正常词义的不能裸拦**：`涂鸦` 在本项目里是「客户在图上涂鸦选区」
+ *    这个功能动作（`CHANGELOG` 与画布相关文案都在用），只有跟
+ *    「生态 / 云 / 平台 / IoT / 智能」组合时才是厂商名；`易来`、`小爱`
+ *    同理要排掉「交易 / 贸易 / 容易」「小爱心 / 小爱情」这类正常组合。
+ * 3. **开放标准不是品牌**：Zigbee / Matter / Thread / KNX / Modbus / Wi-Fi
+ *    是公开标准名，代码与文档必须能正常写，绝不进词表；
+ *    依赖名（ComfyUI / Prisma / Electron / React…）同理。
+ */
+const BRAND_WORDS = new RegExp(
+  [
+    String.raw`(?<![\w-])(?:${BRAND_LATIN.join('|')})(?![\w-])`,
+    String.raw`(?<![交易贸容])易来`,
+    String.raw`小爱(?!心|情|好)`,
+    String.raw`涂鸦(?:生态|云|平台|IoT|智能)`,
+    BRAND_CN.join('|'),
+  ].join('|'),
+  'gi',
+);
 
 /**
  * 自曝「借鉴来源」的措辞：**借鉴动词 + 专有名词**。
@@ -186,15 +220,70 @@ const BRAND_WORDS = /(?<![\w-])symi(?![\w-])|亖米|小米|米家|华为|绿米|
  * 依赖名排除表见 BORROWING_NOT_PRODUCT —— 不排除它们会把
  * 「参考 Prisma 文档」这种正常技术说明判成问题。
  */
-const BORROWED_PRODUCT = /(?:借鉴|参考|照搬|照抄|仿照)\s*(?:自|了|过)?\s*([A-Za-z][A-Za-z0-9]{2,}|小米|米家|华为|绿米|Aqara|Orvibo|欧瑞博|Tuya|HomeKit|Control4|Crestron|Lutron|小度)/g;
-/** 通用词、许可证缩写与依赖名：跟着「参考 / 照抄」也不代表借鉴了谁 */
+const BORROWED_PRODUCT = /(?:借鉴|参考|照搬|照抄|仿照)\s*(?:自|了|过)?\s*([A-Za-z][A-Za-z0-9]{2,})/g;
+
+/**
+ * 「学 / 学习 / 吸收 / 取自」+ **受控品牌词**。
+ *
+ * 这组动词比「借鉴 / 照搬」更宽（「学到四条结论」「从…吸收做法」都是正常叙述），
+ * 所以判据再收紧一层：**后面必须紧跟受控品牌词**才报。
+ * 只有动词没有品牌词不报 —— 「学习上一轮的结论」是正常工程用语。
+ */
+const BORROWED_BRAND = new RegExp(
+  String.raw`(?:学(?:习|到)?|吸收|取自|借鉴|参考|照搬|照抄|仿照)\s*(?:自|了|过)?\s*(`
+  + [String.raw`(?<![\w-])(?:${BRAND_LATIN.join('|')})(?![\w-])`, BRAND_CN.join('|')].join('|')
+  + ')',
+  'gi',
+);
+
+/**
+ * 第三方组织的代码托管路径（`<组织>/<仓库>`）。
+ *
+ * 只认**已知组织名**：靠「大写/大写」这种形状去泛匹配会把
+ * `React/Node` 之类的技术对照也判成问题。实测漏进来的正是这个形状
+ * （文档里写「开源项目主页：<组织>/<仓库>」），所以按组织名定点拦。
+ */
+const ORG_PATH = /\b(?:Tencent|Alibaba|Aliyun|Baidu|ByteDance|Huawei|Xiaomi|Oppo|Vivo|Meizu|Tuya|Aqara|Yeelight|Midea|Haier|Hisense|TCL)\s*\/\s*[A-Za-z0-9._-]{2,}/g;
+
+/**
+ * 第三方公司名的**组合判据**（中文公司名单独出现也算）。
+ *
+ * `COMPANY_CN` 只认「…有限公司 / 股份公司」这类完整后缀；而
+ * 「腾讯开源」「由字节跳动提供」这种**公司名 + 动作**的写法一个后缀都没有，
+ * 三条老规则全不命中。这里按已知公司名做字面量拦截。
+ *
+ * 两类**故意不拦**：
+ * - 部署平台（Apple / Microsoft / GitHub）：文档必须能写 macOS 公证、Windows 打包与代码托管；
+ * - 模型服务商（阿里云百炼 / 月之暗面 / 智谱 等）：它们是用户自填 Key 的 API 提供方，
+ *   与域名白名单同一口径 —— 不写清楚部署者就没法配模型。
+ */
+const COMPANY_NAMES = /腾讯|字节跳动|网易|京东|美团|拼多多|旷视|商汤|云米|控客|萤石|海康威视|大华股份/g;
+
+/** 通用词、许可证缩写、依赖名与开放标准：跟着「参考 / 照抄」也不代表借鉴了谁 */
 const BORROWING_NOT_PRODUCT = new Set([
   'README', 'LICENSE', 'MIT', 'BSD', 'Apache', 'GPL', 'AGPL', 'LGPL', 'ISC', 'SSPL', 'MPL', 'MSCL', 'CC0',
   // 构建与运行时依赖（项目必须能正常描述自己的技术栈）
   'Prisma', 'ComfyUI', 'Tauri', 'Electron', 'React', 'NestJS', 'Ant', 'Antd', 'Vite', 'Node',
   'PostgreSQL', 'Docker', 'Nginx', 'Redis', 'Zod', 'zod', 'Pnpm', 'pnpm', 'TypeScript', 'JavaScript',
   'Excel', 'Word', 'PDF', 'PPTX', 'JSON', 'HTML', 'CSS', 'SQL', 'API', 'HTTP', 'HTTPS', 'URL', 'LLM', 'MCP',
+  // 开放标准（公开规范，不属于任何一家厂商）
+  'Zigbee', 'Matter', 'Thread', 'KNX', 'Modbus', 'BACnet', 'WiFi', 'Wi-Fi', 'BLE', 'MQTT', 'ONVIF',
 ]);
+
+/**
+ * 文件名词表：**横杠/下划线/点都算分隔符**。
+ *
+ * 内容规则里 `-` 被当成词内字符（为了放行仓库地址里的 GitHub 账号名），
+ * 但文件名恰好相反 —— `xiaomi-cover.png` 里的横杠是分隔符，
+ * 用内容规则去测文件名会整条漏掉。两套边界各管一处，不是重复定义。
+ */
+const BRAND_WORDS_IN_NAME = new RegExp(
+  [
+    String.raw`(?<![a-z0-9])(?:${BRAND_LATIN.join('|')})(?![a-z0-9])`,
+    String.raw`易来|小爱|涂鸦|${BRAND_CN.join('|')}`,
+  ].join('|'),
+  'i',
+);
 
 /**
  * 裸域名（不带协议的）。
@@ -260,7 +349,7 @@ function trackedFiles() {
   }
 }
 
-/** 二进制文件（图片、字体、wasm…）跳过：读前 8KB 找 NUL 字节 */
+/** 二进制文件（图片、字体、wasm…）跳过文本规则：读前 8KB 找 NUL 字节 */
 function isBinary(buf) {
   const head = buf.subarray(0, 8192);
   return head.includes(0);
@@ -276,7 +365,7 @@ function isBinary(buf) {
  * 只查这些字段名，不把整个元数据当问题：`Exif` 本身与 `Orientation`
  * 是正常拍摄信息，不构成署名。
  */
-const IMAGE_META_FIELD = /photoshop:|Made with Google AI|Copyright|Artist|By-line|Credit|Creator/i;
+const IMAGE_META_FIELD = /photoshop:|Made with Google AI|Author|Copyright|Artist|By-line|Credit|Creator|GPSLatitude|GPSLongitude|GPSAreaInformation/i;
 
 /** 取 JPEG 的 APP1 / APP13 / COM 段文本（SOS 之后是图像数据，不再解析） */
 function jpegMetaText(buf) {
@@ -295,6 +384,73 @@ function jpegMetaText(buf) {
   return text;
 }
 
+const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/**
+ * PNG 的文本块（tEXt / zTXt / iTXt）。
+ *
+ * PNG 没有 EXIF 那种固定结构，作者 / 版权 / 软件名都写在文本块里，
+ * 关键字是明文、值可能压缩。这里只取明文片段做关键词匹配 ——
+ * 目的是「发现可读的署名」，不是完整解析。
+ */
+function pngTextChunks(buf) {
+  const chunks = [];
+  let i = 8;
+  while (i + 8 <= buf.length) {
+    const len = buf.readUInt32BE(i);
+    const type = buf.toString('ascii', i + 4, i + 8);
+    if (i + 12 + len > buf.length) break;
+    if (type === 'IEND') break;
+    if (type === 'tEXt' || type === 'iTXt' || type === 'zTXt') {
+      chunks.push(buf.subarray(i + 8, i + 8 + len).toString('latin1'));
+    }
+    i += 12 + len;
+  }
+  return chunks.join('\n');
+}
+
+/** ICO：目录项里可能内嵌一整张 PNG（PNG 里的 tEXt 同样是可读署名） */
+function icoText(buf) {
+  if (buf.length < 6) return '';
+  const count = buf.readUInt16LE(4);
+  let text = '';
+  for (let n = 0; n < count; n += 1) {
+    const off = 6 + n * 16;
+    if (off + 16 > buf.length) break;
+    const size = buf.readUInt32LE(off + 8);
+    const start = buf.readUInt32LE(off + 12);
+    const slice = buf.subarray(start, start + size);
+    if (slice.length > 8 && slice.subarray(0, 8).equals(PNG_SIG)) text += pngTextChunks(slice);
+  }
+  return text;
+}
+
+/**
+ * PDF 的文档信息字典。
+ *
+ * `/Author` 与 `/Copyright` 是**署名主体**，属交付物里的第三方痕迹；
+ * `/Producer`（导出工具）与 `/Creator`（生成它的应用 / 浏览器 UA，
+ * 实测值为 `Mozilla/5.0 …`）只记工具，不构成署名 —— 查它们只会天天误报。
+ */
+function pdfText(buf) {
+  const text = buf.toString('latin1');
+  const out = [];
+  for (const m of text.matchAll(/\/(Author|Copyright)\s*\(([^)]{1,200})\)/g)) {
+    if (m[2].trim()) out.push(`${m[1]}=${m[2].trim()}`);
+  }
+  return out.join('\n');
+}
+
+/** 按扩展名取「可读元数据」；没有对应规则返回空串 */
+function mediaMeta(rel, buf) {
+  const ext = rel.toLowerCase().split('.').pop();
+  if (ext === 'jpg' || ext === 'jpeg') return { kind: 'JPEG', text: jpegMetaText(buf) };
+  if (ext === 'png') return { kind: 'PNG', text: pngTextChunks(buf) };
+  if (ext === 'ico') return { kind: 'ICO', text: icoText(buf) };
+  if (ext === 'pdf') return { kind: 'PDF', text: pdfText(buf) };
+  return { kind: '', text: '' };
+}
+
 const files = trackedFiles();
 if (files.length === 0) {
   console.log('品牌检查：不在 git 仓库里，跳过');
@@ -310,12 +466,38 @@ for (const rel of files) {
   } catch {
     continue; // 已删除或读不到（软链等），不报
   }
-  if (!PATTERN_EXEMPT.has(rel) && /\.jpe?g$/i.test(rel)) {
-    const meta = jpegMetaText(buf);
-    const hit = meta && meta.match(IMAGE_META_FIELD);
-    if (hit) report(rel, `图片元数据出现作者/版权/署名「${hit[0]}」（交付图应为无署名素材）`);
+
+  if (!PATTERN_EXEMPT.has(rel)) {
+    // 文件名也是交付物的一部分：`xiaomi-cover.jpg` 这种名字进仓库同样是品牌痕迹，
+    // 而按内容扫的规则一个都不命中（图片正文是二进制）
+    const base = rel.split('/').pop() ?? rel;
+    const nameHit = base.match(BRAND_WORDS_IN_NAME);
+    if (nameHit) report(rel, `文件名含第三方品牌词「${nameHit[0]}」（素材与产物名同样不能带品牌）`);
+
+    const meta = mediaMeta(rel, buf);
+    const metaHit = meta.text ? meta.text.match(IMAGE_META_FIELD) : null;
+    if (metaHit) {
+      report(rel, `${meta.kind} 元数据出现作者/版权/署名/GPS「${metaHit[0]}」（交付图应为无署名素材）`);
+    }
   }
-  if (isBinary(buf)) continue;
+
+  if (isBinary(buf)) {
+    /**
+     * 二进制盲区。
+     *
+     * 图片、图标、字体这些文件正文是二进制，文本规则整段跳过 ——
+     * 但里面同样能出现可读的英文品牌词与本机路径（XMP 片段、注释段、内嵌字符串）。
+     * 只查**英文品牌词与本机路径**：中文词在 latin1 解码下不成串，
+     * 由上面的元数据规则兜底；压缩数据里出现 4 字节 ASCII 品牌词的巧合概率可忽略。
+     */
+    const raw = buf.length > 4 * 1024 * 1024 ? buf.subarray(0, 4 * 1024 * 1024) : buf;
+    const latin = raw.toString('latin1');
+    const brandInBinary = latin.match(BRAND_WORDS);
+    if (brandInBinary) report(rel, `二进制内容出现第三方品牌词「${brandInBinary[0]}」（图片/字体里也不能带品牌）`);
+    const pathInBinary = latin.match(LOCAL_FILE_URL);
+    if (pathInBinary) report(rel, `二进制内容出现本机绝对路径「${pathInBinary[0]}」（还公开本机目录结构）`);
+    continue;
+  }
   const text = buf.toString('utf8');
 
   if (!PATTERN_EXEMPT.has(rel)) {
@@ -340,6 +522,16 @@ for (const rel of files) {
       if (BORROWING_NOT_PRODUCT.has(m[1])) continue;
       report(rel, `出现自曝借鉴来源的措辞「${m[0].trim()}」（公开仓库不该写明代码是从谁那儿拿的）`);
     }
+
+    for (const m of text.matchAll(BORROWED_BRAND)) {
+      report(rel, `出现「学到 / 取自 + 品牌名」的措辞「${m[0].trim()}」（把来源写成行业通行做法即可）`);
+    }
+
+    const org = text.match(ORG_PATH);
+    if (org) report(rel, `出现第三方组织的代码托管路径「${org[0].trim()}」（不要写别人的组织/仓库路径）`);
+
+    const company = text.match(COMPANY_NAMES);
+    if (company) report(rel, `出现第三方公司名「${company[0]}」（第三方主体名称）`);
 
     for (const m of text.matchAll(BRAND_WORDS)) {
       report(rel, `出现第三方品牌词「${m[0]}」（本仓库已脱敏，不再使用该品牌名）`);

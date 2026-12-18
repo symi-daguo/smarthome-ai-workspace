@@ -11,7 +11,9 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- 1.7.2：图标与侧栏、登录页、对话头像同一份原创 mark（public/brand/app-mark.svg） -->
     <link rel="icon" type="image/svg+xml" href="/brand/app-mark.svg" />
-    <!-- 1.7.3：旧浏览器只认 ICO，用标准 rel="icon" 兜底（alternate 不是图标的标准取值） -->
+    <!-- 1.7.3：旧浏览器只认 ICO，用标准 rel="icon" 兜底（alternate 不是图标的标准取值）；
+         1.7.12：这个 ICO 与桌面端 icon.png 都按 app-mark.svg 的几何重导，
+         不再是另一套紫色方形图形 -->
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <!-- iOS Safari「添加到主屏幕」PWA 必需（旧版 iOS 不读 manifest） -->
     <meta name="apple-mobile-web-app-capable" content="yes" />

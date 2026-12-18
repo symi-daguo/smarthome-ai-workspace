@@ -9,6 +9,7 @@ import {
   PlayCircleOutlined,
   MoonFilled,
   CheckOutlined,
+  CloseOutlined,
   FilePptOutlined,
   FileSearchOutlined,
   FolderOpenOutlined,
@@ -545,7 +546,12 @@ export function MainLayout(): ReactNode {
         <Text type="secondary" style={{ fontSize: 12, padding: '12px 8px 4px', display: 'block' }}>
           历史对话
         </Text>
-        <div style={{ flex: 1, overflowY: 'auto' }}>
+        {/*
+         * minHeight: 0 是关键：flex 子项的 min-height 默认是 auto（= 内容高度），
+         * 只写 flex:1 + overflow 时它仍会被内容撑大，把底部的个人中心卡顶出首屏 ——
+         * 390 宽实测「退出登录」要向下滚 725px 才看得到。
+         */}
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {historyItems.length === 0 ? (
             <Text type="secondary" style={{ fontSize: 12, padding: '8px', display: 'block' }}>
               暂无历史对话
@@ -666,7 +672,7 @@ export function MainLayout(): ReactNode {
       <Divider style={{ margin: '8px 0' }} />
 
       {/* 底部个人中心卡 */}
-      <div style={{ padding: '8px 12px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={{ padding: '8px 12px 12px', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
         <UserAvatar user={user} size={36} cursor="pointer" onClick={() => navigate('/tokens')} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -801,7 +807,9 @@ export function MainLayout(): ReactNode {
           onClose={() => setDrawerOpen(false)}
           size={264}
           styles={{ body: { padding: 0, background: token.colorBgContainer } }}
-          closable={false}
+          /* 1.7.12：窄屏抽屉补关闭按钮 —— 原来只能点遮罩退出，首次使用的人找不到出口 */
+          closable
+          closeIcon={<CloseOutlined style={{ fontSize: 16 }} />}
         >
           {sideContent}
         </Drawer>

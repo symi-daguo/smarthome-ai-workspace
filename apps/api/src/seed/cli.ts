@@ -7,9 +7,9 @@
 import { PrismaClient } from '@prisma/client';
 import { createPgAdapter } from '../prisma/prisma-adapter.js';
 import { main } from './seed.js';
+import { resolveAdminDefaults } from './admin-defaults.js';
 
-const phone = process.env.SEED_ADMIN_PHONE ?? '13800000000';
-const password = process.env.SEED_ADMIN_PASSWORD ?? 'Admin@123456';
+const { phone, password } = resolveAdminDefaults();
 const prisma = new PrismaClient({ adapter: createPgAdapter() });
 
 main({ prisma, phone, password })

@@ -875,7 +875,7 @@ export function OrderStudio(): ReactNode {
                   }
                 />
               ) : null}
-              <Card styles={{ body: { padding: 18 } }}>
+              <Card styles={{ body: { padding: 16 } }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                   <Space>
                     <Title level={5} style={{ margin: 0 }}>{current.customer}</Title>
@@ -901,7 +901,7 @@ export function OrderStudio(): ReactNode {
               </Card>
 
               {/* 客户与需求 */}
-              <Card title="客户与需求" styles={{ body: { padding: 18 } }}>
+              <Card title="客户与需求" styles={{ body: { padding: 16 } }}>
                 <Descriptions size="small" column={isWide ? 3 : 1} items={[
                   {
                     key: '0',
@@ -982,7 +982,7 @@ export function OrderStudio(): ReactNode {
               </Card>
 
               {/* 操作区：推进状态 */}
-              <Card title="推进接待" styles={{ body: { padding: 18 } }}>
+              <Card title="推进接待" styles={{ body: { padding: 16 } }}>
                 <Space orientation="vertical" size={12} style={{ width: '100%' }}>
                   {current.status === 'qualified' ? (
                     <Space.Compact block onFocusCapture={() => void loadPlans()}>
@@ -1019,7 +1019,7 @@ export function OrderStudio(): ReactNode {
 
                   </>
                 )}
-                styles={{ body: { padding: 18 } }}
+                styles={{ body: { padding: 16 } }}
               >
                 {advice ? (
                   <Alert

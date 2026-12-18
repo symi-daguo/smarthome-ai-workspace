@@ -8,6 +8,7 @@
 import { PrismaClient } from '@prisma/client';
 import { createPgAdapter } from '../src/prisma/prisma-adapter.js';
 import { main } from '../src/seed/seed.js';
+import { resolveAdminDefaults } from '../src/seed/admin-defaults.js';
 
 // tsx 直接运行不经过 Nest ConfigModule，显式加载 monorepo 根目录 .env
 if (!process.env.DATABASE_URL) {
@@ -18,8 +19,8 @@ if (!process.env.DATABASE_URL) {
   }
 }
 
-const phone = process.env.SEED_ADMIN_PHONE ?? '13800000000';
-const password = process.env.SEED_ADMIN_PASSWORD ?? 'Admin@123456';
+// 取值放在 loadEnvFile 之后：环境变量优先于预置示例值
+const { phone, password } = resolveAdminDefaults();
 const prisma = new PrismaClient({ adapter: createPgAdapter() });
 
 main({ prisma, phone, password })

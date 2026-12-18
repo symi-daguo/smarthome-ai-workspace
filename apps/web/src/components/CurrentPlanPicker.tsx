@@ -85,7 +85,7 @@ export function CurrentPlanPicker({ compact = false }: { compact?: boolean }): R
 
   return (
     <Space size={8} wrap>
-      <Text type="secondary" style={{ fontSize: 12.5 }}>当前工程</Text>
+      <Text type="secondary" style={{ fontSize: 12 }}>当前工程</Text>
       <Select
         value={current || undefined}
         loading={loading}

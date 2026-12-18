@@ -123,8 +123,20 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
   max-width: 100%;
 }
 
+/*
+ * 行内代码（`<Text code>`）跟随所在文字的字号。
+ *
+ * antd 给 `.ant-typography code` 固定了 85% 的比例：外层 12px 时会掉到 10.2px，
+ * 在 390 宽的手机上基本读不清（产品库、模型配置两页最明显）。
+ * 跟随字号后，「同一条说明里的代码与正文」始终一样大。
+ */
+.ant-typography code {
+  font-size: inherit;
+}
+
 .ant-table-container {
-  border-radius: 10px;
+  /* 与页面卡片同一档圆角（卡片是 12）：10 与 12 混用会让「表格像另一套控件」 */
+  border-radius: 12px;
 }
 
 /* iOS 刘海屏/Home 指示条安全区：viewport-fit=cover 下为顶栏/侧栏与底部留位。 */
@@ -182,8 +194,14 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
 
 .entry-card:hover {
   transform: translateY(-2px);
-  border-color: var(--app-brand);
   box-shadow: var(--app-shadow);
+  /*
+   * 用内描边而不是 border-color：入口卡的边框是**行内样式**写的
+   * （`border: 1px solid <token>`），行内优先级高于 CSS 类，
+   * 原来这条 `border-color` 从来没生效过。outline 不受行内 border 影响。
+   */
+  outline: 2px solid var(--app-brand);
+  outline-offset: -1px;
 }
 
 .entry-card:focus-visible {
@@ -213,6 +231,18 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
   }
   .ant-btn-sm {
     min-height: 44px;
+  }
+  /*
+   * 表格行内的链接按钮降到 36px。
+   *
+   * 44px 是给「行外的主操作」的；表格一行的操作列往往有 3 个链接按钮，
+   * 在粗指针设备上按 44px 会被 Space 的 wrap 折成两三行 ——
+   * 实测客户表行高被撑到 161px，一屏只看得到两行。
+   * 36px 仍高于 24px 的最小可点目标，且行高回到可控范围。
+   * 选择器带上 .ant-table-wrapper 前缀，优先级高于上面的 .ant-btn-sm。
+   */
+  .ant-table-wrapper .ant-btn.ant-btn-sm {
+    min-height: 36px;
   }
   .ant-input:not(textarea),
   .ant-input-number,
@@ -271,6 +301,24 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
   .ant-checkbox-wrapper,
   .ant-table-selection-column .ant-checkbox-wrapper {
     min-height: 32px;
+  }
+  /*
+   * 开关（22×22 的滑轨 + 圆点）与输入框右侧的「复制 / 清空」小图标：
+   * 视觉尺寸不动（放大就变形），只把**命中盒**抬到 32×32 ——
+   * 这两类控件在表单与列表里出现得最多，手指点偏一次就会误触到旁边的字段。
+   */
+  .ant-switch {
+    min-height: 26px;
+    min-width: 44px;
+  }
+  .ant-typography-copy,
+  .ant-input-clear-icon,
+  .ant-input-password-icon {
+    min-width: 32px;
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 }
 
@@ -369,6 +417,29 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+}
+
+/*
+ * 窄屏下抽屉 / 弹窗按视口收缩。
+ *
+ * antd 的 Drawer 宽度是**行内样式写死的**（本项目有 520 / 680 / 720 / 880 / 1120 五档，
+ * 都是按桌面编辑器的信息量定的）。手机上不收缩，抽屉本体就比屏幕宽，
+ * 整页随即出现横向滚动 —— 表现是「页面能看，但一左右划就动」。
+ *
+ * 用 max-width 而不是改写每个 width：行内 width 决定「有多宽」，
+ * max-width 决定「最宽能到多少」，两者叠加正好是「桌面上保持原宽、窄屏收到视口内」，
+ * 一处规则治住全部 11 处抽屉与 7 处弹窗，不必逐个改成 min(x, 100vw) 的写法。
+ */
+@media (max-width: 767px) {
+  .ant-drawer-content-wrapper {
+    max-width: 100vw !important;
+  }
+  .ant-modal {
+    max-width: calc(100vw - 24px);
+  }
+  .ant-modal-content {
+    max-width: 100%;
   }
 }
 

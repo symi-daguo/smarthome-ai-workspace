@@ -39,6 +39,8 @@ import {
 } from '../lib/pageBudget';
 import { pageContainerStyle } from '../theme/tokens';
 import { ProjectStageBar } from '../components/ProjectStageBar';
+import { PageHeader } from '../components/PageHeader';
+import { ProjectContextTag } from '../components/ProjectContextTag';
 import { PLAN_THEMES, PAGE_TYPE_LABEL, planTheme, resolvePageImage, type PlanPage, type PlanTheme } from '../data/planThemes';
 import { exportPlanPptx, buildNarrationText, type PlanForExport } from '../lib/planPptx';
 import { ECOSYSTEM_SPLIT, buildBudgetSplit, splitRows as computeSplitRows } from '../lib/budgetSplit';
@@ -1204,21 +1206,24 @@ const [editing, setEditing] = useState<{
 
   return (
     <div style={pageContainerStyle}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: 20, flexWrap: 'wrap', gap: 8 }}>
-        <div style={{ flex: 1, minWidth: 260 }}>
-          {/* 1.4.3：页面标题用 h1（原来是 h3，全站缺少一级标题），字号压回 24px 保持版式。
-              1.5.7：从历史打开已有方案时显示方案名（没有名字则「编辑方案 · 客户名」），
-              只有新建才显示「新建智能方案」—— 否则同时开三个标签页全叫同一个名字。 */}
-          <Title level={1} style={{ marginBottom: 4, fontSize: 24 }}>{pageTitle}</Title>
-          <Text type="secondary" style={{ fontSize: 13 }}>
-            {EDITIONS.find((e) => e.key === version)?.name.split('（')[0]} · {plan ? `文案版本 ${plan.versionNo}` : '待继续 · 文案版本 0'}
-          </Text>
-        </div>
-        <Space>
-          <Button icon={<PlusOutlined />} onClick={reset}>新建方案</Button>
-          <Button icon={<HistoryOutlined />} onClick={() => setHistoryOpen(true)}>历史方案</Button>
-        </Space>
-      </div>
+      {/*
+        1.4.3：页面标题用 h1（原来是 h3，全站缺少一级标题）。
+        1.5.7：从历史打开已有方案时显示方案名（没有名字则「编辑方案 · 客户名」），
+        只有新建才显示「新建智能方案」—— 否则同时开三个标签页全叫同一个名字。
+        1.7.12：改走 PageHeader，标题字号 / 说明字号 / 上间距与全站其它页同一档
+        （此前手写的 h1 是 24px、说明 13px，与 PageHeader 的 clamp 字号不一致）。
+      */}
+      <PageHeader
+        title={pageTitle}
+        description={`${EDITIONS.find((e) => e.key === version)?.name.split('（')[0]} · ${plan ? `文案版本 ${plan.versionNo}` : '待继续 · 文案版本 0'}`}
+        extra={(
+          <Space wrap>
+            <ProjectContextTag projectId={projectId} />
+            <Button icon={<PlusOutlined />} onClick={reset}>新建方案</Button>
+            <Button icon={<HistoryOutlined />} onClick={() => setHistoryOpen(true)}>历史方案</Button>
+          </Space>
+        )}
+      />
 
       {orderId ? <ProjectStageBar orderId={orderId} /> : null}
 
@@ -1279,7 +1284,7 @@ const [editing, setEditing] = useState<{
 
             {/* 预算档位预设：按面积推荐，点一下即写入预算（不限制自由输入） */}
             <div style={{ marginBottom: 20 }}>
-              <Text strong style={{ fontSize: 12.5, display: 'block', marginBottom: 8 }}>
+              <Text strong style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>
                 预算档位预设
                 <Tag color="blue" style={{ marginLeft: 8, marginRight: 0 }}>
                   按 {areaM2 ?? REF_AREA}㎡ 推荐：{suggestedTier.name}
@@ -1307,7 +1312,7 @@ const [editing, setEditing] = useState<{
                       }}
                     >
                       <Text strong style={{ fontSize: 13, display: 'block' }}>{tier.name} · 约 {amount} 万</Text>
-                      <Text type="secondary" style={{ fontSize: 11.5 }}>{tier.desc}</Text>
+                      <Text type="secondary" style={{ fontSize: 12 }}>{tier.desc}</Text>
                     </div>
                   );
                 })}
@@ -1329,8 +1334,8 @@ const [editing, setEditing] = useState<{
                 background: token.colorFillQuaternary,
               }}
             >
-              <Text strong style={{ fontSize: 12.5 }}>预算分配建议</Text>
-              <Text type="secondary" style={{ fontSize: 11.5, display: 'block', marginTop: 2 }}>
+              <Text strong style={{ fontSize: 12 }}>预算分配建议</Text>
+              <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>
                 按生态给出建议占比与金额，金额可改并随方案保存；合计超出预算只提示，不阻断生成
               </Text>
               {budgetTotal !== null ? (
@@ -1371,7 +1376,7 @@ const [editing, setEditing] = useState<{
                       size="small"
                       style={{ flex: 1, minWidth: isNarrow ? 60 : 120, margin: 0 }}
                     />
-                    <Text type="secondary" style={{ fontSize: 11.5, width: 38, textAlign: 'right', flex: 'none' }}>{row.percent}%</Text>
+                    <Text type="secondary" style={{ fontSize: 12, width: 38, textAlign: 'right', flex: 'none' }}>{row.percent}%</Text>
                     <InputNumber
                       size="small"
                       min={0}
@@ -1587,7 +1592,7 @@ const [editing, setEditing] = useState<{
                       <Text strong style={{ fontSize: 13 }}>
                         {s.key} {s.name}
                       </Text>
-                      <Text type="secondary" style={{ fontSize: 11.5, display: 'block', marginTop: 2 }}>
+                      <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>
                         {s.desc}
                       </Text>
                     </div>
@@ -1825,7 +1830,7 @@ const [editing, setEditing] = useState<{
                 whiteSpace: 'pre-wrap',
               }}
             >
-              <Text style={{ fontSize: 13.5 }}>{buildNarrationText(exportPayload(plan, quoteSummary))}</Text>
+              <Text style={{ fontSize: 14 }}>{buildNarrationText(exportPayload(plan, quoteSummary))}</Text>
             </div>
           ) : null}
         </>
@@ -1862,7 +1867,7 @@ const [editing, setEditing] = useState<{
                 <Text strong style={{ fontSize: 15, display: 'block', marginBottom: 6 }}>
                   {p.heading}
                 </Text>
-                <Text style={{ fontSize: 12.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', color: token.colorTextSecondary }}>
+                <Text style={{ fontSize: 12, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', color: token.colorTextSecondary }}>
                   {p.body}
                 </Text>
                 {p.bullets.length > 0 ? (
@@ -1895,7 +1900,7 @@ const [editing, setEditing] = useState<{
                   border: `1px solid ${activePage === i ? token.colorPrimaryBorder : token.colorBorderSecondary}`,
                 }}
               >
-                <Text strong style={{ fontSize: 13.5, display: 'block' }}>
+                <Text strong style={{ fontSize: 14, display: 'block' }}>
                   {String(i + 1).padStart(2, '0')} {PAGE_TYPE_LABEL[p.type]}
                 </Text>
                 <Text type="secondary" style={{ fontSize: 12 }} ellipsis={{ tooltip: p.heading }}>

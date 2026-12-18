@@ -406,7 +406,7 @@ export function ImageCanvas(): ReactNode {
                 <div key={t.id} style={{ marginBottom: 20 }}>
                   {t.kind === 'user' ? (
                     <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 14 }}>
-                      <div style={{ maxWidth: '78%', background: token.colorPrimary, color: token.colorTextLightSolid, padding: '10px 14px', borderRadius: 14, fontSize: 13.5, lineHeight: 1.6 }}>
+                      <div style={{ maxWidth: '78%', background: token.colorPrimary, color: token.colorTextLightSolid, padding: '10px 14px', borderRadius: 14, fontSize: 14, lineHeight: 1.6 }}>
                         {t.prompt}
                       </div>
                     </div>
@@ -420,7 +420,7 @@ export function ImageCanvas(): ReactNode {
                       )}
                       {/* 分支导航：同一父轮有多个子分支时 */}
                       {prev && (prev.children?.length ?? 0) > 1 && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, fontSize: 12.5 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, fontSize: 12 }}>
                           <Button size="small" onClick={() => switchBranch(prev.id, -1)} aria-label="上一个分支">‹</Button>
                           <Text type="secondary">
                             分支 {(prev.children?.indexOf(t.id) ?? 0) + 1} / {prev.children?.length}
@@ -572,10 +572,10 @@ export function ImageCanvas(): ReactNode {
               }}
             >
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {c.title || '新对话'}
                 </div>
-                <div style={{ fontSize: 11.5, color: token.colorTextTertiary }}>
+                <div style={{ fontSize: 12, color: token.colorTextTertiary }}>
                   {new Date(c.updatedAt).toLocaleString('zh-CN')}
                 </div>
               </div>
@@ -629,7 +629,7 @@ export function ImageCanvas(): ReactNode {
               >
                 基于此图继续改
               </Button>
-              <Paragraph type="secondary" style={{ flex: 1, minWidth: 220, margin: 0, fontSize: 12.5 }}>
+              <Paragraph type="secondary" style={{ flex: 1, minWidth: 220, margin: 0, fontSize: 12 }}>
                 继续改会派生一个新分支，原来的链路仍然保留，可随时切回。
               </Paragraph>
             </div>

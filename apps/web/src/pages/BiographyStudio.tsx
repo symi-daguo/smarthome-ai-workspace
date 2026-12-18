@@ -127,7 +127,7 @@ export function BiographyStudio(): ReactNode {
                 <Text strong style={{ fontSize: 15 }}>{w.label}</Text>
                 <Tag color={active ? 'geekblue' : 'default'} style={{ marginInlineEnd: 0 }}>{active ? '已选择' : '可选'}</Tag>
               </div>
-              <Paragraph type="secondary" style={{ fontSize: 12.5, lineHeight: 1.7, marginBottom: 0 }}>
+              <Paragraph type="secondary" style={{ fontSize: 12, lineHeight: 1.7, marginBottom: 0 }}>
                 {w.desc}
               </Paragraph>
             </Card>

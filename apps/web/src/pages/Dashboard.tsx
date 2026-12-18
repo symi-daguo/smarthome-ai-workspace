@@ -562,7 +562,7 @@ export function Dashboard(): ReactNode {
                     style={{
                       display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
                       marginBottom: 8, padding: '6px 12px', borderRadius: 10,
-                      background: token.colorPrimaryBg, fontSize: 12.5,
+                      background: token.colorPrimaryBg, fontSize: 12,
                     }}
                   >
                     <ThunderboltFilled style={{ color: token.colorPrimary }} />
@@ -796,7 +796,7 @@ export function Dashboard(): ReactNode {
                 style={{
                   display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
                   marginBottom: 8, padding: '6px 12px', borderRadius: 10,
-                  background: token.colorPrimaryBg, fontSize: 12.5,
+                  background: token.colorPrimaryBg, fontSize: 12,
                 }}
               >
                 <ThunderboltFilled style={{ color: token.colorPrimary }} />

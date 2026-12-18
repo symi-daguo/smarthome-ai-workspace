@@ -3095,7 +3095,7 @@ async function main(): Promise<void> {
     const kwOrder = await prisma.orderRequest.create({
       data: {
         tenantId: tenantA, userId: otherUser.id, customer: 'SmokeOrderAlpha',
-        phone: '13900002222', community: '望京小区', address: '望京西路 1 号',
+        phone: '13900002222', community: '示例小区', address: '示例路 1 号',
         needs: '全屋智能灯光', status: 'won', updatedAt: dayEndUtc(yesterday),
       },
     });
@@ -3122,7 +3122,7 @@ async function main(): Promise<void> {
       `命中 ${byPhone.body.items.length} 条`,
     );
     const byCommunity = await request<{ items: { id: string }[] }>(
-      base, `/api/orders?q=${encodeURIComponent('望京小区')}&pageSize=100`, authA,
+      base, `/api/orders?q=${encodeURIComponent('示例小区')}&pageSize=100`, authA,
     );
     check('接单关键字搜小区', byCommunity.body.items.some((r) => r.id === kwOrder.id));
     const byUser = await request<{ items: { userId?: string | null }[]; total: number }>(
@@ -5511,12 +5511,19 @@ async function main(): Promise<void> {
     // 同时打开的多个方案标签页全部同名。判据落在源码结构上：H1 用 pageTitle 变量，
     // 而 pageTitle 只在 plan 为空时才回落到「新建智能方案」。
     const planSrc = readFileSync(join(process.cwd(), '../web/src/pages/PlanStudio.tsx'), 'utf8');
-    const h1 = planSrc.match(/<Title level=\{1\}[\s\S]*?<\/Title>/)?.[0] ?? '';
+    /**
+     * 1.7.12：方案页改用 PageHeader（字号与全站同档），h1 由 PageHeader 渲染。
+     * 判据跟着结构走，仍钉两件事：标题控件绑定的是 pageTitle 变量，
+     * 且 PageHeader 内部确实是 `<Title level={1}>{title}</Title>`（没有把 h1 降级成 div）。
+     */
+    const pageHeaderSrc = readFileSync(join(process.cwd(), '../web/src/components/PageHeader.tsx'), 'utf8');
+    const planTitleBinding = /<PageHeader[\s\S]{0,240}?title=\{pageTitle\}/.test(planSrc);
+    const h1 = pageHeaderSrc.match(/<Title\s+level=\{1\}[\s\S]*?<\/Title>/)?.[0] ?? '';
     const titleFallsBackOnlyForNew = /const pageTitle = plan\s*\?[\s\S]{0,400}?: '新建智能方案';/.test(planSrc);
     check(
       '方案 H1 与浏览器标题跟随方案名，只有新建才显示「新建智能方案」',
-      h1.includes('{pageTitle}') && titleFallsBackOnlyForNew,
-      `h1=${h1.slice(0, 60)}`,
+      planTitleBinding && h1.includes('{title}') && titleFallsBackOnlyForNew,
+      `pageHeader=${planTitleBinding} h1=${h1.replace(/\s+/g, ' ').slice(0, 60)}`,
     );
 
     // ---------- 1.5.8 预览问题守卫 ----------
@@ -6064,7 +6071,9 @@ async function main(): Promise<void> {
     );
     check(
       '任务球默认位置按页面与宽度区分：首页宽屏在标题行以下，窄屏与其他页右下（不压日期/刷新）',
-      ball.includes('const DEFAULT_TOP_HOME = 136')
+      ball.includes('const DEFAULT_TOP_HOME = 160')
+        && ball.includes('const PREVIOUS_DEFAULT_TOP = 136')
+        && /p\.y === LEGACY_DEFAULT_TOP \|\| p\.y === PREVIOUS_DEFAULT_TOP/.test(ball)
         && ball.includes("const isHome = pathname === '/'")
         && /y: isHome && window\.innerWidth >= 768 \? DEFAULT_TOP_HOME : window\.innerHeight - BALL_SIZE - MARGIN/.test(ball),
     );
@@ -6273,7 +6282,7 @@ async function main(): Promise<void> {
     const kwPlan = await prisma.planProject.create({
       data: {
         tenantId: tenantA, userId: me.body.id, title: 'SmokePlanKeywordAlpha',
-        customer: '方案筛选客户', store: '望京店', pages: [], updatedAt: dayEndUtc(yesterday),
+        customer: '方案筛选客户', store: '示例店', pages: [], updatedAt: dayEndUtc(yesterday),
       },
     });
     const midnightPlan = await prisma.planProject.create({
@@ -6293,7 +6302,7 @@ async function main(): Promise<void> {
       && !lower.body.items.some((r) => r.id === midnightPlan.id),
       `命中 ${lower.body.items.length} 条`,
     );
-    const byStore = await request<{ items: { id: string }[] }>(base, '/api/plans?q=望京店&pageSize=100', authA);
+    const byStore = await request<{ items: { id: string }[] }>(base, '/api/plans?q=示例店&pageSize=100', authA);
     check('方案关键字也搜门店（store）', byStore.status === 200 && byStore.body.items.some((r) => r.id === kwPlan.id));
     const dayOnly = await request<{ items: { id: string }[] }>(
       base, `/api/plans?q=SmokePlanKeyword&from=${yesterday}&to=${yesterday}&pageSize=100`, authA,

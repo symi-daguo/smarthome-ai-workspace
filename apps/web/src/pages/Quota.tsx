@@ -116,7 +116,7 @@ export function Quota(): ReactNode {
               { t: '需要发票与合同', d: '企业主体采购发票、合作签约等。' },
             ].map((x) => (
               <Col key={x.t} xs={24} md={8}>
-                <Card size="small" style={{ height: '100%' }} styles={{ body: { padding: 14 } }}>
+                <Card size="small" style={{ height: '100%' }} styles={{ body: { padding: 12 } }}>
                   <Title level={5} style={{ margin: '0 0 6px', fontSize: 14 }}>
                     <RocketOutlined style={{ marginInlineEnd: 6, color: token.colorPrimary }} />
                     {x.t}

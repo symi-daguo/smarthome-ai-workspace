@@ -36,7 +36,7 @@ const fmtChars = (n: number): string => (n >= 10000 ? `${(n / 10000).toFixed(1)}
 /**
  * 本地资料库（零配置 AI 召回）
  *
- * 与外部引擎（WeKnora/Obsidian）并列而非替代：外部召回更强但要自己部署，
+ * 与外部引擎（知识库引擎 / 本地笔记库）并列而非替代：外部召回更强但要自己部署，
  * 这里什么都不用装，上传就生效——这是开源版给伙伴的兜底。
  *
  * 刻意带一个「召回预览」：传完资料能立刻搜一下确认 AI 查得到，
@@ -159,7 +159,7 @@ export function LocalKnowledgePanel(): ReactNode {
         description={
           <>
             支持 TXT / MD / DOCX / XLSX / PDF / HTML，单份最多 8 万字。
-            <strong>不需要部署任何东西</strong>就能用；如果你已经在跑 WeKnora / Obsidian，
+            <strong>不需要部署任何东西</strong>就能用；如果你已经在跑知识库引擎 / 本地笔记库，
             外部知识库仍然可用且召回更强，本页是它的零配置兜底。
             同名文件重传会覆盖更新，不会重复入库。
           </>
@@ -200,7 +200,7 @@ export function LocalKnowledgePanel(): ReactNode {
             </Text>
           ) : (
             hits.map((h, i) => (
-              <div key={i} style={{ marginTop: 8, fontSize: 12.5, lineHeight: 1.7 }}>
+              <div key={i} style={{ marginTop: 8, fontSize: 12, lineHeight: 1.7 }}>
                 <Tag color="blue">{h.title}</Tag>
                 <Text type="secondary" style={{ fontSize: 12 }}>{h.content.slice(0, 160)}{h.content.length > 160 ? '…' : ''}</Text>
               </div>

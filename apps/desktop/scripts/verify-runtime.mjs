@@ -21,7 +21,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DESKTOP_DIR = resolve(HERE, '..');
@@ -32,8 +32,21 @@ const API_DIR = join(RUNTIME, 'api');
 const PG_PORT = 55439;
 const API_PORT = 3089;
 const DATABASE_URL = `postgresql://smarthome:smarthome@127.0.0.1:${PG_PORT}/smarthome`;
-const ADMIN_PHONE = '13800000000';
-const ADMIN_PASSWORD = 'Admin@123456';
+
+/**
+ * 初始管理员凭据：从**运行时里的唯一来源**加载（api 的 admin-defaults 编译产物）。
+ *
+ * 自证脚本不另抄一份字面量 —— 抄一份就会出现「自证绿、真机登录不上」这种
+ * 只在首次启动暴露的错位。缺产物时直接给出可执行的补救命令，而不是抛一个
+ * 裸的 ERR_MODULE_NOT_FOUND。
+ */
+const adminDefaultsFile = join(API_DIR, 'dist/src/seed/admin-defaults.js');
+if (!existsSync(adminDefaultsFile)) {
+  throw new Error(`runtime/api 缺少 admin-defaults 编译产物（${adminDefaultsFile}），请先执行 node scripts/prepare-runtime.mjs`);
+}
+const { resolveAdminDefaults } = await import(pathToFileURL(adminDefaultsFile).href);
+const ADMIN_PHONE = resolveAdminDefaults().phone;
+const ADMIN_PASSWORD = resolveAdminDefaults().password;
 
 const work = mkdtempSync(join(tmpdir(), 'smarthome-ai-verify-'));
 const pgdata = join(work, 'pgdata');

@@ -645,7 +645,7 @@ export function LightingStudio(): ReactNode {
                         borderColor: f.id === selected ? token.colorPrimary : undefined,
                         background: f.id === selected ? token.colorPrimaryBg : undefined,
                       }}
-                      styles={{ body: { padding: 10 } }}
+                      styles={{ body: { padding: 12 } }}
                     >
                       <Space orientation="vertical" size={6} style={{ width: '100%' }}>
                         <Space size={6} style={{ width: '100%' }}>
@@ -896,7 +896,7 @@ export function LightingStudio(): ReactNode {
                       {kfs.map((k, i) => {
                         const near = Math.abs(k.t - playhead) < 0.06;
                         return (
-                          <Card key={`${k.t}-${i}`} size="small" onClick={() => setPlayhead(k.t)} style={{ borderColor: near ? token.colorPrimary : undefined }} styles={{ body: { padding: 8 } }}>
+                          <Card key={`${k.t}-${i}`} size="small" onClick={() => setPlayhead(k.t)} style={{ borderColor: near ? token.colorPrimary : undefined }} styles={{ body: { padding: 12 } }}>
                             <Space orientation="vertical" size={4} style={{ width: '100%' }}>
                               <Space size={6}>
                                 <Text style={{ fontSize: 12 }}>{(k.t * durationSec).toFixed(1)}s</Text>

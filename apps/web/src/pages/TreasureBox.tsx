@@ -37,22 +37,22 @@ const GROUPS: { title: string; tools: ToolDef[] }[] = [
     tools: [
       { key: 'copy-imitate', img: '/images/tools/tool-copy-imitate.jpg', name: '文案仿写', desc: '贴一条爆款链接，产出你自己的脚本', badge: '3 张配图', to: '/', prompt: '帮我把这条爆款文案改写成我们门店的版本：', attach: 'none' },
       { key: 'video-cover', img: '/images/tools/tool-video-cover.jpg', name: '视频封面', desc: '照片+主题，一键出竖版封面', badge: '3 张配图', to: '/image', attach: 'render' },
-      { key: 'holiday-poster', img: '/images/tools/tool-holiday-poster.jpg', name: '节假日海报', desc: '选节日+门店名，当天就能发', badge: '4 张配图', to: '/image', attach: 'none' },
+      { key: 'holiday-poster', img: '/images/tools/tool-holiday-poster.png', name: '节假日海报', desc: '选节日+门店名，当天就能发', badge: '4 张配图', to: '/image', attach: 'none' },
       { key: 'free-image', img: '/images/tools/tool-free-image.jpg', name: 'AI 自由生图', desc: '上传图片，一句话改图', to: '/image', attach: 'render' },
       { key: 'ai-canvas', img: '/images/tools/tool-ai-canvas.jpg', name: 'AI 画布', desc: '像聊天一样连续出图，可派生分支随时切回', to: '/canvas', attach: 'render' },
-      { key: 'xhs-image', img: '/images/tools/tool-xhs-image.jpg', name: '小红书生图', desc: '手绘平面图、设备清单图文', to: '/image', attach: 'render' },
+      { key: 'xhs-image', img: '/images/tools/tool-xhs-image.png', name: '小红书生图', desc: '手绘平面图、设备清单图文', to: '/image', attach: 'render' },
       { key: 'floorplan-poster', img: '/images/tools/tool-floorplan-poster.jpg', name: '户型方案长图', desc: '上传户型图，出竖版方案海报', to: '/plan', attach: 'none' },
     ],
   },
   {
     title: '方案与设计',
     tools: [
-      { key: 'colorplan', img: '/images/tools/tool-colorplan.jpg', name: '平面图转彩平图', desc: '线框图秒变彩色平面', to: '/image', attach: 'render' },
-      { key: 'zone-render', img: '/images/tools/tool-zone-render.jpg', name: '平面图生效果图', desc: '框选 1~4 个区域分别出图', to: '/image', attach: 'render' },
+      { key: 'colorplan', img: '/images/tools/tool-colorplan.png', name: '平面图转彩平图', desc: '线框图秒变彩色平面', to: '/image', attach: 'render' },
+      { key: 'zone-render', img: '/images/tools/tool-zone-render.png', name: '平面图生效果图', desc: '框选 1~4 个区域分别出图', to: '/image', attach: 'render' },
       { key: 'bare-render', img: '/images/tools/tool-bare-render.jpg', name: '毛坯房效果图', desc: '空房间直接出智能氛围图', to: '/image', attach: 'render' },
-      { key: 'wifi-heat', img: '/images/tools/tool-wifi-heat.jpg', name: 'WiFi 热力图', desc: '拖拽设备，生成信号覆盖', to: '/device-layout?mode=wifi', attach: 'floorplan' },
-      { key: 'device-layout', img: '/images/tools/tool-device-layout.jpg', name: '设备点位布置', desc: '拖拽布点，导出图纸与设备清单', to: '/floorplan', attach: 'floorplan' },
-      { key: 'light-plan', img: '/images/tools/tool-light-plan.jpg', name: '灯光点位效果图', desc: '编辑灯带，导出高清灯光平面图', to: '/device-layout?mode=light', attach: 'floorplan' },
+      { key: 'wifi-heat', img: '/images/tools/tool-wifi-heat.png', name: 'WiFi 热力图', desc: '拖拽设备，生成信号覆盖', to: '/device-layout?mode=wifi', attach: 'floorplan' },
+      { key: 'device-layout', img: '/images/tools/tool-device-layout.png', name: '设备点位布置', desc: '拖拽布点，导出图纸与设备清单', to: '/floorplan', attach: 'floorplan' },
+      { key: 'light-plan', img: '/images/tools/tool-light-plan.png', name: '灯光点位效果图', desc: '编辑灯带，导出高清灯光平面图', to: '/device-layout?mode=light', attach: 'floorplan' },
       { key: 'light-diagnosis', img: '/images/tools/tool-light-scene.jpg', name: '智能灯光问诊', desc: '五项任务逐题问诊，给出分级问题与灯组建议', to: '/lighting-diagnosis', attach: 'none' },
       { key: 'light-scene', img: '/images/tools/tool-light-scene.jpg', name: '智能灯光场景编排', desc: '拖入空间实拍图，逐盏排灯的时间轴后出片', to: '/lighting', attach: 'video' },
     ],
@@ -60,7 +60,7 @@ const GROUPS: { title: string; tools: ToolDef[] }[] = [
   {
     title: '产品中心',
     tools: [
-      { key: 'product-lib', img: '/images/tools/tool-product-lib.jpg', name: '公共库与我的库', desc: '上传产品，联动报价和点位', to: '/products', attach: 'none' },
+      { key: 'product-lib', img: '/images/tools/tool-product-lib.png', name: '公共库与我的库', desc: '上传产品，联动报价和点位', to: '/products', attach: 'none' },
       { key: 'quote', img: '/images/tools/tool-quote.jpg', name: '智能报价', desc: '挑完产品自动配清单，直接导出报价', to: '/quote', attach: 'none' },
     ],
   },
@@ -69,8 +69,8 @@ const GROUPS: { title: string; tools: ToolDef[] }[] = [
     tools: [
       { key: 'geo', img: '/images/tools/tool-geo.jpg', name: 'GEO 品宣代发', desc: '本地搜索品宣，人工运营', manual: true, badge: '人工服务', attach: 'none' },
       { key: 'video-edit', img: '/images/tools/tool-video-edit.jpg', name: '视频代剪', desc: '贴链接交剪辑师成片', manual: true, badge: '人工服务', attach: 'none' },
-      { key: 'custom-agent', img: '/images/tools/tool-custom-agent.jpg', name: '定制智能体', desc: '打造你专属的 AI 智能体', to: '/agents', attach: 'none' },
-      { key: 'feedback', img: '/images/tools/tool-feedback.jpg', name: '问题反馈', desc: '哪里不顺手？给我们提一条反馈，我们逐条跟进', to: '/feedback', attach: 'none' },
+      { key: 'custom-agent', img: '/images/tools/tool-custom-agent.png', name: '定制智能体', desc: '打造你专属的 AI 智能体', to: '/agents', attach: 'none' },
+      { key: 'feedback', img: '/images/tools/tool-feedback.png', name: '问题反馈', desc: '哪里不顺手？给我们提一条反馈，我们逐条跟进', to: '/feedback', attach: 'none' },
     ],
   },
 ];
@@ -213,7 +213,7 @@ export function TreasureBox(): ReactNode {
         选了工程之后，从这里进的工具会带着这个工程走，产出的图/视频/点位可以直接挂到它上面。
       */}
       <div style={{ marginTop: 0, marginBottom: 4 }}>
-        <Text type="secondary" style={{ fontSize: 12.5 }}>
+        <Text type="secondary" style={{ fontSize: 12 }}>
           {currentPlan
             ? '已选工程：下面带「入方案」标记的工具，产出会自动挂到这个工程上。'
             : '选一个当前工程，工具产出的图/视频/点位就能挂进那个项目，PPT 与分享页随后直接可用。'}
@@ -255,7 +255,7 @@ export function TreasureBox(): ReactNode {
                     </Tag>
                   ) : null}
                 </div>
-                <Text type="secondary" style={{ fontSize: 12.5, display: 'block', marginTop: 4 }}>
+                <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
                   {t.desc}
                 </Text>
               </div>

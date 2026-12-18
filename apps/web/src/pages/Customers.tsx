@@ -15,6 +15,7 @@ import {
   Row,
   Col,
   Select,
+  Skeleton,
   Space,
   Table,
   Tag,
@@ -607,7 +608,10 @@ export function Customers(): ReactNode {
     {
       title: '操作',
       key: 'actions',
-      width: isNarrow ? 110 : 190,
+      // 窄屏把操作列钉在右侧：之前它被 760px 的表格宽度推出屏幕，
+      // 用户要横向划到底才看得到「详情 / 去接单建档」
+      fixed: isNarrow ? 'right' : undefined,
+      width: isNarrow ? 104 : 190,
       render: (_: unknown, row: CustomerItem) => (
         <Space size={2} wrap>
           <Button size="small" type="link" style={{ paddingInline: 0 }} onClick={() => void openDetail(row.id)}>
@@ -708,6 +712,11 @@ export function Customers(): ReactNode {
             }
           />
         </Card>
+      ) : loading && items.length === 0 ? (
+        // 首载用骨架：Table 的 loading 遮罩下面仍是空表，会先闪一下「暂无数据」
+        <Card styles={{ body: { padding: 16 } }}>
+          <Skeleton active paragraph={{ rows: 6 }} />
+        </Card>
       ) : (
         <Card styles={{ body: { padding: 0 } }}>
           <Table<CustomerItem>
@@ -717,7 +726,8 @@ export function Customers(): ReactNode {
             dataSource={items}
             columns={columns}
             pagination={false}
-            scroll={{ x: 760 }}
+            // 窄屏交给 max-content：760 是桌面量出来的总和，手机上只会把操作列挤出屏幕
+            scroll={{ x: isNarrow ? 'max-content' : 760 }}
             expandable={{
               expandedRowRender: (row) => (
                 <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', padding: '4px 0' }}>

@@ -358,7 +358,7 @@ export async function main(deps: SeedDeps): Promise<void> {
   }
 
   // 公共库孤儿行体检（只报告不删）：列出既不在 PRODUCT_DEFS、又缺 sku/规格的主数据不完整行。
-  // 这类行是脏数据的来源——实测出现过一条「小爱触屏音箱」：三级价全 0、sku/snRule/spec 全空、
+  // 这类行是脏数据的来源——实测出现过一条来历不明的触屏音箱：三级价全 0、sku/snRule/spec 全空、
   // 且不属于本项目任何品牌定义。零外键引用、已人工删除；这里留一道体检，
   // 以后再出现同类行时 seed 会明确报出来，而不是等到界面上看到「指导 ¥0」才发现。
   const knownNames = new Set(PRODUCT_DEFS.map((d) => d.name));

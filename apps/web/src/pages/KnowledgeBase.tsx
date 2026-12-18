@@ -60,7 +60,7 @@ interface Chunk {
   source: string;
 }
 
-/** 外部知识库（客户本机部署 WeKnora / Obsidian，平台经 REST 检索联动各板块 agent） */
+/** 外部知识库（客户本机部署知识库引擎 / 本地笔记库，平台经 REST 检索联动各板块 agent） */
 function ExternalKnowledgeCard(): ReactNode {
   const { message } = AntApp.useApp();
   const [status, setStatus] = useState<ExternalStatus | null>(null);
@@ -139,7 +139,7 @@ function ExternalKnowledgeCard(): ReactNode {
     <Card
       style={{ marginTop: 20 }}
       styles={{ body: { padding: 20 } }}
-      title={<Tooltip title="外部知识库联动（WeKnora / Obsidian）"><Space><RobotOutlined style={{ color: BRAND_PRIMARY }} />外部知识库联动（WeKnora / Obsidian）</Space></Tooltip>}
+      title={<Tooltip title="外部知识库联动（知识库引擎 / 本地笔记库）"><Space><RobotOutlined style={{ color: BRAND_PRIMARY }} />外部知识库联动（知识库引擎 / 本地笔记库）</Space></Tooltip>}
       extra={
         <Space>
           <Switch checked={enabled} onChange={setEnabled} />
@@ -154,9 +154,9 @@ function ExternalKnowledgeCard(): ReactNode {
         style={{ marginBottom: 16 }}
         title="客户电脑性能足够时，可自行部署专业知识库引擎，平台通过 REST 接口实时检索，让对话 / 接单 / 方案生成等所有板块的 AI 以你上传的资料为先。"
         description={
-          <ul style={{ margin: '6px 0 0', paddingLeft: 20, fontSize: 12.5 }}>
-            <li><b>WeKnora</b>（腾讯开源，GitHub: Tencent/WeKnora）：git clone 后 docker compose up -d，默认后端 http://127.0.0.1:8080，在 WeKnora 网页「账户设置」创建 API Key 填入此处</li>
-            <li><b>Obsidian</b>：安装社区插件「Local REST API with MCP」并启用，默认 http://127.0.0.1:27124（insecure HTTP 为 27123），插件设置里复制 API Key 填入此处</li>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 20, fontSize: 12 }}>
+            <li><b>通用知识库引擎</b>：本机容器部署任意兼容 REST 的知识库服务，默认后端 http://127.0.0.1:8080，在服务端「账户设置」创建 API Key 填入此处</li>
+            <li><b>本地笔记库</b>：装一个支持 REST 的本地插件并启用，默认 http://127.0.0.1:27124（insecure HTTP 为 27123），插件设置里复制 API Key 填入此处</li>
           </ul>
         }
       />
@@ -169,12 +169,12 @@ function ExternalKnowledgeCard(): ReactNode {
             buttonStyle="solid"
           >
             <Radio.Button value="none">不使用</Radio.Button>
-            <Radio.Button value="weknora">WeKnora</Radio.Button>
-            <Radio.Button value="obsidian">Obsidian</Radio.Button>
+            <Radio.Button value="weknora">知识库引擎</Radio.Button>
+            <Radio.Button value="obsidian">本地笔记库</Radio.Button>
           </Radio.Group>
           {form.provider !== 'none' ? (
             <Text type="secondary" style={{ fontSize: 12 }}>
-              当前：{status.provider === 'none' ? '未配置' : `${status.provider} · ${status.baseUrl}`}{status.keyConfigured ? ` · Key ${status.keyMasked}` : ''}
+              当前：{status.provider === 'none' ? '未配置' : `${status.provider === 'weknora' ? '知识库引擎' : '本地笔记库'} · ${status.baseUrl}`}{status.keyConfigured ? ` · Key ${status.keyMasked}` : ''}
             </Text>
           ) : null}
         </Space>
@@ -224,7 +224,7 @@ function ExternalKnowledgeCard(): ReactNode {
           </>
         ) : (
           <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-            <Text type="secondary" style={{ fontSize: 12 }}>选择 WeKnora 或 Obsidian 后填写地址与 Key 即可联动，未启用时各板块 AI 仅使用上方「已入库资料」。</Text>
+            <Text type="secondary" style={{ fontSize: 12 }}>选择知识库引擎或本地笔记库后填写地址与 Key 即可联动，未启用时各板块 AI 仅使用上方「已入库资料」。</Text>
             {status.provider !== 'none' || status.source === 'db' ? (
               <Space wrap>
                 <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={() => void save()}>保存（关闭联动）</Button>

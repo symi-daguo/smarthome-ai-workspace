@@ -14,15 +14,27 @@
 import { BrowserWindow, app, dialog, shell } from 'electron';
 import { appendFileSync, existsSync, renameSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { findFreePort, dataPaths, ensureDirs, loadConfig, saveConfig, type DesktopConfig } from './config';
 import { startPostgres, type PostgresHandle } from './pg';
 import { adminExists, runMigrations, runSeed } from './migrate';
 import { startApi, type ApiHandle } from './api';
 import { startServer } from './server';
 
-/** 桌面端默认管理员凭据：与容器端 seed 的默认值一致，装完即能用 */
-const DEFAULT_ADMIN_PHONE = '13800000000';
-const DEFAULT_ADMIN_PASSWORD = 'Admin@123456';
+/**
+ * 初始管理员凭据：**不在桌面端另写一份字面量**。
+ *
+ * 唯一来源是 API 侧的 `src/seed/admin-defaults.ts`（环境变量优先），
+ * 这里直接加载运行时里的编译产物 —— seed CLI 就在同目录，产物一定存在。
+ * 各处各写一份的后果是「种进去的账号登不进去」，而它只在首次启动才暴露。
+ */
+async function loadAdminDefaults(apiDir: string): Promise<{ phone: string; password: string }> {
+  const file = join(apiDir, 'dist', 'src', 'seed', 'admin-defaults.js');
+  const mod = (await import(pathToFileURL(file).href)) as {
+    resolveAdminDefaults: () => { phone: string; password: string };
+  };
+  return mod.resolveAdminDefaults();
+}
 
 /** 运行时资源目录：开发态在 apps/desktop/runtime，打包态在 app bundle 的 Resources */
 function runtimeDir(): { pg: string; api: string; web: string; prismaCli: string; seedCli: string; manifestFile: string } {
@@ -100,6 +112,7 @@ async function bootstrap(): Promise<void> {
   if (!existsSync(rt.manifestFile)) {
     throw new Error(`运行时清单缺失：${rt.manifestFile}。请先执行 pnpm --filter @app/desktop prepare:runtime`);
   }
+  const admin = await loadAdminDefaults(rt.api);
 
   const cfg: DesktopConfig = loadConfig();
   const dbPort = cfg.dbPort || (await findFreePort());
@@ -136,7 +149,7 @@ async function bootstrap(): Promise<void> {
   // 用户装完打开应用，库里一个用户都没有，根本登不进去。
   let hasAdmin = false;
   try {
-    hasAdmin = await adminExists({ apiDir: rt.api, databaseUrl, phone: DEFAULT_ADMIN_PHONE });
+    hasAdmin = await adminExists({ apiDir: rt.api, databaseUrl, phone: admin.phone });
   } catch (e) {
     // 查不到就按「没有」处理：宁可重跑一次幂等种子，也不能漏掉管理员。
     log(`检查管理员失败（按不存在处理，将重跑种子）：${(e as Error).message}`);
@@ -148,8 +161,8 @@ async function bootstrap(): Promise<void> {
       apiDir: rt.api,
       seedCli: rt.seedCli,
       databaseUrl,
-      adminPhone: DEFAULT_ADMIN_PHONE,
-      adminPassword: DEFAULT_ADMIN_PASSWORD,
+      adminPhone: admin.phone,
+      adminPassword: admin.password,
       log,
     });
   }
@@ -162,8 +175,8 @@ async function bootstrap(): Promise<void> {
     port: apiPort,
     databaseUrl,
     jwtSecret: cfg.jwtSecret,
-    adminPhone: DEFAULT_ADMIN_PHONE,
-    adminPassword: DEFAULT_ADMIN_PASSWORD,
+    adminPhone: admin.phone,
+    adminPassword: admin.password,
     uploadDir: paths.uploads,
     brandName: cfg.brandName ?? '',
     brandLogoUrl: cfg.brandLogoUrl ?? '',
@@ -219,7 +232,7 @@ async function bootstrap(): Promise<void> {
       const r = await fetch(`http://127.0.0.1:${server.port}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: DEFAULT_ADMIN_PHONE, password: DEFAULT_ADMIN_PASSWORD }),
+        body: JSON.stringify({ phone: admin.phone, password: admin.password }),
       });
       return r.ok;
     } catch {
@@ -233,7 +246,7 @@ async function bootstrap(): Promise<void> {
       type: 'warning',
       title: '管理员账号还是预置的，请改成你自己的',
       message: '当前登录用的还是预置管理员账号',
-      detail: `管理员手机号：${DEFAULT_ADMIN_PHONE}\n管理员密码：${DEFAULT_ADMIN_PASSWORD}\n\n`
+      detail: `管理员手机号：${admin.phone}\n管理员密码：${admin.password}\n\n`
         + '这两个值是写在公开文档里的示例值，任何拿到这个应用的人都能用它们登录。\n'
         + '登录后请到「个人中心」把手机号和密码都改成你自己的：手机号决定你能用什么账号登录，'
         + '密码决定别人能不能进来。改完当前会话会立即失效，用新凭据重新登录即可。\n\n'

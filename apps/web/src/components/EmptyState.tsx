@@ -38,7 +38,7 @@ export function EmptyState({
         <div style={{ maxWidth: 520, margin: '0 auto' }}>
           <Text style={{ fontSize: 14 }}>{title}</Text>
           {description ? (
-            <Text type="secondary" style={{ fontSize: 12.5, display: 'block', marginTop: 6, lineHeight: 1.7 }}>
+            <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 6, lineHeight: 1.7 }}>
               {description}
             </Text>
           ) : null}

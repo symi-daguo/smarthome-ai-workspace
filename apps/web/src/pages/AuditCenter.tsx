@@ -657,6 +657,8 @@ export function AuditCenter(): ReactNode {
                   title: '数据量',
                   dataIndex: 'counts',
                   width: 150,
+                  responsive: ['md'], /* 窄屏隐藏：还原点列表在手机上先看时间与操作 */
+
                   render: (counts: Record<string, number>, row) => (
                     <Space size={6}>
                       <Text>{Object.values(counts ?? {}).reduce((a, b) => a + b, 0)} 行</Text>
@@ -668,6 +670,8 @@ export function AuditCenter(): ReactNode {
                   title: '还原记录',
                   dataIndex: 'restoredAt',
                   width: 170,
+                  responsive: ['md'], /* 窄屏隐藏：同上 */
+
                   render: (v: string | null) => (v ? dayjs(v).format('YYYY-MM-DD HH:mm:ss') : <Text type="secondary">未还原</Text>),
                 },
                 {
@@ -696,7 +700,7 @@ export function AuditCenter(): ReactNode {
         confirmLoading={snapshotSaving}
         destroyOnHidden
       >
-        <Text type="secondary" style={{ fontSize: 12.5, display: 'block', marginBottom: 12 }}>
+        <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 12 }}>
           把本租户当前的业务数据整份存成还原点。标签写清用途，例如「上线前」「改报价模板前」。
         </Text>
         <Input

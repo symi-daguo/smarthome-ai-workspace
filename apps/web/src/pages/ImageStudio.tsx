@@ -614,7 +614,7 @@ export function ImageStudio(): ReactNode {
               style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
                 padding: '6px 12px', border: `1px solid ${token.colorBorder}`, borderRadius: 8,
-                background: token.colorFillQuaternary, fontSize: 13.5,
+                background: token.colorFillQuaternary, fontSize: 14,
               }}
             >
               <span>{imageModelName}</span>
@@ -666,7 +666,7 @@ export function ImageStudio(): ReactNode {
             {refImage && (
               <div>
                 <span style={labelStyle}>构图说明</span>
-                <Text type="secondary" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+                <Text type="secondary" style={{ fontSize: 12, lineHeight: 1.6 }}>
                   开启后会按 16:9 出图并保持参考图构图，可直接作为生视频首帧。
                 </Text>
               </div>

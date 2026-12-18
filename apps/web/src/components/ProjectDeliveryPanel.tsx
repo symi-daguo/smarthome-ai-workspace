@@ -652,7 +652,7 @@ export function ProjectDeliveryPanel({
       <Card
         title={`交付进度 · ${completed}/${total}`}
         extra={next ? <Tag style={{ marginInlineEnd: 0 }}>下一步：{next.label}</Tag> : <Tag style={{ marginInlineEnd: 0 }}>全部通过</Tag>}
-        styles={{ body: { padding: 18 } }}
+        styles={{ body: { padding: 16 } }}
       >
         {!nodes ? (
           <Card loading />
@@ -683,7 +683,7 @@ export function ProjectDeliveryPanel({
       </Card>
 
       {/* ---------- 五类交付记录 ---------- */}
-      <Card styles={{ body: { padding: 18 } }}>
+      <Card styles={{ body: { padding: 16 } }}>
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
           <Segmented
             block

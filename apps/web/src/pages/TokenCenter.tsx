@@ -681,7 +681,7 @@ export function TokenCenter(): ReactNode {
             </Button>
           }
         >
-          <Text type="secondary" style={{ fontSize: 12.5, display: 'block', marginBottom: 14 }}>
+          <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 14 }}>
             桌面单机版的部署配置。<Text strong>品牌名与图标保存后立即生效</Text>；
             语音合成（讲解音频）服务是应用启动时注入的，
             <Text strong>改完需要重启桌面应用</Text>才会生效。
@@ -759,7 +759,7 @@ export function TokenCenter(): ReactNode {
           </Button>
         }
       >
-        <Text type="secondary" style={{ fontSize: 12.5, display: 'block', marginBottom: 14 }}>
+        <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 14 }}>
           默认全部显示。关掉用不上的入口，侧栏会立刻变清爽；功能本身没有被删除，随时可以再打开。
         </Text>
         {SIDEBAR_GROUPS.map((group) => {
@@ -873,7 +873,7 @@ export function TokenCenter(): ReactNode {
             <Alert
               type="info"
               showIcon
-              style={{ marginTop: 12, fontSize: 12.5 }}
+              style={{ marginTop: 12, fontSize: 12 }}
               title={canViewBilling ? '这是你自己部署的实例，额度由你设定，不设付费墙' : '当前角色没有查看额度的权限'}
               description={canViewBilling
                 ? '本项目开源免费：任何功能都不会因为额度不足被锁。额度只是让部署者能看清成本、避免误用；计费单价与初始额度都可用 BILLING_* 环境变量调整，额度用完也只是暂停 AI 调用，资料、方案、报价、团队等功能不受影响。'
@@ -999,7 +999,7 @@ export function TokenCenter(): ReactNode {
         <Col xs={24} lg={12}>
           <Card style={{ height: '100%' }} styles={{ body: { padding: 20 } }}>
             <Text strong style={{ fontSize: 15 }}>账号安全</Text>
-            <Text type="secondary" style={{ fontSize: 12.5, display: 'block', margin: '10px 0 12px' }}>
+            <Text type="secondary" style={{ fontSize: 12, display: 'block', margin: '10px 0 12px' }}>
               登录令牌有效期 7 天，临期自动续期；也可手动刷新换取新令牌，避免过期丢会话。所有操作数据已持久化到数据库，退出不会丢失。
             </Text>
             <Space orientation="vertical" size={10} style={{ width: '100%' }}>
@@ -1024,7 +1024,7 @@ export function TokenCenter(): ReactNode {
         confirmLoading={phoneLoading}
         destroyOnHidden
       >
-        <Text type="secondary" style={{ fontSize: 12.5, display: 'block', marginBottom: 12 }}>
+        <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 12 }}>
           手机号是你的登录账号，也是别人给你发消息、找你的联系方式。
           部署时预置的管理员手机号是公开示例值，建议第一时间换成自己的。
           改完当前会话会立即失效，请用新手机号重新登录。
@@ -1052,7 +1052,7 @@ export function TokenCenter(): ReactNode {
         confirmLoading={grantLoading}
         destroyOnHidden
       >
-        <Text type="secondary" style={{ fontSize: 12.5, display: 'block', marginBottom: 12 }}>
+        <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 12 }}>
           发放会立即增加本租户余额，并在账本里记一笔「额度发放」。
           当前剩余 {balance ? tokenToYuan(balance.tokenBalance) : '--'}。
         </Text>

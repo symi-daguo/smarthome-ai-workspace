@@ -201,7 +201,7 @@ export function PrimaryEntries(): ReactNode {
   if (entries.length === 0) {
     return (
       <div style={{ marginBottom: 20 }}>
-        <Text type="secondary" style={{ fontSize: 12.5 }}>
+        <Text type="secondary" style={{ fontSize: 12 }}>
           当前角色没有方案与生图的权限，需要时请联系管理员调整角色。
         </Text>
       </div>
@@ -263,7 +263,7 @@ export function PrimaryEntries(): ReactNode {
           </span>
           <span style={{ flex: 1, minWidth: 0 }}>
             <Text strong style={{ display: 'block', fontSize: 15 }}>{entry.title}</Text>
-            <Text type="secondary" style={{ display: 'block', fontSize: 12.5, lineHeight: 1.6 }}>{entry.desc}</Text>
+            <Text type="secondary" style={{ display: 'block', fontSize: 12, lineHeight: 1.6 }}>{entry.desc}</Text>
           </span>
           <ArrowRightOutlined style={{ color: token.colorTextTertiary, flex: 'none' }} />
         </div>
@@ -297,7 +297,7 @@ export function WelcomeHeader({
       }}
     >
       <div style={{ minWidth: 0 }}>
-        <Title level={1} style={{ margin: 0, fontSize: 'clamp(22px, 2.2vw, 28px)', lineHeight: 1.35 }}>
+        <Title level={1} style={{ margin: 0, fontSize: 'clamp(24px, 1.8vw, 26px)', lineHeight: 1.35 }}>
           {greetingOf(new Date().getHours())}，{name}
         </Title>
         <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
@@ -396,7 +396,7 @@ function MetricCard({ def, value, today }: { def: MetricDef; value: number; toda
         minWidth: 0,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: token.colorTextSecondary, fontSize: 12.5 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: token.colorTextSecondary, fontSize: 12 }}>
         <span style={{ color: token.colorPrimary, fontSize: 15 }}>{def.icon}</span>
         <span style={{ whiteSpace: 'nowrap' }}>{def.label}</span>
       </div>
@@ -450,7 +450,7 @@ export function MetricRow({ summary, loading }: { summary: DashboardSummary | nu
   if (!visible.length) {
     return (
       <div style={{ marginBottom: 20 }}>
-        <Text type="secondary" style={{ fontSize: 12.5 }}>
+        <Text type="secondary" style={{ fontSize: 12 }}>
           当前角色没有查看业务指标的权限，可以直接在下方对话或进入板块开始工作。
         </Text>
       </div>
@@ -498,7 +498,7 @@ function Panel({
 /** 不可点的行（无权限时）：说清原因，不假装「没有数据」 */
 function NoAccess({ what }: { what: string }): ReactNode {
   return (
-    <Text type="secondary" style={{ fontSize: 12.5, display: 'block', padding: '10px 0' }}>
+    <Text type="secondary" style={{ fontSize: 12, display: 'block', padding: '10px 0' }}>
       当前角色没有查看{what}的权限，如需查看请联系管理员调整角色。
     </Text>
   );
@@ -508,7 +508,7 @@ function EmptyLine({ text }: { text: string }): ReactNode {
   return (
     <Empty
       image={Empty.PRESENTED_IMAGE_SIMPLE}
-      description={<Text type="secondary" style={{ fontSize: 12.5 }}>{text}</Text>}
+      description={<Text type="secondary" style={{ fontSize: 12 }}>{text}</Text>}
       style={{ margin: '14px 0' }}
     />
   );
@@ -551,7 +551,7 @@ function RecentRow({
       onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ display: 'block', fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <Text style={{ display: 'block', fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {title}
         </Text>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2, minWidth: 0 }}>{meta}</div>

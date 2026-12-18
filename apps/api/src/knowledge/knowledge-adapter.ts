@@ -3,12 +3,15 @@ import type { KnowledgeRuntime } from '../llm/model-config.service.js';
 
 /**
  * 外部知识库适配器（纯 HTTP，不引入框架）：
- *   - weknora  ：腾讯开源 WeKnora（客户本机 docker compose 拉起，后端默认 :8080），
+ *   - weknora  ：通用知识库引擎（客户本机容器部署，后端默认 :8080），
  *                X-API-Key 认证；跨库语义检索 POST {base}/knowledge-search
- *   - obsidian ：Obsidian Local REST API 插件（默认 http://127.0.0.1:27124），
+ *   - obsidian ：本地笔记库的 REST 插件（默认 http://127.0.0.1:27124），
  *                Bearer 认证；全文检索 POST {base}/search/simple?query=...，
  *                命中后 GET /vault/{path} 拉取笔记内容做上下文片段
  * 统一返回 KnowledgeChunk[]，供各板块 agent 注入 system prompt。
+ *
+ * 注：`weknora` / `obsidian` 是既有的 provider 键名（env、库内配置与页面选项共用），
+ * 属于对接协议的标识符，改动会破坏已部署实例的配置，故沿用。
  */
 const logger = new Logger('KnowledgeAdapter');
 

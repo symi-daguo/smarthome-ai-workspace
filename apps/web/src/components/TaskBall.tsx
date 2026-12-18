@@ -21,12 +21,14 @@ const POS_KEY = 'task_ball_pos';
  * 1440 重叠 54%、390 重叠 33%，按钮中心被球截获。标题行底边在 104 上下，
  * 所以首页 / 对话页默认放到 136（球顶），避开标题行；其他页面仍回右下角。
  */
-const DEFAULT_TOP_HOME = 136;
+const DEFAULT_TOP_HOME = 160;
 /**
  * 1.7.1 的旧默认值。1.7.2 及以前没拖过球的人，localStorage 里记的就是这个值，
  * 不迁移的话「改默认位置」对老用户完全无效（球还压在「新对话」上）。
  */
 const LEGACY_DEFAULT_TOP = 84;
+/** 1.7.12 之前的默认值：它在首页会压住标题行右侧的「刷新」（实测重叠 29%） */
+const PREVIOUS_DEFAULT_TOP = 136;
 
 /**
  * 任务轮询节奏：原先是固定 6s，无任务、接口失败、页面隐藏时照打不误
@@ -55,8 +57,8 @@ function loadPos(): { x: number; y: number } | null {
     if (!raw) return null;
     const p = JSON.parse(raw) as { x: number; y: number };
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
-    // 旧默认值直接丢弃：那是我们写进去的、不是用户拖出来的（y=84 恰好被拖到的概率可忽略）
-    if (p.y === LEGACY_DEFAULT_TOP) {
+    // 旧默认值直接丢弃：那是我们写进去的、不是用户拖出来的（恰好被拖到同一像素的概率可忽略）
+    if (p.y === LEGACY_DEFAULT_TOP || p.y === PREVIOUS_DEFAULT_TOP) {
       localStorage.removeItem(POS_KEY);
       return null;
     }

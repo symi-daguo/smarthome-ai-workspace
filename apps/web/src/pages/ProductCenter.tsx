@@ -646,11 +646,17 @@ export function ProductCenter(): ReactNode {
               showTotal: (t) => `共 ${t} 条`,
               onChange: (p) => patch({ page: p }, { keepPage: true }),
             }}
-            scroll={{ x: 1548 }}
+            /*
+             * 1.7.12：窄屏藏掉低频列后不再需要 1548 的定宽。
+             * 定宽 + 隐藏列会留一大段空白，max-content 让宽度跟着实际列走。
+             */
+            scroll={{ x: 'max-content' }}
           columns={[
             {
               title: '产品',
               width: 210,
+              // 横向滑动时把产品名钉住，否则滑到价格区就不知道在看哪一行
+              fixed: 'left',
               render: (_, r) => (
                 <Space size={10}>
                   {thumb(r)}
@@ -667,10 +673,10 @@ export function ProductCenter(): ReactNode {
             { title: '分类', dataIndex: 'category', width: 96, render: (v: string) => <Tag style={{ marginInlineEnd: 0 }}>{catMeta(v).label}</Tag> },
             // 长文本列一律 `ellipsis: { showTitle: true }`：悬停能看全，且不会把行撑高、把表格顶出容器
             { title: '品牌/型号', width: 140, ellipsis: { showTitle: true }, render: (_, r) => <Text type="secondary" style={{ fontSize: 12 }}>{[r.brand, r.model].filter(Boolean).join(' · ') || '-'}</Text> },
-            { title: '商品条码', dataIndex: 'barcode', width: 132, ellipsis: { showTitle: true }, render: (v: string) => (v ? <Text copyable={{ text: v, tooltips: false }} style={{ fontSize: 12 }}>{v}</Text> : <Text type="secondary">—</Text>) },
-            { title: 'SN 码规则', dataIndex: 'snRule', width: 110, ellipsis: { showTitle: true }, render: (v: string) => v ? <Text code style={{ fontSize: 11 }}>{v}****</Text> : <Text type="secondary">—</Text> },
-            { title: '规格参数', dataIndex: 'spec', width: 200, ellipsis: { showTitle: true }, render: (v: string) => <Tooltip title={v}><Text type="secondary" style={{ fontSize: 12 }}>{v || '-'}</Text></Tooltip> },
-            { title: '质保', dataIndex: 'warranty', width: 64, align: 'center', render: (m: number) => (m >= 12 && m % 12 === 0 ? `${m / 12} 年` : `${m} 月`) },
+            { title: '商品条码', dataIndex: 'barcode', width: 132, responsive: ['md'], /* 窄屏隐藏：手机上滑 3 屏才看到操作列 */ ellipsis: { showTitle: true }, render: (v: string) => (v ? <Text copyable={{ text: v, tooltips: false }} style={{ fontSize: 12 }}>{v}</Text> : <Text type="secondary">—</Text>) },
+            { title: 'SN 码规则', dataIndex: 'snRule', width: 110, responsive: ['md'], /* 窄屏隐藏：手机上滑 3 屏才看到操作列 */ ellipsis: { showTitle: true }, render: (v: string) => v ? <Text code style={{ fontSize: 11 }}>{v}****</Text> : <Text type="secondary">—</Text> },
+            { title: '规格参数', dataIndex: 'spec', width: 200, responsive: ['md'], /* 窄屏隐藏：手机上滑 3 屏才看到操作列 */ ellipsis: { showTitle: true }, render: (v: string) => <Tooltip title={v}><Text type="secondary" style={{ fontSize: 12 }}>{v || '-'}</Text></Tooltip> },
+            { title: '质保', dataIndex: 'warranty', width: 64, responsive: ['md'], /* 窄屏隐藏：手机上滑 3 屏才看到操作列 */ align: 'center', render: (m: number) => (m >= 12 && m % 12 === 0 ? `${m / 12} 年` : `${m} 月`) },
             {
               title: '指导价 / 工程价 / 经销价',
               width: 182,
@@ -685,6 +691,7 @@ export function ProductCenter(): ReactNode {
             },
             {
               title: '多级返利（一级/二级/设计师）',
+              responsive: ['md'], /* 窄屏隐藏：派生价，手机上优先级最低 */
               width: 168,
               render: (_, r) => (
                 <Space size={3} wrap>
@@ -694,7 +701,7 @@ export function ProductCenter(): ReactNode {
                 </Space>
               ),
             },
-            { title: '布置提示', dataIndex: 'perRoom', width: 150, ellipsis: { showTitle: true }, render: (v: string) => <Tooltip title={v}><Text type="secondary" style={{ fontSize: 12 }}>{v || '-'}</Text></Tooltip> },
+            { title: '布置提示', dataIndex: 'perRoom', width: 150, responsive: ['md'], /* 窄屏隐藏：手机上滑 3 屏才看到操作列 */ ellipsis: { showTitle: true }, render: (v: string) => <Tooltip title={v}><Text type="secondary" style={{ fontSize: 12 }}>{v || '-'}</Text></Tooltip> },
             {
               title: '操作',
               width: 96,

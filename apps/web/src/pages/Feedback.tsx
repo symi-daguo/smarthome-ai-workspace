@@ -181,7 +181,7 @@ export function Feedback(): ReactNode {
             <div
               style={{
                 marginTop: -4, marginBottom: 14, padding: '10px 12px', borderRadius: 10,
-                background: token.colorFillQuaternary, fontSize: 12.5, lineHeight: 1.75,
+                background: token.colorFillQuaternary, fontSize: 12, lineHeight: 1.75,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -222,7 +222,7 @@ export function Feedback(): ReactNode {
                 const cat = CATEGORY[t.category] ?? { label: t.category, color: 'default' };
                 const st = STATUS[t.status] ?? { label: t.status, color: 'default' };
                 return (
-                  <Card key={t.id} size="small" styles={{ body: { padding: 14 } }}>
+                  <Card key={t.id} size="small" styles={{ body: { padding: 12 } }}>
                     <Space orientation="vertical" size={8} style={{ width: '100%' }}>
                       <Space wrap>
                         <Tag>{cat.label}</Tag>
@@ -235,7 +235,7 @@ export function Feedback(): ReactNode {
                       {t.detail && <Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{t.detail}</Paragraph>}
 
                       {t.reply && (
-                        <Card size="small" style={{ background: token.colorFillQuaternary, borderColor: token.colorBorderSecondary }} styles={{ body: { padding: 10 } }}>
+                        <Card size="small" style={{ background: token.colorFillQuaternary, borderColor: token.colorBorderSecondary }} styles={{ body: { padding: 12 } }}>
                           <Text type="secondary" style={{ fontSize: 12 }}>官方回复{t.repliedBy ? `（${t.repliedBy}）` : ''}</Text>
                           <Paragraph style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{t.reply}</Paragraph>
                         </Card>
