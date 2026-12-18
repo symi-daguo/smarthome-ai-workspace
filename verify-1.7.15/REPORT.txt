@@ -1,0 +1,62 @@
+1.7.15 四端一致性验证记录（基线 origin/main fd9ec0a / v1.7.14，分支 feat/1.7.15）
+================================================================================
+
+环境：Linux 沙箱；Node 24.22.0；pnpm 11.28.6；PostgreSQL 18.7 + pgvector 0.8.7；
+API 3080（dist 产物，v1.7.15）、Web 5173（vite dev）；Chrome headless（playwright-core）。
+测试方案：全屋智能方案 · 越层三居（plan 3f4fb176-d67a-402a-a5f8-3b1e154011f3，
+shareToken c4b47e759e810a773e7b62f34c2ce92d，12 个点位、6 种设备、安装调试 20%）。
+
+一、P0-1：工作台预览的模版字段（改前丢失）
+------------------------------------------------------------
+改前：PlanStudio slidePlan 只有 store / 图 / 点位 / 报价；compare 模版下工作台
+按默认 annotated 画「标注图 + 9 行编号清单 + 续下页 · 还有 3 台」，而页序 10 页无续页。
+改后实测（工作台「生成与校对 → 进入交付 → 全屏播放」，compare + dot）：
+  - 户型页 7/10，左右两栏：左「原始户型（客户户型图）」/ 右「暂无 AI 精装修效果图」
+  - 页内 <img> 命中 /api/media/assets/ 的为 2 张
+  - 全文不含「续下页」
+  截图：screenshots/01-studio-reader-compare.png
+门禁：check:templates 新增 10 条静态断言（slidePlan 四个字段 + 三份入参类型 + 分享页）。
+
+二、P0-2：离线 HTML（主题 / 户型合成图 / 报价表）
+------------------------------------------------------------
+改前：11 套主题导出色逐字相同；户型页 0 图；报价页只有标题 + 一张餐桌照。
+改后实测（分享页「下载离线版 HTML」真实下载，file:// 打开）：
+  - A 套：--accent #B07A4A；K 套：--accent #7E6C93、--bg #F4F1F6、页面底色 rgb(244,241,246)
+  - 户型页：data-floorplan-img 2 张（首页 + 续页），编号清单 9 条/页，品类汇总 + 「续下页 · 还有 3 台」
+  - 报价页：table.quote 6 行明细，合计「设备 ¥14,988 / 安装调试 20% ¥2,998 / 整包合计 ¥17,986」
+  - 外链请求数 0；总页数 11（与 PPTX 同页序）
+  截图：screenshots/05-offline-floorplan-A.png、06-offline-quote-A.png、07-offline-cover-K.png、07b-offline-floorplan-K.png
+  产物：artifacts/offline-A.html、offline-K.html
+门禁：check:plan-html 47 条（新增户型图 / 编号清单 / 报价表 / 11 套主题导出色 / 缺图提示）。
+
+三、P1：客户侧体验
+------------------------------------------------------------
+1) 静态分享页全屏放映（清空交互演示后实测）：
+   - 工具栏出现「全屏放映」；点击进入覆盖层，document.fullscreenElement = true
+   - → 键翻页，页码 1/11 → 2/11；Esc / 「退出放映」返回长滚动
+   截图：screenshots/04-share-present.png
+2) 390 竖屏（share 页实测 390×844、DPR2、触摸）：
+   - 纵向卡片 11 张（data-stack-page），h2 21px、正文 15px
+   - scrollWidth = innerWidth = 390（无横向溢出）
+   截图：screenshots/08-share-390-stack.png
+3) 客户侧点位热区 + 浮层（annotated + numbered）：
+   - 热区 24 个（户型首页 + 续页各 12），点第 1 个弹出「1. 智能门锁 / 玄关 · 门锁门禁」
+   截图：screenshots/03-share-point-tooltip.png
+4) compare 单图口径（PPTX）：plan-compare-1.7.15.pptx 10 页，第 7 页 <p:pic> = 2（改前为 1）；
+   分享页同步为两栏且右栏标「暂无 AI 精装修效果图」（screenshots/02-share-compare-floorplan.png）
+5) PPTX 长文案：两版 PPTX 中 normAutofit 分别 14 / 13 处（正文文本框 fit:'shrink' 生效）
+6) PDF 中文字体与提示：打印样式点名 Noto Sans SC / 思源黑体 / 苹方 / 雅黑；
+   提示改为「缺字体时可能以兼容字形嵌入」。本次未在桌面 Chrome 复测字形提取。
+
+四、门禁（与 CI 一致，全部在最终内容上跑过）
+------------------------------------------------------------
+typecheck 通过；check:docs 全部通过；check:brand 通过（522 个已跟踪文件）；
+check:templates 176 PASS / 0 FAIL；check:pptx 6 项通过；
+check:plan-html 47 PASS / 0 FAIL；build 成功；smoke 1193/1193 passed。
+
+五、未验证 / 已知边界
+------------------------------------------------------------
+- 微信内置浏览器 / iOS Safari 真机未测（移动端结论来自 Chromium 移动仿真）。
+- PDF 的 CJK 提取（户→⼾ 一类兼容字形）未在 macOS/Windows 桌面 Chrome 复测；
+  本轮只做「点名字体 + 如实提示」，不下「一定可搜索」的结论。
+- 灯光场景仍未进 PPTX/PDF（1.7.14 报告的 P1-4 未纳入本版范围）。

@@ -1,9 +1,10 @@
-import { Typography, theme } from 'antd';
+import { Grid, Typography, theme } from 'antd';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { planTheme, resolvePageImage, type PlanPage } from '../data/planThemes';
 import { PlanSlide } from '../components/PlanSlide';
+import { PlanSlideStack } from '../components/PlanSlideStack';
 import { PlanInteractiveViewer } from '../components/PlanInteractiveViewer';
 import { shareDemoToView, type ShareDemo } from '../lib/planDemo';
 import { downloadPlanHtml, offlineDemoOf } from '../lib/planHtmlExport';
@@ -48,6 +49,18 @@ export function PlanShareView(): ReactNode {
   /** 离线版导出状态与结果说明（分享页没有全局 message，就地显示） */
   const [exporting, setExporting] = useState(false);
   const [exportNote, setExportNote] = useState<string | null>(null);
+  /** 全屏放映（1.7.15）：静态分享页原来只能长滚动，客户没有「像放 PPT 一样看」的入口 */
+  const [presenting, setPresenting] = useState(false);
+  const screens = Grid.useBreakpoint();
+  // <576 竖屏：16:9 画布只有 358×201，标题会被压到 8px —— 换成纵向卡片
+  const dense = screens.sm === false;
+
+  useEffect(() => {
+    if (!presenting) return;
+    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') stopPresent(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [presenting]);
 
   useEffect(() => {
     if (!token) return;
@@ -125,6 +138,16 @@ export function PlanShareView(): ReactNode {
         pageImageSrc: (p) => resolvePageImage(p) || null,
         demo: offlineDemoOf(demo),
         videos: videos.map((v) => ({ title: v.title })),
+        // 与工作台导出口径一致：主题、户型合成图、报价表都进离线件
+        style: plan.style,
+        floorplan: {
+          floorplanUrl: slidePlan.floorplanUrl,
+          renderedFloorplanUrl: slidePlan.renderedFloorplanUrl,
+          layoutPoints: plan.layoutPoints ?? null,
+          floorplanTemplate: slidePlan.floorplanTemplate,
+          markerTemplate: slidePlan.markerTemplate,
+        },
+        quote: slidePlan.quoteSummary,
         fileName: `${plan.title || '方案'}-离线版.html`,
       });
       setExportNote(`离线版已生成（${(r.bytes / 1024 / 1024).toFixed(2)}MB）${r.notices.length ? `：${r.notices.join('；')}` : ''}`);
@@ -133,6 +156,23 @@ export function PlanShareView(): ReactNode {
     } finally {
       setExporting(false);
     }
+  };
+
+  /**
+   * 全屏放映 / 退出放映。
+   *
+   * 走的是 `PlanInteractiveViewer` 的翻页骨架（键盘、滑动、全屏都在那边）而不是
+   * 再写一套：静态分享页此前没有放映模式，客户只能长滚动 8832px 往下翻；
+   * 而查看器本来就有这套能力，只是原先绑在「配置了交互演示」这一个分支上。
+   * 请求全屏必须在点击的同一个手势里发出，所以先 requestFullscreen 再挂覆盖层。
+   */
+  const startPresent = (): void => {
+    void document.documentElement.requestFullscreen?.().catch(() => undefined);
+    setPresenting(true);
+  };
+  const stopPresent = (): void => {
+    setPresenting(false);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
   };
 
   /**
@@ -151,6 +191,15 @@ export function PlanShareView(): ReactNode {
         {/* 1.4.3：客户分享页也要有一个 h1（标题本身就是页面主标题），字号与原来的加粗小字一致 */}
         <Title level={1} style={{ margin: 0, fontSize: 15, color: t.text }}>{plan.title}</Title>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {!demo ? (
+            <button
+              type="button"
+              onClick={startPresent}
+              style={{ fontSize: 13, minHeight: 44, padding: '6px 16px', borderRadius: 9999, border: `1px solid ${t.accent}55`, background: 'transparent', color: t.text, cursor: 'pointer' }}
+            >
+              全屏放映
+            </button>
+          ) : null}
           <button
             onClick={() => void exportOffline()}
             disabled={exporting}
@@ -197,8 +246,12 @@ export function PlanShareView(): ReactNode {
           <PlanInteractiveViewer pages={shown.pages} slidePlan={slidePlan} t={t} demo={demo} title={plan.title} />
         ) : (
           shown.pages.map((p, i) => (
-            <div key={i} style={{ boxShadow: '0 2px 16px rgba(0,0,0,.08)' }}>
-              <PlanSlide page={p} index={i} plan={slidePlan} t={t} listNo={floorplanListPageNo(shown.pages, i)} quoteNo={quoteListPageNo(shown.pages, i)} />
+            <div key={i} style={{ boxShadow: dense ? 'none' : '0 2px 16px rgba(0,0,0,.08)' }}>
+              {dense ? (
+                <PlanSlideStack page={p} index={i} plan={slidePlan} t={t} listNo={floorplanListPageNo(shown.pages, i)} quoteNo={quoteListPageNo(shown.pages, i)} />
+              ) : (
+                <PlanSlide page={p} index={i} plan={slidePlan} t={t} listNo={floorplanListPageNo(shown.pages, i)} quoteNo={quoteListPageNo(shown.pages, i)} />
+              )}
             </div>
           ))
         )}
@@ -208,6 +261,19 @@ export function PlanShareView(): ReactNode {
           </Text>
         </div>
       </div>
+      {/* 放映覆盖层：静态分享页也能像放 PPT 一样逐页看（Esc 或「退出放映」返回长滚动） */}
+      {presenting ? (
+        <div
+          className="plan-present-overlay"
+          role="dialog"
+          aria-label="方案放映"
+          style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#0b0c0e', overflowY: 'auto', padding: 12 }}
+        >
+          <div style={{ maxWidth: 1400, margin: '0 auto' }}>
+            <PlanInteractiveViewer pages={shown.pages} slidePlan={slidePlan} t={t} demo={null} title={plan.title} onClose={stopPresent} />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

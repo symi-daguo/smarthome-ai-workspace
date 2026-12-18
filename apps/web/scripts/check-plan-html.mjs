@@ -36,7 +36,7 @@ registerHooks({
 });
 
 const { buildPlanHtml, escapeHtml, PLAN_HTML_BUDGET_BYTES } = await import('../src/lib/planHtml.ts');
-const { PAGE_IMAGE, resolvePageImage } = await import('../src/data/planThemes.ts');
+const { PAGE_IMAGE, PLAN_THEMES, planTheme, resolvePageImage } = await import('../src/data/planThemes.ts');
 
 let pass = 0;
 let fail = 0;
@@ -176,6 +176,75 @@ check('没有演示数据时页数完整', (noDemo.html.match(/data-page-index="
 
 // 页型配图占位常量存在（保证 imageMap 真的取到了 URL，而不是空跑）
 check('页型配图常量可被离线件使用（cover 有兜底图）', Boolean(PAGE_IMAGE.cover) && Object.keys(imageMap(TINY)).length > 0);
+
+// —— 8. 户型页：合成图 + 编号清单（1.7.15） ——
+// 改前离线件的户型页一张图都没有：客户单独收到这份文件时，
+// 「每一台设备装在哪」那页只剩一段文字，等于交付件缺了最关键的一张图。
+const fpPage = { type: 'floorplan', heading: '户型与设备点位', subtitle: '', body: '以您家的实际户型为底图。', bullets: [], narration: '' };
+const qPage = { type: 'quote', heading: '设备清单与报价', subtitle: '第 1 / 1 页 · 共 2 种设备 · 3 台', body: '下表是本方案实际选用的设备。', bullets: [], narration: '', quote: '每一台设备都对得上号' };
+const qsum = {
+  items: [
+    { name: '智能门锁', category: 'lock', qty: 1, unitPrice: 2980, subtotal: 2980 },
+    { name: '筒灯', category: 'light', qty: 2, unitPrice: 180, subtotal: 360 },
+  ],
+  total: 3340, deviceCount: 3, kindCount: 2, installRate: 20, installFee: 668, grandTotal: 4008,
+};
+const catLabel = (k) => (k === 'lock' ? '智能门锁' : k === 'light' ? '灯光' : k);
+const fpInput = {
+  mainDataUrl: TINY,
+  mainLabel: '客户户型 · 设备点位图',
+  points: [
+    { name: '客厅筒灯一', category: 'light', room: '客厅' },
+    { name: '入户门锁', category: 'lock' },
+  ],
+  numbered: true,
+};
+const rich = buildPlanHtml({
+  title: '户型与报价验证',
+  pages: [...pages, fpPage, qPage],
+  images: imageMap(TINY),
+  style: 'C',
+  floorplan: fpInput,
+  quote: qsum,
+  categoryLabel: catLabel,
+});
+const richHtml = rich.html;
+check('户型页内联了合成图（data URL，不是外链）', (richHtml.match(/data-floorplan-img/g) ?? []).length === 1);
+check('户型页图注与图上内容一致', richHtml.includes('客户户型 · 设备点位图'));
+check('户型页列编号清单（2 台设备 2 条）', (richHtml.match(/<li><b>/g) ?? []).length === 2, String((richHtml.match(/<li><b>/g) ?? []).length));
+check('户型页编号清单带房间与品类', richHtml.includes('客厅') && richHtml.includes('智能门锁'));
+check('户型页清单不丢设备（按点位全量转页，最多 9 条/页）', !richHtml.includes('续下页 · 还有'));
+
+// —— 9. 报价页：明细表 + 合计（1.7.15） ——
+// 改前报价页只有标题 + 一张餐桌照 —— 客户拿到的文件里没有「买了哪几台、各多少钱」。
+const bodyRows = richHtml.slice(richHtml.indexOf('<table class="quote">'), richHtml.indexOf('</table>'));
+check('报价页有明细表（2 行数据 + 1 行表头）', (bodyRows.match(/<tr>/g) ?? []).length === 3, String((bodyRows.match(/<tr>/g) ?? []).length));
+check('报价表头与预览/PPTX 同列次序', ['序号', '设备名称', '品类', '数量', '参考单价', '小计'].every((h) => bodyRows.includes(h)));
+check('报价明细合计正确（2,980 + 360）', bodyRows.includes('¥2,980') && bodyRows.includes('¥360'));
+check('报价页给整包合计与安装调试（¥4,008 / 20%）', richHtml.includes('¥4,008') && richHtml.includes('安装调试 20%'));
+check('没有报价数据时给出明确说明（不是空表）', buildPlanHtml({ title: '无报价', pages: [qPage], quote: null }).html.includes('本套方案未产生设备报价'));
+
+// 户型图没内联时要说清楚（客户拿到的是「没有户型图」的文件，不能静默）
+const noFpImg = buildPlanHtml({ title: '缺图', pages: [fpPage], floorplan: { ...fpInput, mainDataUrl: null } });
+check('户型图缺失时写入交付说明', noFpImg.notices.some((n) => n.includes('户型页配图未能内联')), noFpImg.notices.join(' / '));
+check('户型图缺失时页面仍在（页数不少）', (noFpImg.html.match(/data-page-index="/g) ?? []).length === 1);
+
+// —— 10. 主题：11 套风格的导出色必须互不相同（1.7.15） ——
+// 改前 6 个色值写死在样式里，A~K 导出的文件逐字相同。
+const accentOf = (style) => {
+  const html = buildPlanHtml({ title: 't', pages: [page('cover')], style }).html;
+  return (/--accent:([^;]+);/.exec(html) ?? [])[1] ?? '';
+};
+const accents = PLAN_THEMES.map((t) => accentOf(t.key));
+check('11 套主题都注入了强调色', accents.every(Boolean), accents.join(','));
+check('11 套主题的强调色互不相同', new Set(accents).size === PLAN_THEMES.length, `${new Set(accents).size} / ${PLAN_THEMES.length}`);
+check('离线件不再写死暖咖色（#B07A4A 只出现在主题变量里）',
+  (buildPlanHtml({ title: 't', pages: [page('cover')], style: 'E' }).html.match(/#B07A4A/gi) ?? []).length === 0);
+const darkHtml = buildPlanHtml({ title: 't', pages: [page('cover')], style: 'I' }).html;
+const lightHtml = buildPlanHtml({ title: 't', pages: [page('cover')], style: 'A' }).html;
+check('深色主题页面底色与浅色主题不同（不是白底压深字）', planTheme('I').dark && darkHtml.includes(`--bg:${planTheme('I').bg};`) && lightHtml.includes(`--bg:${planTheme('A').bg};`));
+check('强调色上的文字色按主题明暗翻转', darkHtml.includes(`--on-accent:${planTheme('I').bg}`) && lightHtml.includes('--on-accent:#ffffff'));
+check('未传 style 时回落 A 套主题（老调用方行为不变）', accentOf(null) === planTheme('A').accent, accentOf(null));
 
 console.log(`\n小计: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

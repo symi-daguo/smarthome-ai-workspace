@@ -75,6 +75,16 @@ import { cardShadow, cardShadowSoft } from './planShadow';
 const FONT = FONT_PPTX;
 
 /**
+ * 正文文本框一律带 `fit: 'shrink'`（PowerPoint 的「溢出时缩排文字」）。
+ *
+ * 为什么必须有：文本框高度是版式常量（比如需求页正文 1.35in），
+ * 而模型写的正文长度不可控 —— 188 字的实测里，文字排到约 1.9in，
+ * 向下越出文本框。PPTX 渲染出来不算坏页（下方还有留白兜着），
+ * 但客户一旦在 PowerPoint / WPS 里改一个字触发重排，越界就会压到下面的卡片。
+ * 让文本框自己缩字号，长文案就落在框内，版式不再靠「刚好没压上」的运气。
+ */
+
+/**
  * 取图片的 dataURL。
  *
  * 三个坑都在这里，缺一个就是「导出没反应」：
@@ -508,7 +518,7 @@ function brandSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
   const leftW = colW - imgW - 0.4;
   folio(slide, p, i, t, MX, 0.5, leftW);
   claim(slide, p, t, MX, 1.12, leftW, 0.9, 21);
-  slide.addText(p.body, { x: MX, y: 2.15, w: leftW, h: 1.35, fontSize: 11, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', margin: 0 });
+  slide.addText(p.body, { x: MX, y: 2.15, w: leftW, h: 1.35, fontSize: 11, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', fit: 'shrink', margin: 0 });
   // 2×2 数据卡
   const cards = p.bullets.slice(0, 4);
   const cw = (leftW - 0.24) / 2;
@@ -518,7 +528,7 @@ function brandSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
     slide.addShape('roundRect', { x, y, w: cw, h: 1.28, fill: { color: hex(t.surface) }, line: { color: lighten(t.accent, 0.85), width: 0.5 }, rectRadius: 0.08, shadow: cardShadow() });
     const [head, ...rest] = b.split(/[：|｜]/);
     slide.addText(head, { x: x + 0.16, y: y + 0.12, w: cw - 0.32, h: 0.32, fontSize: 12, bold: true, color: hex(t.accent), fontFace: FONT, margin: 0, wrap: false });
-    slide.addText(rest.join(' '), { x: x + 0.16, y: y + 0.48, w: cw - 0.32, h: 0.68, fontSize: 9, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.25, valign: 'top', margin: 0 });
+    slide.addText(rest.join(' '), { x: x + 0.16, y: y + 0.48, w: cw - 0.32, h: 0.68, fontSize: 9, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.25, valign: 'top', fit: 'shrink', margin: 0 });
   });
   quoteBar(slide, p, t, MX, 6.42, leftW);
   // 页脚落在 H-0.3 = 7.2 之内（此前 6.98 + 0.24 = 7.22，超出安全边距 0.02）
@@ -550,7 +560,7 @@ function layoutSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanF
   const w = W - MX - x;
   folio(slide, p, i, t, x, 0.5, w);
   claim(slide, p, t, x, 1.12, w, 0.62, 20);
-  slide.addText(p.body, { x, y: 1.82, w, h: 0.95, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.45, valign: 'top', margin: 0 });
+  slide.addText(p.body, { x, y: 1.82, w, h: 0.95, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.45, valign: 'top', fit: 'shrink', margin: 0 });
   const bullets = p.bullets.slice(0, 6);
   const ch = Math.min(0.62, 3.0 / Math.max(bullets.length, 1));
   bullets.forEach((b, bi) => pointCard(slide, b, bi + 1, x, 2.9 + bi * (ch + 0.1), w, ch, t));
@@ -571,7 +581,7 @@ function needsSlide(slide: PptxGenJS.Slide, p: PlanPage, plan: PlanForExport, t:
   );
   const y0 = bandH + 0.35;
   const leftW = 3.6;
-  slide.addText(p.body, { x: MX, y: y0, w: leftW, h: 2.2, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.55, valign: 'top', margin: 0 });
+  slide.addText(p.body, { x: MX, y: y0, w: leftW, h: 2.2, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.55, valign: 'top', fit: 'shrink', margin: 0 });
   quoteBar(slide, p, t, MX, 5.75, leftW);
   footer(slide, plan, t, MX, 6.9, leftW);
   const x = MX + leftW + 0.4;
@@ -587,7 +597,7 @@ function ecosystemSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: Pl
   const leftW = colW - imgW - 0.4;
   folio(slide, p, i, t, MX, 0.5, leftW);
   claim(slide, p, t, MX, 1.12, leftW, 0.62, 20);
-  slide.addText(p.body, { x: MX, y: 1.85, w: leftW, h: 1.5, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', margin: 0 });
+  slide.addText(p.body, { x: MX, y: 1.85, w: leftW, h: 1.5, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', fit: 'shrink', margin: 0 });
   imagePanel(slide, img, W - MX - imgW, 0.5, imgW, 2.9, t, '智能中枢实景');
   // 底部生态卡横排
   const cards = p.bullets.slice(0, 5);
@@ -616,7 +626,7 @@ function sceneSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
   const x = imgW + 0.45;
   const w = W - x - MX;
   folio(slide, p, i, t, x, 0.5, w);
-  slide.addText(p.body, { x, y: 1.15, w, h: 1.0, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', margin: 0 });
+  slide.addText(p.body, { x, y: 1.15, w, h: 1.0, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', fit: 'shrink', margin: 0 });
   const bullets = p.bullets.slice(0, 5);
   const ch = Math.min(0.66, 3.3 / Math.max(bullets.length, 1));
   bullets.forEach((b, bi) => pointCard(slide, b, bi + 1, x, 2.3 + bi * (ch + 0.12), w, ch, t));
@@ -670,7 +680,7 @@ function floorplanSlide(
   const rowGap = 0.05;
   folio(slide, p, i, t, x, 0.5, rightW, false, copy.typeLabel);
   claim(slide, p, t, x, 1.05, rightW, 0.9, 19);
-  slide.addText(p.body, { x, y: 2.05, w: rightW, h: 1.05, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.55, valign: 'top', margin: 0 });
+  slide.addText(p.body, { x, y: 2.05, w: rightW, h: 1.05, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.55, valign: 'top', fit: 'shrink', margin: 0 });
 
   if (numbered) {
     // —— 编号点位清单：编号与图上徽章严格一致（都是 idx+1）——
@@ -749,7 +759,7 @@ function floorplanSlide(
   // 左侧图区
   const boxW = x - 0.4;
   const boxH = H - 0.9;
-  if (tpl === 'compare' && leftImage && rightImage) {
+  if (tpl === 'compare' && leftImage) {
     /**
      * 原图对照：左客户原图、右 AI 精装修效果图，中间留缝。
      * 两张都**不叠点位**（AI 图是模型重画的，叠上去必然错位），
@@ -757,6 +767,11 @@ function floorplanSlide(
      *
      * 每张图按**自己的原比例 contain** 摆放：不拉伸变形，也不裁掉
      * 客户户型图两侧的墙体 —— 那正是「这是您家户型」的关键信息。
+     *
+     * **效果图缺失时右栏回落成客户原图**（1.7.15）：1.7.14 之前这种情况会
+     * 整段跳过、只画一张图，而同一页的分栏标签与正文仍在说「右边是效果参考」；
+     * 分享页那边是画两张（右栏标「暂无 AI 精装修效果图」）。两边说法不一致，
+     * 客户在 PPT 里看到的和分享页看到的不是同一页。
      */
     const halfW = (boxW - 0.12) / 2;
     const place = (pic: { data: string; ratio: number }, x0: number): void => {
@@ -767,7 +782,7 @@ function floorplanSlide(
       slide.addImage({ data: pic.data, x: x0 + (halfW - dw) / 2, y: 0.45 + (boxH - dh) / 2, w: dw, h: dh });
     };
     place(leftImage, 0);
-    place(rightImage, halfW + 0.12);
+    place(rightImage ?? leftImage, halfW + 0.12);
     slide.addText(COMPARE_LEFT_LABEL, { x: 0.1, y: H - 0.75, w: halfW - 0.2, h: 0.32, fontSize: 9, bold: true, color: 'FFFFFF', fill: { color: '0F0A05', transparency: 40 }, fontFace: FONT, valign: 'middle', margin: 0 });
     slide.addText(images.compareRightLabel, { x: halfW + 0.22, y: H - 0.75, w: halfW - 0.2, h: 0.32, fontSize: 9, bold: true, color: 'FFFFFF', fill: { color: '0F0A05', transparency: 40 }, fontFace: FONT, valign: 'middle', margin: 0 });
     return;
@@ -807,7 +822,7 @@ function budgetSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanF
   bannerPanel(slide, img, BANNER_X, BANNER_Y, BANNER_W, BANNER_H, t, '门店实景');
   folio(slide, p, i, t, MX, CONTENT_TOP, leftW);
   claim(slide, p, t, MX, CONTENT_TOP + 0.54, leftW, 0.82, 20);
-  slide.addText(p.body, { x: MX, y: CONTENT_TOP + 1.42, w: leftW, h: 2.4, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.55, valign: 'top', margin: 0 });
+  slide.addText(p.body, { x: MX, y: CONTENT_TOP + 1.42, w: leftW, h: 2.4, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.55, valign: 'top', fit: 'shrink', margin: 0 });
   quoteBar(slide, p, t, MX, 5.6, leftW);
   footer(slide, plan, t, MX, 6.85, leftW);
   // 右：阴影面板 + 原生可编辑条形图
@@ -881,7 +896,7 @@ function quoteSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
   bannerPanel(slide, img, BANNER_X, BANNER_Y, BANNER_W, BANNER_H, t, '门店实景');
   folio(slide, p, i, t, MX, CONTENT_TOP, fullW);
   claim(slide, p, t, MX, CONTENT_TOP + 0.52, 8.2, 0.5, 20);
-  slide.addText(p.body, { x: MX, y: CONTENT_TOP + 1.08, w: 8.2, h: 0.5, fontSize: 10, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', margin: 0 });
+  slide.addText(p.body, { x: MX, y: CONTENT_TOP + 1.08, w: 8.2, h: 0.5, fontSize: 10, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', fit: 'shrink', margin: 0 });
 
   // 右上合计卡：整页的锚点数字
   const cardX = MX + 8.62;
@@ -997,7 +1012,7 @@ function deliverySlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: Pla
   const leftW = colW - imgW - 0.4;
   folio(slide, p, i, t, MX, 0.5, leftW);
   claim(slide, p, t, MX, 1.12, leftW, 0.62, 20);
-  slide.addText(p.body, { x: MX, y: 1.85, w: leftW, h: 1.15, fontSize: 10, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.45, valign: 'top', margin: 0 });
+  slide.addText(p.body, { x: MX, y: 1.85, w: leftW, h: 1.15, fontSize: 10, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.45, valign: 'top', fit: 'shrink', margin: 0 });
   imagePanel(slide, img, W - MX - imgW, 0.5, imgW, 2.45, t);
   const stages = parseStages(p.bullets);
   if (stages) {

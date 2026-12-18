@@ -1,14 +1,14 @@
 import { catMeta } from '../lib/pointOverlay';
 import { PAGE_TYPE_LABEL, resolvePageImage, imgFilter, imgPosition, imgSize, CARD_SHADOW, CARD_SHADOW_SOFT, type PlanPage, type PlanTheme } from '../data/planThemes';
 import type { CSSProperties, ReactNode } from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { compositePoints, COMPOSITE_WIDTH, type PointLike } from '../lib/pointOverlay';
 import { customerText } from '../lib/planSanitize';
 import { floorplanTemplate, markerTemplate, floorplanImages, floorplanPageCopy, COMPARE_LEFT_LABEL } from '../data/planTemplates';
 import { POINT_ROWS_PER_PAGE, QUOTE_ROWS_PER_PAGE, deliverPointCount, type QuoteSummary } from '../lib/planPages';
 import { parseBudget, parseStages, fmt } from '../lib/planText';
 
-interface SlidePlan {
+export interface SlidePlan {
   store: string;
   /** 客户户型平面图（点位编辑器挂接；空间动线页优先用它+点位叠加） */
   floorplanUrl?: string | null;
@@ -69,7 +69,7 @@ function pageImage(page: PlanPage): string {
  * 口径全部来自 `floorplanImages`（data/planTemplates.ts）——
  * 与 PPTX 导出共用同一份，模版三选一不再各写一遍。
  */
-function useFloorplanVisual(plan: SlidePlan): { src: string; label: string; fit: 'cover' | 'contain' } {
+export function useFloorplanVisual(plan: SlidePlan): { src: string; label: string; fit: 'cover' | 'contain' } {
   /**
    * 底图是**客户原图**。
    *
@@ -283,6 +283,118 @@ function ImagePanel({ src, t, caption, style, label, overlay, fit }: { src: stri
         </div>
       ) : null}
       <div style={{ position: 'absolute', inset: 0, border: `1px solid ${t.accent}33`, borderRadius: '1.6cqw' }} />
+    </div>
+  );
+}
+
+/**
+ * 户型点位舞台（客户侧可点热区，1.7.15）。
+ *
+ * 为什么另做一个而不是直接给 ImagePanel 加 onClick：
+ * 点位坐标是归一化的（0~1），而 `object-fit: cover` 会把图裁掉一部分 ——
+ * 直接把百分比铺在容器上，点位就会偏离实际位置（点位图错位比没有图更糟）。
+ * 这里用 `contain` 摆放并**实测**图片的自然尺寸与容器尺寸，
+ * 把归一化坐标换到图片实际占的那块矩形上：图不被裁，坐标也不会漂。
+ *
+ * 热区是透明的（不画圈）：图上已经有合成好的编号徽章，
+ * 再画一层可见标记会与徽章错位，反而让人以为是两套点位。
+ * 点中后弹出名称 / 房间 / 品类的浮层 —— 客户能看清「这一台到底是什么」。
+ */
+function PlanPointStage({ src, label, t, points }: { src: string; label: string; t: PlanTheme; points: NonNullable<SlidePlan['layoutPoints']> }): ReactNode {
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [active, setActive] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const sync = (): void => setSize({ w: el.clientWidth, h: el.clientHeight });
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  /** contain 摆放后图片实际占的矩形（相对容器左上角） */
+  const rect = useMemo(() => {
+    if (!natural || !size.w || !size.h) return null;
+    const scale = Math.min(size.w / natural.w, size.h / natural.h);
+    const w = natural.w * scale;
+    const h = natural.h * scale;
+    return { x0: (size.w - w) / 2, y0: (size.h - h) / 2, w, h };
+  }, [natural, size]);
+
+  const tip = rect && active !== null ? { ...rect, pt: points[active], index: active } : null;
+  const pinStyle = { fontSize: 'clamp(6px,1.1cqw,10px)' };
+
+  return (
+    <div ref={boxRef} style={{ position: 'relative', flex: 1, minWidth: 0, borderRadius: '1.6cqw', overflow: 'hidden', background: '#fff', boxShadow: CARD_SHADOW }}>
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          data-point-stage
+          onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+          style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }}
+        />
+      ) : null}
+      {rect ? points.map((pt, i) => (
+        <button
+          key={`${pt.name}-${i}`}
+          type="button"
+          data-point-hotspot={i + 1}
+          aria-label={`${pt.name}，${catMeta(pt.category).label}`}
+          aria-pressed={active === i}
+          onClick={() => setActive(active === i ? null : i)}
+          style={{
+            position: 'absolute',
+            left: rect.x0 + Math.max(0, Math.min(1, pt.x)) * rect.w,
+            top: rect.y0 + Math.max(0, Math.min(1, pt.y)) * rect.h,
+            transform: 'translate(-50%,-50%)',
+            width: '3.4cqw',
+            height: '3.4cqw',
+            minWidth: 22,
+            minHeight: 22,
+            padding: 0,
+            border: 'none',
+            borderRadius: '50%',
+            background: 'transparent',
+            cursor: 'pointer',
+          }}
+        />
+      )) : null}
+      {tip ? (
+        <div
+          role="tooltip"
+          style={{
+            position: 'absolute',
+            left: tip.x0 + tip.pt.x * tip.w,
+            top: tip.y0 + tip.pt.y * tip.h,
+            transform: `translate(${tip.x0 + tip.pt.x * tip.w > size.w * 0.62 ? 'calc(-100% - 12px)' : '12px'}, -50%)`,
+            maxWidth: '30cqw',
+            background: t.surface,
+            color: t.text,
+            borderRadius: '1cqw',
+            padding: '0.9cqw 1.3cqw',
+            boxShadow: CARD_SHADOW,
+            border: `1px solid ${t.accent}44`,
+            zIndex: 3,
+          }}
+        >
+          <div style={{ ...pinStyle, fontWeight: 800 }}>{`${tip.index + 1}. ${tip.pt.name}`}</div>
+          <div style={{ ...pinStyle, color: t.sub, marginTop: '0.35cqw' }}>
+            {[tip.pt.room, catMeta(tip.pt.category).label].filter(Boolean).join(' · ')}
+          </div>
+        </div>
+      ) : null}
+      {label ? (
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '2.2cqw 2cqw 1.4cqw', background: 'linear-gradient(transparent, rgba(15,10,5,.72))', display: 'flex', justifyContent: 'space-between', gap: '1cqw' }}>
+          <span style={{ fontSize: 'clamp(6px,1.5cqw,13px)', fontWeight: 800, color: '#fff', letterSpacing: '0.05em' }}>{label}</span>
+          <span style={{ fontSize: 'clamp(5px,1.1cqw,10px)', color: '#ffffffcc' }}>点图上标记看设备</span>
+        </div>
+      ) : null}
+      <div style={{ position: 'absolute', inset: 0, border: `1px solid ${t.accent}33`, borderRadius: '1.6cqw', pointerEvents: 'none' }} />
     </div>
   );
 }
@@ -783,13 +895,17 @@ function FloorplanSlide({ page, index, plan, t, listNo = 0 }: { page: PlanPage; 
               />
             </>
           ) : (
-            <ImagePanel
-              src={src}
-              t={t}
-              label={label}
-              fit={fit}
-              style={{ flex: 1, minWidth: 0 }}
-            />
+            numbered && points.length > 0 ? (
+              <PlanPointStage src={src} label={label} t={t} points={points} />
+            ) : (
+              <ImagePanel
+                src={src}
+                t={t}
+                label={label}
+                fit={fit}
+                style={{ flex: 1, minWidth: 0 }}
+              />
+            )
           )}
           <div style={{ width: '30%', flex: 'none', display: 'flex', flexDirection: 'column' }}>
             <Folio page={page} index={index} t={t} label={floorplanPageCopy(fpTpl).typeLabel} />

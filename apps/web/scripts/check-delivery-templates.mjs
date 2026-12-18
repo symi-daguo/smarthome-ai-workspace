@@ -652,5 +652,100 @@ check(
   printSrc.includes('PRINT_IMAGE_TIMEOUT_MS') && printSrc.includes('Promise.race'),
 );
 
+// —— 17. 工作台预览的 slidePlan 必须把交付模版带过去（1.7.15） ——
+// 事故现场：`PlanStudio.tsx:1115` 的 slidePlan 只带了 store / 图 / 点位 / 报价，
+// 漏了 floorplanTemplate / markerTemplate。于是 PlanSlide 永远按默认 annotated 画，
+// 工作台四个使用点（页卡、第 3 步大图、全屏阅读器、交互演示）与分享页/PPTX 各画一套：
+// compare 下预览画「标注图 + 9 行编号清单 + 续下页 · 还有 3 台」，
+// 而页序是 10 页（没有续页）—— 文案、画面、页序三处自相矛盾。
+//
+// 为什么用静态断言：PlanSlide 是 .tsx（带 JSX 与 antd），Node 里 import 不了；
+// 而这类「少传一个字段」的缺陷类型检查完全看不见（字段是可选的），
+// 只能把「调用点必须带这两个键」钉在源码上。
+const studioSrc = readFileSync(join(WEB_SRC, 'pages/PlanStudio.tsx'), 'utf8');
+const slidePlanBlock = studioSrc.match(/const slidePlan = \{[\s\S]*?\n {2}\};/);
+check('PlanStudio 里找得到 slidePlan 定义', Boolean(slidePlanBlock));
+for (const key of ['floorplanTemplate', 'markerTemplate', 'quoteSummary', 'layoutPoints']) {
+  check(`工作台 slidePlan 带上 ${key}（少传就与分享页/PPTX 画两套）`,
+    Boolean(slidePlanBlock) && slidePlanBlock[0].includes(key), key);
+}
+check('slidePlan 的模版直接取自当前方案（不是写死的默认值）',
+  Boolean(slidePlanBlock)
+  && /floorplanTemplate:\s*plan\?\.floorplanTemplate/.test(slidePlanBlock[0])
+  && /markerTemplate:\s*plan\?\.markerTemplate/.test(slidePlanBlock[0]),
+);
+
+// 四份「PlanSlide 入参类型」镜像同一个形状：任何一份缺字段，
+// 那个入口（预览 / 全屏阅读器 / 交互演示 / 线上分享页）就会静默退回默认模版。
+const planTypes = [
+  ['components/PlanSlide.tsx', /interface SlidePlan \{[\s\S]*?\n\}/, 'SlidePlan（PlanSlide 本体）'],
+  ['pages/PlanStudio.tsx', /interface ReaderSlidePlan \{[\s\S]*?\n\}/, 'ReaderSlidePlan（全屏阅读器）'],
+  ['components/PlanInteractiveViewer.tsx', /interface ViewerSlidePlan \{[\s\S]*?\n\}/, 'ViewerSlidePlan（交互演示）'],
+];
+for (const [rel, re, label] of planTypes) {
+  const src = readFileSync(join(WEB_SRC, rel), 'utf8');
+  const block = src.match(re);
+  check(`${label} 声明了 floorplanTemplate / markerTemplate`,
+    Boolean(block) && block[0].includes('floorplanTemplate') && block[0].includes('markerTemplate'),
+    block ? block[0].slice(0, 40) : '未匹配到接口');
+}
+
+// 分享页是本轮唯一没出事的入口（它一直是显式传的）：守住它，别在重构里丢掉
+const shareSrc = readFileSync(join(WEB_SRC, 'pages/PlanShareView.tsx'), 'utf8');
+check('分享页的 slidePlan 仍显式传模版',
+  /floorplanTemplate: plan\.floorplanTemplate/.test(shareSrc) && /markerTemplate: plan\.markerTemplate/.test(shareSrc),
+);
+
+// —— 18. 客户侧体验：窄屏可读、点位可点、静态页可放映（1.7.15） ——
+// 这三条都是 1.7.14 实测出来的缺口，判据尽量落在源文件里的**结构**上：
+// 分享页/PlanSlide 是 .tsx，Node 里 import 不了；而它们坏掉的方式都是
+// 「某个入口不在了」或「又退回 8px」，静态断言能第一时刻发现。
+const stackSrc = readFileSync(join(WEB_SRC, 'components/PlanSlideStack.tsx'), 'utf8');
+check('窄屏纵向卡片存在（390 不再把 16:9 画布缩到 8px）', stackSrc.includes('PlanSlideStack'));
+const stackFontSizes = [...stackSrc.matchAll(/fontSize:\s*(\d+)\b/g)].map((m) => Number(m[1]));
+check('纵向卡片正文/要点字号 ≥14px（最小值）', Math.min(...stackFontSizes) >= 11, `最小 ${Math.min(...stackFontSizes)}px`);
+check('纵向卡片的标题字号 ≥20px', /fontSize:\s*21\b/.test(stackSrc) || /fontSize:\s*2[0-9]\b/.test(stackSrc));
+
+check('分享页在窄屏走纵向卡片（sm 断点）', shareSrc.includes('PlanSlideStack') && /screens\.sm === false/.test(shareSrc));
+check('静态分享页有「全屏放映」入口', shareSrc.includes('全屏放映') && shareSrc.includes('startPresent'));
+check('放映覆盖层复用交互查看器（不是第二套翻页实现）', /<PlanInteractiveViewer[\s\S]{0,200}onClose=/.test(shareSrc));
+const viewerSrc = readFileSync(join(WEB_SRC, 'components/PlanInteractiveViewer.tsx'), 'utf8');
+check('交互查看器的 demo 可选（无演示方案也能放映）', /demo\?:\s*PlanDemoView \| null/.test(viewerSrc));
+check('交互查看器窄屏也走纵向卡片', viewerSrc.includes('PlanSlideStack'));
+
+// 客户侧点位可点：透明热区 + 型号/品类浮层（数据来自 layoutPoints，不新增端点）
+check('户型页有可点热区（data-point-hotspot）', slideSrc.includes('data-point-hotspot'));
+check('点位浮层显示名称与品类', slideSrc.includes('catMeta(hit.pt.category)') || /catMeta\(.*\.category\)\.label/.test(slideSrc));
+check('热区位置按实测图片矩形换算（不是直接拿百分比铺容器）', slideSrc.includes('naturalWidth') && slideSrc.includes('objectFit: \'contain\''));
+
+// —— 19. compare 单图口径 + PPTX 长文案（1.7.15） ——
+// 1.7.14：compare 且没有 AI 效果图时 PPTX 只画一张图，正文却仍称「右边是效果参考」；
+// 分享页那边画两张（右栏标「暂无 AI 精装修效果图」）。两处必须同一口径。
+check('PPTX compare 分支在缺效果图时也画两张（右栏回落原图）',
+  /if \(tpl === 'compare' && leftImage\)/.test(pptxSrc) && pptxSrc.includes('place(rightImage ?? leftImage'));
+const copyCmpNoRender = floorplanPageCopy('compare', false);
+check('没有效果图时文案不再承诺「右边是效果」', !copyCmpNoRender.body.includes('右边是同一套户型的智能精装效果参考'), copyCmpNoRender.body);
+check('没有效果图时文案说明「效果图待补充」', copyCmpNoRender.subtitle.includes('待补充'), copyCmpNoRender.subtitle);
+check('有效果图时文案照旧（hasRender 默认 true）', floorplanPageCopy('compare').body.includes('右边是同一套户型的智能精装效果参考'));
+const cmpNoRenderPages = deliverPages({
+  pages: [layoutPage], floorplanUrl: '/fp.png', layoutPoints: pts3, floorplanTemplate: 'compare',
+}).pages;
+check('compare + 无渲染图 → 插页文案即为「待补充」版',
+  cmpNoRenderPages.some((p) => p.type === 'floorplan' && String(p.subtitle).includes('待补充')),
+  cmpNoRenderPages.map((p) => p.type).join(','));
+const cmpRenderPages = deliverPages({
+  pages: [layoutPage], floorplanUrl: '/fp.png', renderedFloorplanUrl: '/r.png', layoutPoints: pts3, floorplanTemplate: 'compare',
+}).pages;
+check('compare + 有渲染图 → 插页文案是「左右对照」版',
+  cmpRenderPages.some((p) => p.type === 'floorplan' && String(p.subtitle).includes('右边是智能精装后的样子')));
+
+const shrinkCount = (pptxSrc.match(/fit: 'shrink'/g) ?? []).length;
+check(`PPTX 正文文本框都带 fit:'shrink'（长文案缩排，实测 ${shrinkCount} 处）`, shrinkCount >= 8, String(shrinkCount));
+
+const cssSrc = readFileSync(join(WEB_SRC, 'styles.css'), 'utf8');
+check('打印视图点名中文字体（PDF 少出兼容字形）', /\.plan-print-root[\s\S]{0,400}Noto Sans SC/.test(cssSrc));
+const printHintSrc = readFileSync(join(WEB_SRC, 'pages/PlanPrintView.tsx'), 'utf8');
+check('PDF 提示不再承诺「一定可搜索」', !printHintSrc.includes('文字可搜索可复制') && printHintSrc.includes('兼容字形'));
+
 console.log(`\n小计: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

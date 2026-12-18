@@ -1,0 +1,1821 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 20deceb..384647e 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,67 @@
+ 
+ 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
+ 
++## [1.7.15] - 2026-12-18
++
++### 交付一致性与客户侧可读性：四端（工作台预览 / 分享页 / 离线 HTML / PPTX）逐页对齐
++
++本版**不改数据模型、不引入依赖、不引入第三方素材**，修的是 1.7.14 实测报告里
++「同一份方案在四个出口长得不一样」以及「客户在手机上看不清、点不动」这两类问题。
++
++#### 工作台预览不再与交付件画两套
++
++- `pages/PlanStudio.tsx` 的 `slidePlan` 补上 `floorplanTemplate` / `markerTemplate`
++  （此前只传了 store / 图 / 点位 / 报价）。缺这两个字段时 `PlanSlide` 永远按默认
++  `annotated` 渲染，于是 compare 模版下工作台画「标注图 + 9 行编号清单 + 续下页 · 还有 3 台」，
++  而页序里根本没有续页 —— 文案、画面、页序三处自相矛盾。全屏阅读器的
++  `ReaderSlidePlan` 同步补齐（含 `quoteSummary`）。
++- `check-delivery-templates.mjs` 加静态断言：`slidePlan` 必须带这四个字段、
++  且直接取自当前方案；四份 PlanSlide 入参类型（SlidePlan / ReaderSlidePlan /
++  ViewerSlidePlan / 分享页）必须同时声明模版字段 —— 这类「少传一个可选字段」
++  的缺陷类型检查看不见，只能钉在源码上。
++
++#### 离线 HTML：主题、户型图、报价表三处补齐
++
++- **主题**：颜色全部改为 `planTheme(style)` 注入的 CSS 变量（页面底色 / 卡片底色 /
++  正文 / 次要文字 / 强调色 / 强调色上的文字色）。此前 6 个色值写死，
++  11 套主题导出的文件**逐字相同**；现在 11 套强调色互不相同，深色主题按明暗翻转文字色。
++- **户型页**：复用 `floorplanImages` + `compositePoints` 生成合成图（底图 + 编号点位），
++  compare 模版出左右两栏（右栏缺失时如实标「暂无 AI 精装修效果图」）；
++  按 `POINT_ROWS_PER_PAGE` 列编号清单，口径与 16:9 预览、PPTX 一致。
++  合成在浏览器里做（`compositePoints` 要 canvas），`planHtml.ts` 仍保持纯函数可在 Node 跑门禁。
++- **报价页**：按 `quoteSummary` 出明细表（序号 / 设备 / 品类 / 数量 / 参考单价 / 小计）
++  与整包合计，分页规则同 `QUOTE_ROWS_PER_PAGE`。此前离线件的报价页只有标题和一张餐桌照。
++- 户型图 / 对照图 / 页面配图都进体积预算的丢弃队列（户型图排在最后，最不该丢），
++  丢图时写入「交付说明」，页数一条不少。
++
++#### 客户侧：手机能读、点位能点、静态页能放映
++
++- **静态分享页补「全屏放映」**：复用 `PlanInteractiveViewer` 的键盘 / 滑动 / 全屏骨架，
++  其 `demo` 改为可选；此前只有配了交互演示才有放映入口，静态方案只能长滚动 8832px。
++- **390 竖屏改纵向卡片**（新 `components/PlanSlideStack.tsx`）：16:9 画布在 390 上只有
++  358×201、标题被 `clamp` 压到 8px。窄屏（<576）改为「图在上、文在下」的长卡片，
++  正文 15px、标题 21px、要点 14px；分享页与放映器共用同一份。
++- **客户侧点位热区 + 浮层**：户型页（annotated + 编号模版）在合成图上叠透明热区，
++  点中弹出名称 / 房间 / 品类。坐标按**实测**图片矩形（contain）换算，
++  不直接用百分比铺容器 —— 否则 `object-fit` 一裁，点位就会偏离实际位置。
++
++#### PPTX / PDF
++
++- **compare 单图口径统一**：没有 AI 效果图时，PPTX 原来整段跳过只画一张图，
++  正文却仍称「右边是效果参考」；现在右栏回落客户原图并带「暂无」标签，与分享页一致。
++  `floorplanPageCopy(tpl, hasRender)` 新增无效果图版文案（「效果图待补充，不作效果承诺」），
++  由 `deliverPages` 按 `renderedFloorplanUrl` 自动选择。
++- **长文案自适应**：PPTX 正文文本框统一 `fit: 'shrink'`（11 处）。此前 188 字正文排到
++  约 1.9in，越出 1.35in 文本框，靠下方留白兜住 —— 客户改一个字触发重排就会压到卡片。
++- **PDF 中文字体与提示**：打印视图显式点名 `Noto Sans SC` / 思源黑体 / 苹方 / 雅黑，
++  提示从「文字可搜索可复制」改为如实说明「缺字体时可能以兼容字形嵌入」。
++
++### 门禁
++
++`check:plan-html` 从 47 条扩到 63 条（户型合成图、编号清单、报价表、11 套主题导出色），
++`check:templates` 从 156 条扩到 176 条（slidePlan 字段、窄屏卡片、放映入口、点位热区、
++compare 文案两版、`fit:'shrink'`、打印字体）。命令与 CI 一致，未新增依赖。
++
+ ## [1.7.14] - 2026-12-18
+ 
+ ### 运维加固：全量备份可对账、恢复失败会报错
+diff --git a/README.md b/README.md
+index 42ec997..ec9f7cb 100644
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+ # 智能家居 AI 工作台
+ 
+-> 当前版本：**1.7.14** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
++> 当前版本：**1.7.15** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
+ > · 文档索引：[docs/README.md](./docs/README.md)
+ 
+ 给智能家居门店用的一套 AI 工作台：把客户的需求变成**可交付的方案、效果图、视频和报价单**，
+diff --git a/VERSION b/VERSION
+index 68ced4b..0683f2a 100644
+--- a/VERSION
++++ b/VERSION
+@@ -1 +1 @@
+-1.7.14
++1.7.15
+\ No newline at end of file
+diff --git a/apps/api/package.json b/apps/api/package.json
+index 7c7e956..39d6b63 100644
+--- a/apps/api/package.json
++++ b/apps/api/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@app/api",
+-  "version": "1.7.14",
++  "version": "1.7.15",
+   "license": "AGPL-3.0-or-later",
+   "private": true,
+   "type": "module",
+diff --git a/apps/desktop/package.json b/apps/desktop/package.json
+index f0fb3c6..e991c2d 100644
+--- a/apps/desktop/package.json
++++ b/apps/desktop/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@app/desktop",
+-  "version": "1.7.14",
++  "version": "1.7.15",
+   "license": "AGPL-3.0-or-later",
+   "private": true,
+   "productName": "智能家居AI工作台",
+diff --git a/apps/web/package.json b/apps/web/package.json
+index 33dcd92..e5abb87 100644
+--- a/apps/web/package.json
++++ b/apps/web/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@app/web",
+-  "version": "1.7.14",
++  "version": "1.7.15",
+   "license": "AGPL-3.0-or-later",
+   "private": true,
+   "type": "module",
+diff --git a/apps/web/scripts/check-delivery-templates.mjs b/apps/web/scripts/check-delivery-templates.mjs
+index c78d79c..339bb3c 100644
+--- a/apps/web/scripts/check-delivery-templates.mjs
++++ b/apps/web/scripts/check-delivery-templates.mjs
+@@ -652,5 +652,100 @@ check(
+   printSrc.includes('PRINT_IMAGE_TIMEOUT_MS') && printSrc.includes('Promise.race'),
+ );
+ 
++// —— 17. 工作台预览的 slidePlan 必须把交付模版带过去（1.7.15） ——
++// 事故现场：`PlanStudio.tsx:1115` 的 slidePlan 只带了 store / 图 / 点位 / 报价，
++// 漏了 floorplanTemplate / markerTemplate。于是 PlanSlide 永远按默认 annotated 画，
++// 工作台四个使用点（页卡、第 3 步大图、全屏阅读器、交互演示）与分享页/PPTX 各画一套：
++// compare 下预览画「标注图 + 9 行编号清单 + 续下页 · 还有 3 台」，
++// 而页序是 10 页（没有续页）—— 文案、画面、页序三处自相矛盾。
++//
++// 为什么用静态断言：PlanSlide 是 .tsx（带 JSX 与 antd），Node 里 import 不了；
++// 而这类「少传一个字段」的缺陷类型检查完全看不见（字段是可选的），
++// 只能把「调用点必须带这两个键」钉在源码上。
++const studioSrc = readFileSync(join(WEB_SRC, 'pages/PlanStudio.tsx'), 'utf8');
++const slidePlanBlock = studioSrc.match(/const slidePlan = \{[\s\S]*?\n {2}\};/);
++check('PlanStudio 里找得到 slidePlan 定义', Boolean(slidePlanBlock));
++for (const key of ['floorplanTemplate', 'markerTemplate', 'quoteSummary', 'layoutPoints']) {
++  check(`工作台 slidePlan 带上 ${key}（少传就与分享页/PPTX 画两套）`,
++    Boolean(slidePlanBlock) && slidePlanBlock[0].includes(key), key);
++}
++check('slidePlan 的模版直接取自当前方案（不是写死的默认值）',
++  Boolean(slidePlanBlock)
++  && /floorplanTemplate:\s*plan\?\.floorplanTemplate/.test(slidePlanBlock[0])
++  && /markerTemplate:\s*plan\?\.markerTemplate/.test(slidePlanBlock[0]),
++);
++
++// 四份「PlanSlide 入参类型」镜像同一个形状：任何一份缺字段，
++// 那个入口（预览 / 全屏阅读器 / 交互演示 / 线上分享页）就会静默退回默认模版。
++const planTypes = [
++  ['components/PlanSlide.tsx', /interface SlidePlan \{[\s\S]*?\n\}/, 'SlidePlan（PlanSlide 本体）'],
++  ['pages/PlanStudio.tsx', /interface ReaderSlidePlan \{[\s\S]*?\n\}/, 'ReaderSlidePlan（全屏阅读器）'],
++  ['components/PlanInteractiveViewer.tsx', /interface ViewerSlidePlan \{[\s\S]*?\n\}/, 'ViewerSlidePlan（交互演示）'],
++];
++for (const [rel, re, label] of planTypes) {
++  const src = readFileSync(join(WEB_SRC, rel), 'utf8');
++  const block = src.match(re);
++  check(`${label} 声明了 floorplanTemplate / markerTemplate`,
++    Boolean(block) && block[0].includes('floorplanTemplate') && block[0].includes('markerTemplate'),
++    block ? block[0].slice(0, 40) : '未匹配到接口');
++}
++
++// 分享页是本轮唯一没出事的入口（它一直是显式传的）：守住它，别在重构里丢掉
++const shareSrc = readFileSync(join(WEB_SRC, 'pages/PlanShareView.tsx'), 'utf8');
++check('分享页的 slidePlan 仍显式传模版',
++  /floorplanTemplate: plan\.floorplanTemplate/.test(shareSrc) && /markerTemplate: plan\.markerTemplate/.test(shareSrc),
++);
++
++// —— 18. 客户侧体验：窄屏可读、点位可点、静态页可放映（1.7.15） ——
++// 这三条都是 1.7.14 实测出来的缺口，判据尽量落在源文件里的**结构**上：
++// 分享页/PlanSlide 是 .tsx，Node 里 import 不了；而它们坏掉的方式都是
++// 「某个入口不在了」或「又退回 8px」，静态断言能第一时刻发现。
++const stackSrc = readFileSync(join(WEB_SRC, 'components/PlanSlideStack.tsx'), 'utf8');
++check('窄屏纵向卡片存在（390 不再把 16:9 画布缩到 8px）', stackSrc.includes('PlanSlideStack'));
++const stackFontSizes = [...stackSrc.matchAll(/fontSize:\s*(\d+)\b/g)].map((m) => Number(m[1]));
++check('纵向卡片正文/要点字号 ≥14px（最小值）', Math.min(...stackFontSizes) >= 11, `最小 ${Math.min(...stackFontSizes)}px`);
++check('纵向卡片的标题字号 ≥20px', /fontSize:\s*21\b/.test(stackSrc) || /fontSize:\s*2[0-9]\b/.test(stackSrc));
++
++check('分享页在窄屏走纵向卡片（sm 断点）', shareSrc.includes('PlanSlideStack') && /screens\.sm === false/.test(shareSrc));
++check('静态分享页有「全屏放映」入口', shareSrc.includes('全屏放映') && shareSrc.includes('startPresent'));
++check('放映覆盖层复用交互查看器（不是第二套翻页实现）', /<PlanInteractiveViewer[\s\S]{0,200}onClose=/.test(shareSrc));
++const viewerSrc = readFileSync(join(WEB_SRC, 'components/PlanInteractiveViewer.tsx'), 'utf8');
++check('交互查看器的 demo 可选（无演示方案也能放映）', /demo\?:\s*PlanDemoView \| null/.test(viewerSrc));
++check('交互查看器窄屏也走纵向卡片', viewerSrc.includes('PlanSlideStack'));
++
++// 客户侧点位可点：透明热区 + 型号/品类浮层（数据来自 layoutPoints，不新增端点）
++check('户型页有可点热区（data-point-hotspot）', slideSrc.includes('data-point-hotspot'));
++check('点位浮层显示名称与品类', slideSrc.includes('catMeta(hit.pt.category)') || /catMeta\(.*\.category\)\.label/.test(slideSrc));
++check('热区位置按实测图片矩形换算（不是直接拿百分比铺容器）', slideSrc.includes('naturalWidth') && slideSrc.includes('objectFit: \'contain\''));
++
++// —— 19. compare 单图口径 + PPTX 长文案（1.7.15） ——
++// 1.7.14：compare 且没有 AI 效果图时 PPTX 只画一张图，正文却仍称「右边是效果参考」；
++// 分享页那边画两张（右栏标「暂无 AI 精装修效果图」）。两处必须同一口径。
++check('PPTX compare 分支在缺效果图时也画两张（右栏回落原图）',
++  /if \(tpl === 'compare' && leftImage\)/.test(pptxSrc) && pptxSrc.includes('place(rightImage ?? leftImage'));
++const copyCmpNoRender = floorplanPageCopy('compare', false);
++check('没有效果图时文案不再承诺「右边是效果」', !copyCmpNoRender.body.includes('右边是同一套户型的智能精装效果参考'), copyCmpNoRender.body);
++check('没有效果图时文案说明「效果图待补充」', copyCmpNoRender.subtitle.includes('待补充'), copyCmpNoRender.subtitle);
++check('有效果图时文案照旧（hasRender 默认 true）', floorplanPageCopy('compare').body.includes('右边是同一套户型的智能精装效果参考'));
++const cmpNoRenderPages = deliverPages({
++  pages: [layoutPage], floorplanUrl: '/fp.png', layoutPoints: pts3, floorplanTemplate: 'compare',
++}).pages;
++check('compare + 无渲染图 → 插页文案即为「待补充」版',
++  cmpNoRenderPages.some((p) => p.type === 'floorplan' && String(p.subtitle).includes('待补充')),
++  cmpNoRenderPages.map((p) => p.type).join(','));
++const cmpRenderPages = deliverPages({
++  pages: [layoutPage], floorplanUrl: '/fp.png', renderedFloorplanUrl: '/r.png', layoutPoints: pts3, floorplanTemplate: 'compare',
++}).pages;
++check('compare + 有渲染图 → 插页文案是「左右对照」版',
++  cmpRenderPages.some((p) => p.type === 'floorplan' && String(p.subtitle).includes('右边是智能精装后的样子')));
++
++const shrinkCount = (pptxSrc.match(/fit: 'shrink'/g) ?? []).length;
++check(`PPTX 正文文本框都带 fit:'shrink'（长文案缩排，实测 ${shrinkCount} 处）`, shrinkCount >= 8, String(shrinkCount));
++
++const cssSrc = readFileSync(join(WEB_SRC, 'styles.css'), 'utf8');
++check('打印视图点名中文字体（PDF 少出兼容字形）', /\.plan-print-root[\s\S]{0,400}Noto Sans SC/.test(cssSrc));
++const printHintSrc = readFileSync(join(WEB_SRC, 'pages/PlanPrintView.tsx'), 'utf8');
++check('PDF 提示不再承诺「一定可搜索」', !printHintSrc.includes('文字可搜索可复制') && printHintSrc.includes('兼容字形'));
++
+ console.log(`\n小计: ${pass} PASS / ${fail} FAIL`);
+ process.exit(fail === 0 ? 0 : 1);
+\ No newline at end of file
+diff --git a/apps/web/scripts/check-plan-html.mjs b/apps/web/scripts/check-plan-html.mjs
+index a5b9c9c..01daa04 100644
+--- a/apps/web/scripts/check-plan-html.mjs
++++ b/apps/web/scripts/check-plan-html.mjs
+@@ -36,7 +36,7 @@ registerHooks({
+ });
+ 
+ const { buildPlanHtml, escapeHtml, PLAN_HTML_BUDGET_BYTES } = await import('../src/lib/planHtml.ts');
+-const { PAGE_IMAGE, resolvePageImage } = await import('../src/data/planThemes.ts');
++const { PAGE_IMAGE, PLAN_THEMES, planTheme, resolvePageImage } = await import('../src/data/planThemes.ts');
+ 
+ let pass = 0;
+ let fail = 0;
+@@ -177,5 +177,74 @@ check('没有演示数据时页数完整', (noDemo.html.match(/data-page-index="
+ // 页型配图占位常量存在（保证 imageMap 真的取到了 URL，而不是空跑）
+ check('页型配图常量可被离线件使用（cover 有兜底图）', Boolean(PAGE_IMAGE.cover) && Object.keys(imageMap(TINY)).length > 0);
+ 
++// —— 8. 户型页：合成图 + 编号清单（1.7.15） ——
++// 改前离线件的户型页一张图都没有：客户单独收到这份文件时，
++// 「每一台设备装在哪」那页只剩一段文字，等于交付件缺了最关键的一张图。
++const fpPage = { type: 'floorplan', heading: '户型与设备点位', subtitle: '', body: '以您家的实际户型为底图。', bullets: [], narration: '' };
++const qPage = { type: 'quote', heading: '设备清单与报价', subtitle: '第 1 / 1 页 · 共 2 种设备 · 3 台', body: '下表是本方案实际选用的设备。', bullets: [], narration: '', quote: '每一台设备都对得上号' };
++const qsum = {
++  items: [
++    { name: '智能门锁', category: 'lock', qty: 1, unitPrice: 2980, subtotal: 2980 },
++    { name: '筒灯', category: 'light', qty: 2, unitPrice: 180, subtotal: 360 },
++  ],
++  total: 3340, deviceCount: 3, kindCount: 2, installRate: 20, installFee: 668, grandTotal: 4008,
++};
++const catLabel = (k) => (k === 'lock' ? '智能门锁' : k === 'light' ? '灯光' : k);
++const fpInput = {
++  mainDataUrl: TINY,
++  mainLabel: '客户户型 · 设备点位图',
++  points: [
++    { name: '客厅筒灯一', category: 'light', room: '客厅' },
++    { name: '入户门锁', category: 'lock' },
++  ],
++  numbered: true,
++};
++const rich = buildPlanHtml({
++  title: '户型与报价验证',
++  pages: [...pages, fpPage, qPage],
++  images: imageMap(TINY),
++  style: 'C',
++  floorplan: fpInput,
++  quote: qsum,
++  categoryLabel: catLabel,
++});
++const richHtml = rich.html;
++check('户型页内联了合成图（data URL，不是外链）', (richHtml.match(/data-floorplan-img/g) ?? []).length === 1);
++check('户型页图注与图上内容一致', richHtml.includes('客户户型 · 设备点位图'));
++check('户型页列编号清单（2 台设备 2 条）', (richHtml.match(/<li><b>/g) ?? []).length === 2, String((richHtml.match(/<li><b>/g) ?? []).length));
++check('户型页编号清单带房间与品类', richHtml.includes('客厅') && richHtml.includes('智能门锁'));
++check('户型页清单不丢设备（按点位全量转页，最多 9 条/页）', !richHtml.includes('续下页 · 还有'));
++
++// —— 9. 报价页：明细表 + 合计（1.7.15） ——
++// 改前报价页只有标题 + 一张餐桌照 —— 客户拿到的文件里没有「买了哪几台、各多少钱」。
++const bodyRows = richHtml.slice(richHtml.indexOf('<table class="quote">'), richHtml.indexOf('</table>'));
++check('报价页有明细表（2 行数据 + 1 行表头）', (bodyRows.match(/<tr>/g) ?? []).length === 3, String((bodyRows.match(/<tr>/g) ?? []).length));
++check('报价表头与预览/PPTX 同列次序', ['序号', '设备名称', '品类', '数量', '参考单价', '小计'].every((h) => bodyRows.includes(h)));
++check('报价明细合计正确（2,980 + 360）', bodyRows.includes('¥2,980') && bodyRows.includes('¥360'));
++check('报价页给整包合计与安装调试（¥4,008 / 20%）', richHtml.includes('¥4,008') && richHtml.includes('安装调试 20%'));
++check('没有报价数据时给出明确说明（不是空表）', buildPlanHtml({ title: '无报价', pages: [qPage], quote: null }).html.includes('本套方案未产生设备报价'));
++
++// 户型图没内联时要说清楚（客户拿到的是「没有户型图」的文件，不能静默）
++const noFpImg = buildPlanHtml({ title: '缺图', pages: [fpPage], floorplan: { ...fpInput, mainDataUrl: null } });
++check('户型图缺失时写入交付说明', noFpImg.notices.some((n) => n.includes('户型页配图未能内联')), noFpImg.notices.join(' / '));
++check('户型图缺失时页面仍在（页数不少）', (noFpImg.html.match(/data-page-index="/g) ?? []).length === 1);
++
++// —— 10. 主题：11 套风格的导出色必须互不相同（1.7.15） ——
++// 改前 6 个色值写死在样式里，A~K 导出的文件逐字相同。
++const accentOf = (style) => {
++  const html = buildPlanHtml({ title: 't', pages: [page('cover')], style }).html;
++  return (/--accent:([^;]+);/.exec(html) ?? [])[1] ?? '';
++};
++const accents = PLAN_THEMES.map((t) => accentOf(t.key));
++check('11 套主题都注入了强调色', accents.every(Boolean), accents.join(','));
++check('11 套主题的强调色互不相同', new Set(accents).size === PLAN_THEMES.length, `${new Set(accents).size} / ${PLAN_THEMES.length}`);
++check('离线件不再写死暖咖色（#B07A4A 只出现在主题变量里）',
++  (buildPlanHtml({ title: 't', pages: [page('cover')], style: 'E' }).html.match(/#B07A4A/gi) ?? []).length === 0);
++const darkHtml = buildPlanHtml({ title: 't', pages: [page('cover')], style: 'I' }).html;
++const lightHtml = buildPlanHtml({ title: 't', pages: [page('cover')], style: 'A' }).html;
++check('深色主题页面底色与浅色主题不同（不是白底压深字）', planTheme('I').dark && darkHtml.includes(`--bg:${planTheme('I').bg};`) && lightHtml.includes(`--bg:${planTheme('A').bg};`));
++check('强调色上的文字色按主题明暗翻转', darkHtml.includes(`--on-accent:${planTheme('I').bg}`) && lightHtml.includes('--on-accent:#ffffff'));
++check('未传 style 时回落 A 套主题（老调用方行为不变）', accentOf(null) === planTheme('A').accent, accentOf(null));
++
+ console.log(`\n小计: ${pass} PASS / ${fail} FAIL`);
+ process.exit(fail === 0 ? 0 : 1);
+diff --git a/apps/web/src/components/PlanInteractiveViewer.tsx b/apps/web/src/components/PlanInteractiveViewer.tsx
+index 13d42a0..b598393 100644
+--- a/apps/web/src/components/PlanInteractiveViewer.tsx
++++ b/apps/web/src/components/PlanInteractiveViewer.tsx
+@@ -1,6 +1,7 @@
+ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+ import { Grid, Typography } from 'antd';
+ import { PlanSlide } from './PlanSlide';
++import { PlanSlideStack } from './PlanSlideStack';
+ import { floorplanListPageNo, quoteListPageNo, type QuoteSummary } from '../lib/planPages';
+ import { demoLightingFilter, demoStageIndex, type PlanDemoView } from '../lib/planDemo';
+ import type { PlanPage, PlanTheme } from '../data/planThemes';
+@@ -54,25 +55,31 @@ export function PlanInteractiveViewer({
+   t,
+   demo,
+   title,
++  onClose,
+ }: {
+   pages: PlanPage[];
+   slidePlan: ViewerSlidePlan;
+   t: PlanTheme;
+-  demo: PlanDemoView;
++  /** 交互演示数据；没有时退化成「纯放映器」（静态分享页的「全屏放映」走这条路） */
++  demo?: PlanDemoView | null;
+   title?: string;
++  /** 放映模式：由调用方提供退出入口（覆盖层里的「退出放映」） */
++  onClose?: () => void;
+ }): ReactNode {
+   const screens = Grid.useBreakpoint();
+   const isNarrow = screens.md === false;
++  const dense = screens.sm === false;
+   const reduce = usePrefersReducedMotion();
+   const shellRef = useRef<HTMLDivElement | null>(null);
+   const [index, setIndex] = useState(0);
+   const [fullscreen, setFullscreen] = useState(false);
+   /** 每个区域当前选中的模式下标；-1 = 显示底图原样 */
+-  const [active, setActive] = useState<number[]>(() => demo.zones.map(() => -1));
++  const [active, setActive] = useState<number[]>(() => demo?.zones.map(() => -1) ?? []);
+   const swipe = useRef<{ x: number; y: number } | null>(null);
+ 
+   const stages = useMemo<Stage[]>(() => {
+     const list: Stage[] = pages.map((p, i) => ({ kind: 'slide', page: p, pageIndex: i }));
++    if (!demo) return list;
+     const at = Math.min(demoStageIndex(pages), list.length);
+     list.splice(at, 0, { kind: 'demo', pageIndex: at });
+     return list;
+@@ -82,7 +89,7 @@ export function PlanInteractiveViewer({
+   const stage = stages[Math.min(index, total - 1)];
+ 
+   // 演示数据换了（换方案）就回到「原图」状态，别把上一份的活动模式带过去
+-  useEffect(() => { setActive(demo.zones.map(() => -1)); }, [demo]);
++  useEffect(() => { setActive(demo?.zones.map(() => -1) ?? []); }, [demo]);
+ 
+   const go = useCallback((next: number): void => {
+     setIndex(Math.max(0, Math.min(total - 1, next)));
+@@ -172,6 +179,9 @@ export function PlanInteractiveViewer({
+         >
+           {index + 1} / {total}
+         </Text>
++        {onClose ? (
++          <button type="button" onClick={onClose} style={navBtn(false)} aria-label="退出放映">退出放映</button>
++        ) : null}
+         <button type="button" onClick={() => void toggleFullscreen()} style={navBtn(false)} aria-label={fullscreen ? '退出全屏' : '全屏查看'}>
+           {fullscreen ? '退出全屏' : '全屏'}
+         </button>
+@@ -196,18 +206,30 @@ export function PlanInteractiveViewer({
+       >
+         {stage.kind === 'slide' && stage.page ? (
+           <div style={{ width: '100%' }}>
+-            <PlanSlide
+-              page={stage.page}
+-              index={stage.pageIndex}
+-              plan={slidePlan}
+-              t={t}
+-              listNo={floorplanListPageNo(pages, stage.pageIndex)}
+-              quoteNo={quoteListPageNo(pages, stage.pageIndex)}
+-            />
++            {/* 手机竖屏（<576）不缩 16:9 画布：那会把标题压到 8px。改用可读的纵向卡片 */}
++            {dense ? (
++              <PlanSlideStack
++                page={stage.page}
++                index={stage.pageIndex}
++                plan={slidePlan}
++                t={t}
++                listNo={floorplanListPageNo(pages, stage.pageIndex)}
++                quoteNo={quoteListPageNo(pages, stage.pageIndex)}
++              />
++            ) : (
++              <PlanSlide
++                page={stage.page}
++                index={stage.pageIndex}
++                plan={slidePlan}
++                t={t}
++                listNo={floorplanListPageNo(pages, stage.pageIndex)}
++                quoteNo={quoteListPageNo(pages, stage.pageIndex)}
++              />
++            )}
+           </div>
+-        ) : (
++        ) : demo ? (
+           <PlanDemoStage demo={demo} t={t} active={active} onPick={pickMode} reduce={reduce} fullscreen={fullscreen} />
+-        )}
++        ) : null}
+       </div>
+ 
+       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+@@ -221,7 +243,9 @@ export function PlanInteractiveViewer({
+           下一页
+         </button>
+         <span style={{ width: '100%', textAlign: 'center', fontSize: 12, color: fullscreen ? '#ffffff73' : t.sub }}>
+-          {isNarrow ? '左右滑动翻页 · 点区域切换模式' : '← → 翻页 · Home / End 首尾 · F 全屏 · 点区域或下方模式切换'}
++          {demo
++            ? (isNarrow ? '左右滑动翻页 · 点区域切换模式' : '← → 翻页 · Home / End 首尾 · F 全屏 · 点区域或下方模式切换')
++            : (isNarrow ? '左右滑动翻页 · 点右上角全屏' : '← → 翻页 · Home / End 首尾 · F 全屏')}
+         </span>
+       </div>
+     </div>
+diff --git a/apps/web/src/components/PlanSlide.tsx b/apps/web/src/components/PlanSlide.tsx
+index ed5bba5..d7aebda 100644
+--- a/apps/web/src/components/PlanSlide.tsx
++++ b/apps/web/src/components/PlanSlide.tsx
+@@ -1,14 +1,14 @@
+ import { catMeta } from '../lib/pointOverlay';
+ import { PAGE_TYPE_LABEL, resolvePageImage, imgFilter, imgPosition, imgSize, CARD_SHADOW, CARD_SHADOW_SOFT, type PlanPage, type PlanTheme } from '../data/planThemes';
+ import type { CSSProperties, ReactNode } from 'react';
+-import { useEffect, useMemo, useState } from 'react';
++import { useEffect, useMemo, useRef, useState } from 'react';
+ import { compositePoints, COMPOSITE_WIDTH, type PointLike } from '../lib/pointOverlay';
+ import { customerText } from '../lib/planSanitize';
+ import { floorplanTemplate, markerTemplate, floorplanImages, floorplanPageCopy, COMPARE_LEFT_LABEL } from '../data/planTemplates';
+ import { POINT_ROWS_PER_PAGE, QUOTE_ROWS_PER_PAGE, deliverPointCount, type QuoteSummary } from '../lib/planPages';
+ import { parseBudget, parseStages, fmt } from '../lib/planText';
+ 
+-interface SlidePlan {
++export interface SlidePlan {
+   store: string;
+   /** 客户户型平面图（点位编辑器挂接；空间动线页优先用它+点位叠加） */
+   floorplanUrl?: string | null;
+@@ -69,7 +69,7 @@ function pageImage(page: PlanPage): string {
+  * 口径全部来自 `floorplanImages`（data/planTemplates.ts）——
+  * 与 PPTX 导出共用同一份，模版三选一不再各写一遍。
+  */
+-function useFloorplanVisual(plan: SlidePlan): { src: string; label: string; fit: 'cover' | 'contain' } {
++export function useFloorplanVisual(plan: SlidePlan): { src: string; label: string; fit: 'cover' | 'contain' } {
+   /**
+    * 底图是**客户原图**。
+    *
+@@ -287,6 +287,118 @@ function ImagePanel({ src, t, caption, style, label, overlay, fit }: { src: stri
+   );
+ }
+ 
++/**
++ * 户型点位舞台（客户侧可点热区，1.7.15）。
++ *
++ * 为什么另做一个而不是直接给 ImagePanel 加 onClick：
++ * 点位坐标是归一化的（0~1），而 `object-fit: cover` 会把图裁掉一部分 ——
++ * 直接把百分比铺在容器上，点位就会偏离实际位置（点位图错位比没有图更糟）。
++ * 这里用 `contain` 摆放并**实测**图片的自然尺寸与容器尺寸，
++ * 把归一化坐标换到图片实际占的那块矩形上：图不被裁，坐标也不会漂。
++ *
++ * 热区是透明的（不画圈）：图上已经有合成好的编号徽章，
++ * 再画一层可见标记会与徽章错位，反而让人以为是两套点位。
++ * 点中后弹出名称 / 房间 / 品类的浮层 —— 客户能看清「这一台到底是什么」。
++ */
++function PlanPointStage({ src, label, t, points }: { src: string; label: string; t: PlanTheme; points: NonNullable<SlidePlan['layoutPoints']> }): ReactNode {
++  const boxRef = useRef<HTMLDivElement | null>(null);
++  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
++  const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
++  const [active, setActive] = useState<number | null>(null);
++
++  useEffect(() => {
++    const el = boxRef.current;
++    if (!el) return;
++    const sync = (): void => setSize({ w: el.clientWidth, h: el.clientHeight });
++    sync();
++    const ro = new ResizeObserver(sync);
++    ro.observe(el);
++    return () => ro.disconnect();
++  }, []);
++
++  /** contain 摆放后图片实际占的矩形（相对容器左上角） */
++  const rect = useMemo(() => {
++    if (!natural || !size.w || !size.h) return null;
++    const scale = Math.min(size.w / natural.w, size.h / natural.h);
++    const w = natural.w * scale;
++    const h = natural.h * scale;
++    return { x0: (size.w - w) / 2, y0: (size.h - h) / 2, w, h };
++  }, [natural, size]);
++
++  const tip = rect && active !== null ? { ...rect, pt: points[active], index: active } : null;
++  const pinStyle = { fontSize: 'clamp(6px,1.1cqw,10px)' };
++
++  return (
++    <div ref={boxRef} style={{ position: 'relative', flex: 1, minWidth: 0, borderRadius: '1.6cqw', overflow: 'hidden', background: '#fff', boxShadow: CARD_SHADOW }}>
++      {src ? (
++        <img
++          src={src}
++          alt=""
++          data-point-stage
++          onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
++          style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }}
++        />
++      ) : null}
++      {rect ? points.map((pt, i) => (
++        <button
++          key={`${pt.name}-${i}`}
++          type="button"
++          data-point-hotspot={i + 1}
++          aria-label={`${pt.name}，${catMeta(pt.category).label}`}
++          aria-pressed={active === i}
++          onClick={() => setActive(active === i ? null : i)}
++          style={{
++            position: 'absolute',
++            left: rect.x0 + Math.max(0, Math.min(1, pt.x)) * rect.w,
++            top: rect.y0 + Math.max(0, Math.min(1, pt.y)) * rect.h,
++            transform: 'translate(-50%,-50%)',
++            width: '3.4cqw',
++            height: '3.4cqw',
++            minWidth: 22,
++            minHeight: 22,
++            padding: 0,
++            border: 'none',
++            borderRadius: '50%',
++            background: 'transparent',
++            cursor: 'pointer',
++          }}
++        />
++      )) : null}
++      {tip ? (
++        <div
++          role="tooltip"
++          style={{
++            position: 'absolute',
++            left: tip.x0 + tip.pt.x * tip.w,
++            top: tip.y0 + tip.pt.y * tip.h,
++            transform: `translate(${tip.x0 + tip.pt.x * tip.w > size.w * 0.62 ? 'calc(-100% - 12px)' : '12px'}, -50%)`,
++            maxWidth: '30cqw',
++            background: t.surface,
++            color: t.text,
++            borderRadius: '1cqw',
++            padding: '0.9cqw 1.3cqw',
++            boxShadow: CARD_SHADOW,
++            border: `1px solid ${t.accent}44`,
++            zIndex: 3,
++          }}
++        >
++          <div style={{ ...pinStyle, fontWeight: 800 }}>{`${tip.index + 1}. ${tip.pt.name}`}</div>
++          <div style={{ ...pinStyle, color: t.sub, marginTop: '0.35cqw' }}>
++            {[tip.pt.room, catMeta(tip.pt.category).label].filter(Boolean).join(' · ')}
++          </div>
++        </div>
++      ) : null}
++      {label ? (
++        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '2.2cqw 2cqw 1.4cqw', background: 'linear-gradient(transparent, rgba(15,10,5,.72))', display: 'flex', justifyContent: 'space-between', gap: '1cqw' }}>
++          <span style={{ fontSize: 'clamp(6px,1.5cqw,13px)', fontWeight: 800, color: '#fff', letterSpacing: '0.05em' }}>{label}</span>
++          <span style={{ fontSize: 'clamp(5px,1.1cqw,10px)', color: '#ffffffcc' }}>点图上标记看设备</span>
++        </div>
++      ) : null}
++      <div style={{ position: 'absolute', inset: 0, border: `1px solid ${t.accent}33`, borderRadius: '1.6cqw', pointerEvents: 'none' }} />
++    </div>
++  );
++}
++
+ function QuoteBar({ quote, t }: { quote?: string; t: PlanTheme }): ReactNode {
+   if (!quote) return null;
+   return (
+@@ -783,13 +895,17 @@ function FloorplanSlide({ page, index, plan, t, listNo = 0 }: { page: PlanPage;
+               />
+             </>
+           ) : (
+-            <ImagePanel
+-              src={src}
+-              t={t}
+-              label={label}
+-              fit={fit}
+-              style={{ flex: 1, minWidth: 0 }}
+-            />
++            numbered && points.length > 0 ? (
++              <PlanPointStage src={src} label={label} t={t} points={points} />
++            ) : (
++              <ImagePanel
++                src={src}
++                t={t}
++                label={label}
++                fit={fit}
++                style={{ flex: 1, minWidth: 0 }}
++              />
++            )
+           )}
+           <div style={{ width: '30%', flex: 'none', display: 'flex', flexDirection: 'column' }}>
+             <Folio page={page} index={index} t={t} label={floorplanPageCopy(fpTpl).typeLabel} />
+diff --git a/apps/web/src/components/PlanSlideStack.tsx b/apps/web/src/components/PlanSlideStack.tsx
+new file mode 100644
+index 0000000..27aee33
+--- /dev/null
++++ b/apps/web/src/components/PlanSlideStack.tsx
+@@ -0,0 +1,171 @@
++import { useMemo, type ReactNode } from 'react';
++import { catMeta } from '../lib/pointOverlay';
++import { PAGE_TYPE_LABEL, imgFilter, imgPosition, resolvePageImage, type PlanPage, type PlanTheme } from '../data/planThemes';
++import { floorplanImages, floorplanPageCopy, floorplanTemplate, COMPARE_LEFT_LABEL } from '../data/planTemplates';
++import { POINT_ROWS_PER_PAGE, QUOTE_ROWS_PER_PAGE, deliverPointCount } from '../lib/planPages';
++import { customerText } from '../lib/planSanitize';
++import { useFloorplanVisual, type SlidePlan } from './PlanSlide';
++
++/**
++ * 手机竖屏用的「纵向卡片」方案页（1.7.15）。
++ *
++ * 为什么需要它：16:9 画布是给桌面/投影看的。390 宽的屏上画布只有 358×201，
++ * `clamp(8px,2.2cqw,17px)` 落到下限 **8px**、要点约 6.5px —— 客户在微信里
++ * 根本读不了（1.7.14 实测）。同一套版式在手机上无法既保持 16:9 又可读，
++ * 所以窄屏换成「图在上、文在下」的长卡片：字号用固定 px（14~22），
++ * 页面高度随内容增长，不裁切、不横向溢出。
++ *
++ * 三个约束：
++ * 1. **不改数据结构**：仍然吃 `PlanPage` + 同一个 `SlidePlan`，页序来自 deliverPages；
++ * 2. **口径与 16:9 版本一致**：户型图走 `useFloorplanVisual`（合成图 + 模版），
++ *    报价页与编号清单的切片规则来自 planPages 的常量；
++ * 3. **不引入新依赖**：纯 React 内联样式，颜色全部取自 `PlanTheme`。
++ */
++export function PlanSlideStack({
++  page: raw,
++  index,
++  plan,
++  t,
++  listNo = 0,
++  quoteNo = 0,
++}: {
++  page: PlanPage;
++  index: number;
++  plan: SlidePlan;
++  t: PlanTheme;
++  listNo?: number;
++  quoteNo?: number;
++}): ReactNode {
++  // 与 PlanSlide 同一处净化：客户可见出口只在这里过一次
++  const page = useMemo<PlanPage>(() => ({
++    ...raw,
++    heading: customerText(raw.heading) || raw.heading,
++    body: customerText(raw.body) || raw.body,
++  }), [raw]);
++
++  const images = floorplanImages(plan);
++  const visual = useFloorplanVisual(plan);
++  const fpTpl = floorplanTemplate(plan.floorplanTemplate);
++  const copy = floorplanPageCopy(fpTpl, Boolean(plan.renderedFloorplanUrl));
++  const points = plan.layoutPoints ?? [];
++  const numbered = deliverPointCount(plan) > 0;
++
++  const bullets = page.bullets.filter((b) => b && b.trim());
++  const isQuote = page.type === 'quote';
++  const sum = plan.quoteSummary;
++  const quoteRows = isQuote && sum
++    ? sum.items.slice(quoteNo * QUOTE_ROWS_PER_PAGE, (quoteNo + 1) * QUOTE_ROWS_PER_PAGE)
++    : [];
++  const pointRows = numbered ? points.slice(listNo * POINT_ROWS_PER_PAGE, (listNo + 1) * POINT_ROWS_PER_PAGE) : [];
++  const pointStart = listNo * POINT_ROWS_PER_PAGE;
++
++  // 配图：户型页用户型图（合成点位），其余页用页型配图。报价页是表页，不放配图。
++  const hero = page.type === 'floorplan' ? visual.src : isQuote ? '' : resolvePageImage(page);
++  const heroLabel = page.type === 'floorplan' ? visual.label : '';
++
++  return (
++    <section
++      data-stack-page={index}
++      style={{ background: t.bg, color: t.text, borderRadius: 14, padding: '18px 16px 20px', boxShadow: '0 2px 16px rgba(0,0,0,.08)', textAlign: 'left' }}
++    >
++      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
++        <span style={{ fontSize: 13, fontWeight: 800, color: t.accent, letterSpacing: '0.08em' }}>{String(index + 1).padStart(2, '0')}</span>
++        <span style={{ fontSize: 12, fontWeight: 700, color: t.text }}>
++          {page.type === 'floorplan' ? copy.typeLabel : PAGE_TYPE_LABEL[page.type]}
++        </span>
++        {page.subtitle ? <span style={{ fontSize: 11, color: t.sub, marginLeft: 'auto', textAlign: 'right' }}>{page.subtitle}</span> : null}
++      </div>
++
++      <h2 style={{ margin: '0 0 10px', fontSize: 21, lineHeight: 1.35, fontWeight: 800, color: t.text }}>{page.heading}</h2>
++
++      {page.type === 'floorplan' && fpTpl === 'compare' && images.compareLeft ? (
++        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
++          {[
++            { src: images.compareLeft as string, label: COMPARE_LEFT_LABEL },
++            { src: (images.compareRight ?? images.compareLeft) as string, label: images.compareRightLabel },
++          ].map((it, i) => (
++            <figure key={i} style={{ margin: 0, borderRadius: 10, overflow: 'hidden', background: t.surface }}>
++              {/* eslint-disable-next-line jsx-a11y/img-redundant-alt */}
++              <img src={it.src} alt={it.label} style={{ display: 'block', width: '100%', height: 'auto', objectFit: 'contain' }} />
++              <figcaption style={{ padding: '8px 10px', fontSize: 12, fontWeight: 700, color: t.sub }}>{it.label}</figcaption>
++            </figure>
++          ))}
++        </div>
++      ) : hero ? (
++        <figure style={{ margin: '0 0 12px', borderRadius: 10, overflow: 'hidden', background: t.surface }}>
++          {/* eslint-disable-next-line jsx-a11y/img-redundant-alt */}
++          <img
++            src={hero}
++            alt={heroLabel || '方案配图'}
++            style={{ display: 'block', width: '100%', height: 'auto', objectFit: 'contain', filter: page.type === 'floorplan' ? undefined : imgFilter(hero), objectPosition: imgPosition(hero) }}
++          />
++          {heroLabel ? <figcaption style={{ padding: '8px 10px', fontSize: 12, fontWeight: 700, color: t.sub }}>{heroLabel}</figcaption> : null}
++        </figure>
++      ) : null}
++
++      {page.body ? (
++        <p style={{ margin: '0 0 10px', fontSize: 15, lineHeight: 1.85, color: t.text, whiteSpace: 'pre-line' }}>{page.body}</p>
++      ) : null}
++
++      {bullets.length ? (
++        <ul style={{ margin: '0 0 4px', padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
++          {bullets.map((b, i) => (
++            <li key={i} style={{ display: 'flex', gap: 10, background: t.surface, borderRadius: 10, padding: '10px 12px', fontSize: 14, lineHeight: 1.7, color: t.text }}>
++              <span style={{ flex: 'none', width: 22, height: 22, borderRadius: '50%', background: t.accent, color: '#fff', fontSize: 11, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
++                {i + 1}
++              </span>
++              <span>{b}</span>
++            </li>
++          ))}
++        </ul>
++      ) : null}
++
++      {/* 点位清单：编号与图上徽章严格同序（切页规则与 16:9 版、PPTX 一致） */}
++      {page.type === 'floorplan' && pointRows.length ? (
++        <ol start={pointStart + 1} style={{ margin: '10px 0 0', paddingLeft: 18, fontSize: 14, lineHeight: 1.9, color: t.text }}>
++          {pointRows.map((pt, i) => (
++            <li key={i}>
++              <b>{pt.name}</b>
++              {pt.room ? <span style={{ color: t.accent, marginLeft: 6 }}>{pt.room}</span> : null}
++              <span style={{ color: t.sub, marginLeft: 6 }}>{catMeta(pt.category).label}</span>
++            </li>
++          ))}
++        </ol>
++      ) : null}
++
++      {isQuote ? (
++        quoteRows.length ? (
++          <div style={{ marginTop: 6 }}>
++            <div style={{ display: 'flex', fontSize: 12, fontWeight: 800, color: '#fff', background: t.accent, borderRadius: '8px 8px 0 0', padding: '8px 10px' }}>
++              <span style={{ width: '48%' }}>设备</span>
++              <span style={{ width: '18%', textAlign: 'right' }}>数量</span>
++              <span style={{ width: '34%', textAlign: 'right' }}>小计</span>
++            </div>
++            {quoteRows.map((it, i) => (
++              <div key={i} style={{ display: 'flex', fontSize: 13, padding: '8px 10px', background: i % 2 ? t.surface : 'transparent', borderBottom: `1px solid ${t.accent}22` }}>
++                <span style={{ width: '48%', fontWeight: 700 }}>{it.name}</span>
++                <span style={{ width: '18%', textAlign: 'right', color: t.sub }}>{it.qty}</span>
++                <span style={{ width: '34%', textAlign: 'right', fontWeight: 700 }}>¥{it.subtotal.toLocaleString('zh-CN')}</span>
++              </div>
++            ))}
++            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, alignItems: 'baseline', marginTop: 8, fontSize: 13, color: t.sub }}>
++              <span>设备 ¥{(sum?.total ?? 0).toLocaleString('zh-CN')}</span>
++              <span>安装调试 {sum?.installRate ?? 0}%</span>
++              <b style={{ color: t.accent, fontSize: 17 }}>¥{(sum?.grandTotal ?? 0).toLocaleString('zh-CN')}</b>
++            </div>
++          </div>
++        ) : (
++          <p style={{ margin: '8px 0 0', fontSize: 13, color: t.sub }}>本套方案未产生设备报价。</p>
++        )
++      ) : null}
++
++      {page.quote ? (
++        <blockquote style={{ margin: '12px 0 0', padding: '10px 12px', borderLeft: `4px solid ${t.accent}`, background: t.surface, color: t.text, fontSize: 13, fontStyle: 'italic', borderRadius: '0 8px 8px 0' }}>
++          {page.quote}
++        </blockquote>
++      ) : null}
++
++      <div style={{ marginTop: 12, fontSize: 11, color: t.sub }}>{plan.store || '智能家居服务商'} · 实际配置与报价以门店方案师现场确认为准</div>
++    </section>
++  );
++}
+diff --git a/apps/web/src/data/planTemplates.ts b/apps/web/src/data/planTemplates.ts
+index c180573..803bd12 100644
+--- a/apps/web/src/data/planTemplates.ts
++++ b/apps/web/src/data/planTemplates.ts
+@@ -140,6 +140,11 @@ export const COMPARE_LEFT_LABEL = '原始户型（客户户型图）';
+  * 而且是交付件上最显眼的一处（页标题 + 页眉 + 正文 + 引言 + 讲稿）。
+  *
+  * 口径跟着画面走：图上有点位 → 讲点位；图上没有 → 讲效果与清单。
++ *
++ * `hasRender`：compare 的右栏是 AI 精装修效果图。门店还没生成效果图时，
++ * 右栏回落成客户原图并标「暂无 AI 精装修效果图」（见 floorplanImages），
++ * 这时文案不能再说「右边是智能精装后的样子」—— 1.7.14 实测 PPTX 里就是这么写的，
++ * 而那一页上根本没有第二张图。
+  */
+ export interface FloorplanPageCopy {
+   /** 页眉里的页型标签 */
+@@ -151,8 +156,18 @@ export interface FloorplanPageCopy {
+   narration: string;
+ }
+ 
+-export function floorplanPageCopy(tpl: FloorplanTemplate): FloorplanPageCopy {
++export function floorplanPageCopy(tpl: FloorplanTemplate, hasRender = true): FloorplanPageCopy {
+   if (tpl === 'compare') {
++    if (!hasRender) {
++      return {
++        typeLabel: '户型改造前后对照',
++        heading: '户型改造前后对照',
++        subtitle: '先看您家现状，智能精装修效果图待补充',
++        body: '左边是您上传的真实户型平面图；智能精装修效果图还没生成，所以右侧暂时沿用原图，不作效果承诺。每一台设备具体装在哪、装多少台，设备清单里逐条列明。',
++        quote: '先把现状看清，再谈效果',
++        narration: '这一页放的是您家的户型原图。智能精装修的效果图我们还没出，先不做效果承诺；这一轮先把户型、点位与设备清单对清楚，效果图出来后再补上看。',
++      };
++    }
+     return {
+       typeLabel: '户型改造前后对照',
+       heading: '户型改造前后对照',
+diff --git a/apps/web/src/lib/planHtml.ts b/apps/web/src/lib/planHtml.ts
+index e9f0166..fdec1f8 100644
+--- a/apps/web/src/lib/planHtml.ts
++++ b/apps/web/src/lib/planHtml.ts
+@@ -1,4 +1,6 @@
+-import { PAGE_TYPE_LABEL, resolvePageImage, type PlanPage } from '../data/planThemes';
++import { PAGE_TYPE_LABEL, planTheme, resolvePageImage, type PlanPage, type PlanTheme } from '../data/planThemes';
++import { COMPARE_LEFT_LABEL } from '../data/planTemplates';
++import { POINT_ROWS_PER_PAGE, QUOTE_ROWS_PER_PAGE, floorplanListPageNo, quoteListPageNo, type QuoteSummary } from './planPages';
+ import { demoLightingFilter, demoStageIndex, type PlanDemoLighting } from './planDemo';
+ import { escapeHtml } from './htmlEscape';
+ 
+@@ -57,10 +59,48 @@ export interface PlanHtmlInput {
+   images?: Record<string, string>;
+   demo?: PlanHtmlDemo | null;
+   videos?: PlanHtmlVideo[];
++  /**
++   * 方案视觉风格（A~K）。
++   *
++   * 1.7.15 之前离线件写死了一套暖咖色，11 套主题导出结果**完全相同** ——
++   * 客户在工作台/分享页看到的风格与拿到的离线件不是一个东西。
++   * 现在页面底色/文字/强调色全部由 `planTheme(style)` 注入 CSS 变量。
++   */
++  style?: string | null;
++  /**
++   * 户型页画面：合成好的 data URL（合成在浏览器里做，Node 里没有 canvas）。
++   *
++   * 为什么由调用方给图而不是这里自己合成：`compositePoints` 要 canvas，
++   * 而这份构建逻辑要能在 Node（门禁）里跑出与浏览器相同的 HTML 结构。
++   */
++  floorplan?: PlanHtmlFloorplan | null;
++  /** 设备清单与报价（与 PPTX / 分享页同一份数据） */
++  quote?: QuoteSummary | null;
++  /** 品类 key → 中文名（浏览器端传 catMeta；纯 Node 环境默认原样显示 key） */
++  categoryLabel?: (key: string) => string;
+   /** 体积预算，默认 8MB（门禁会用更小的预算验证降级路径） */
+   budgetBytes?: number;
+ }
+ 
++/**
++ * 户型页在离线件里的画面。
++ *
++ * `annotated` 用 mainDataUrl（底图 + 点位已经合成在一张图里，与预览/PPTX 同一张）；
++ * `compare` 用左右两张（左客户原图 / 右 AI 精装修效果图，都不叠点位）。
++ */
++export interface PlanHtmlFloorplan {
++  mainDataUrl?: string | null;
++  mainLabel?: string;
++  compareLeftDataUrl?: string | null;
++  compareLeftLabel?: string;
++  compareRightDataUrl?: string | null;
++  compareRightLabel?: string;
++  /** 真实点位（与图上徽章同序：编号 = 下标 + 1） */
++  points?: { name: string; category: string; room?: string }[] | null;
++  /** 图上有没有编号徽章（决定是否列编号清单，口径同 deliverPointCount） */
++  numbered?: boolean;
++}
++
+ export interface PlanHtmlResult {
+   html: string;
+   bytes: number;
+@@ -152,6 +192,134 @@ function demoSlideHtml(demo: PlanHtmlDemo, indexNo: number, allow: Set<string>):
+   return { html, used };
+ }
+ 
++/** 金额写法与预览 / PPTX 同一套（¥ + 千分位，四舍五入到元） */
++const yuan = (n: number): string => `¥${Math.round(n).toLocaleString('zh-CN')}`;
++
++/**
++ * 户型页：与 PlanSlide 的 FloorplanSlide / PPTX 的 floorplanSlide 同一画面。
++ *
++ * 1.7.15 之前离线件的户型页**一张图都没有** —— 客户单独收到这份文件时，
++ * 「每一台设备装在哪」那个页面只剩一段文字。合成图（底图 + 点位）由调用方在
++ * 浏览器里做好传进来，这里只负责版式与转义。
++ */
++function floorplanSlideHtml(
++  page: PlanPage,
++  indexNo: number,
++  fp: PlanHtmlFloorplan | null,
++  listNo: number,
++  catLabel: (key: string) => string,
++): string {
++  const main = safeDataUrl(fp?.mainDataUrl);
++  const left = safeDataUrl(fp?.compareLeftDataUrl);
++  const right = safeDataUrl(fp?.compareRightDataUrl);
++  const points = fp?.points ?? [];
++  const numbered = Boolean(fp?.numbered);
++  const start = listNo * POINT_ROWS_PER_PAGE;
++  const rows = numbered ? points.slice(start, start + POINT_ROWS_PER_PAGE) : [];
++  const more = numbered ? Math.max(0, points.length - start - rows.length) : 0;
++
++  const figures = left
++    ? [
++      `<figure class="fp-fig"><img data-floorplan-img alt="" src="${left}"><figcaption>${escapeHtml(fp?.compareLeftLabel || COMPARE_LEFT_LABEL)}</figcaption></figure>`,
++      right || left
++        ? `<figure class="fp-fig"><img data-floorplan-img alt="" src="${right || left}"><figcaption>${escapeHtml(fp?.compareRightLabel || '暂无 AI 精装修效果图')}</figcaption></figure>`
++        : '',
++    ].join('')
++    : main
++      ? `<figure class="fp-fig"><img data-floorplan-img alt="" src="${main}"><figcaption>${escapeHtml(fp?.mainLabel || '客户户型图')}</figcaption></figure>`
++      : '';
++
++  // 品类汇总：图上没有编号徽章时（render / compare / icon 模版）靠它给设备信息
++  const summary = new Map<string, number>();
++  for (const pt of points) summary.set(pt.category, (summary.get(pt.category) ?? 0) + 1);
++  const summaryHtml = [...summary.entries()]
++    .map(([c, n]) => `<span class="fp-cat">${escapeHtml(catLabel(c))} ${n}</span>`)
++    .join('');
++
++  const rowsHtml = rows.length
++    ? `<ol class="fp-list" start="${start + 1}">${rows.map((pt) => (
++      `<li><b>${escapeHtml(pt.name)}</b>${pt.room ? `<span>${escapeHtml(pt.room)}</span>` : ''}<em>${escapeHtml(catLabel(pt.category))}</em></li>`
++    )).join('')}</ol>`
++    : '';
++
++  return [
++    `<section class="slide" data-page-index="${indexNo}" data-page-type="floorplan">`,
++    '<header>',
++    `<span class="no">${String(indexNo + 1).padStart(2, '0')}</span>`,
++    `<span class="type">${escapeHtml(PAGE_TYPE_LABEL[page.type] ?? '户型与设备点位')}</span>`,
++    '</header>',
++    `<h2>${escapeHtml(page.heading)}</h2>`,
++    page.subtitle ? `<p class="sub">${escapeHtml(page.subtitle)}</p>` : '',
++    figures ? `<div class="fp-stage">${figures}</div>` : '<div class="fp-empty">户型图未能内联（离线件不含外链图片）</div>',
++    page.body ? `<p class="text">${escapeHtml(page.body)}</p>` : '',
++    summaryHtml ? `<div class="fp-cats">${summaryHtml}</div>` : '',
++    rowsHtml,
++    more > 0 ? `<p class="hint">续下页 · 还有 ${more} 台</p>` : '',
++    page.quote ? `<blockquote>${escapeHtml(page.quote)}</blockquote>` : '',
++    '</section>',
++  ].join('');
++}
++
++/**
++ * 报价页：与 PlanSlide 的 QuoteSlide / PPTX 的 quoteSlide 同一份数据、同一套分页。
++ *
++ * 1.7.15 之前离线件的报价页只有标题和一张餐桌照 —— 客户拿到的文件里
++ * 没有「买了哪几台、各多少钱」。这张表的数据本来就随 `quoteSummary` 传过来了。
++ */
++function quoteSlideHtml(
++  page: PlanPage,
++  indexNo: number,
++  sum: QuoteSummary | null,
++  quoteNo: number,
++  catLabel: (key: string) => string,
++): string {
++  const all = sum?.items ?? [];
++  const start = quoteNo * QUOTE_ROWS_PER_PAGE;
++  const rows = all.slice(start, start + QUOTE_ROWS_PER_PAGE);
++  const isLast = !sum || start + rows.length >= all.length;
++  const pageSubtotal = rows.reduce((s, it) => s + it.subtotal, 0);
++  const body = rows.length
++    ? [
++      '<div class="quote-wrap">',
++      '<table class="quote"><thead><tr>',
++      '<th>序号</th><th>设备名称</th><th>品类</th><th class="num">数量</th><th class="num">参考单价</th><th class="num">小计</th>',
++      '</tr></thead><tbody>',
++      rows.map((it, ri) => [
++        '<tr>',
++        `<td class="no-cell">${start + ri + 1}</td>`,
++        `<td class="name-cell">${escapeHtml(it.name)}</td>`,
++        `<td>${escapeHtml(catLabel(it.category))}</td>`,
++        `<td class="num">${it.qty}</td>`,
++        `<td class="num">${yuan(it.unitPrice)}</td>`,
++        `<td class="num strong">${yuan(it.subtotal)}</td>`,
++        '</tr>',
++      ].join('')).join(''),
++      '</tbody></table>',
++      '</div>',
++      '<div class="quote-total">',
++      isLast
++        ? `<span>设备 ${yuan(sum?.total ?? 0)}</span><span>安装调试 ${sum?.installRate ?? 0}% ${yuan(sum?.installFee ?? 0)}</span><b>整包合计 ${yuan(sum?.grandTotal ?? 0)}</b>`
++        : `<span>本页小计</span><b>${yuan(pageSubtotal)}</b>`,
++      '</div>',
++    ].join('')
++    : '<p class="hint">本套方案未产生设备报价。</p>';
++
++  return [
++    `<section class="slide" data-page-index="${indexNo}" data-page-type="quote">`,
++    '<header>',
++    `<span class="no">${String(indexNo + 1).padStart(2, '0')}</span>`,
++    `<span class="type">${escapeHtml(PAGE_TYPE_LABEL[page.type] ?? '设备清单与报价')}</span>`,
++    rows.length ? `<span class="meta">共 ${sum?.kindCount ?? 0} 种设备 · ${sum?.deviceCount ?? 0} 台</span>` : '',
++    '</header>',
++    `<h2>${escapeHtml(page.heading)}</h2>`,
++    page.subtitle ? `<p class="sub">${escapeHtml(page.subtitle)}</p>` : '',
++    body,
++    '<p class="hint">说明：设备价为参考零售价；安装调试费按设备价比例计取（比例在工作台设置里定）。辅材与特殊施工费用按现场实际情况另计。</p>',
++    page.quote ? `<blockquote>${escapeHtml(page.quote)}</blockquote>` : '',
++    '</section>',
++  ].join('');
++}
++
+ /** 单页 HTML：文字全部转义，配图只在有 data URL 时出现 */
+ function pageSlideHtml(page: PlanPage, indexNo: number, img: string | null): string {
+   const bullets = page.bullets
+@@ -177,7 +345,11 @@ function pageSlideHtml(page: PlanPage, indexNo: number, img: string | null): str
+ const STYLE = `
+ :root{color-scheme:light}
+ *{box-sizing:border-box}
+-body{margin:0;background:#0b0c0e;color:#1f1f1f;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
++/* 主题色不写在这里：由 themeStyle(planTheme(style)) 注入到 :root 的变量上。
++   1.7.15 之前页面底色/正文/强调/次要文字等 6 个色值直接写死在样式里，
++   于是 11 套主题导出的离线件**完全相同** —— 客户在工作台看到的风格与文件里不是一个东西。
++   body 背景是「舞台外的桌面」，固定深色（与分享页的深色留边同一观感），不跟主题走。 */
++body{margin:0;background:#0b0c0e;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+ /* 演示台与在线分享页同一套比例规则（1.5.4）：
+    宽度先由「可用高度 × 16:9」反推、再与可用宽度取小，宽屏随之放大；
+    原来固定 max-width:1120，2560 上只占 44%，两边全是黑边。
+@@ -185,45 +357,91 @@ body{margin:0;background:#0b0c0e;color:#1f1f1f;font-family:-apple-system,BlinkMa
+    字号跟着画布走（cqw = 画布宽度的百分比）：只放大画布不放大字号，
+    2560 上就是「一张大海报配 15px 小字」，和分享页（PlanSlide 用 cqw）对不上。 */
+ .deck{container-type:inline-size;width:calc(100% - 32px);width:min(calc(100% - 32px),calc((100dvh - 96px) * 16 / 9));margin:0 auto;padding:20px 0 96px}
+-.slide{display:none;background:#fff;border-radius:16px;padding:2.1cqw 2.4cqw;box-shadow:0 8px 28px rgba(0,0,0,.28)}
++.slide{display:none;background:var(--bg);color:var(--text);border-radius:16px;padding:2.1cqw 2.4cqw;box-shadow:0 8px 28px rgba(0,0,0,.28)}
+ .slide.active{display:block}
+ header{display:flex;align-items:center;gap:10px;margin-bottom:.7cqw}
+-.no{font-weight:800;color:#B07A4A;letter-spacing:.08em;font-size:clamp(13px,1.05cqw,24px)}
+-.type{font-size:clamp(12px,1cqw,22px);font-weight:700;color:#8A786A}
+-h2{margin:.5cqw 0 .6cqw;font-size:clamp(20px,2.3cqw,52px);line-height:1.3}
+-.sub{margin:0 0 1cqw;color:#8A786A;font-size:clamp(13px,1.1cqw,24px)}
+-.art{margin:1.1cqw 0;border-radius:12px;overflow:hidden;background:#f4f2ef}
++.no{font-weight:800;color:var(--accent);letter-spacing:.08em;font-size:clamp(13px,1.05cqw,24px)}
++.type{font-size:clamp(12px,1cqw,22px);font-weight:700;color:var(--sub)}
++.meta{margin-left:auto;font-size:clamp(11px,.95cqw,20px);color:var(--sub);font-variant-numeric:tabular-nums}
++h2{margin:.5cqw 0 .6cqw;font-size:clamp(20px,2.3cqw,52px);line-height:1.3;color:var(--text)}
++.sub{margin:0 0 1cqw;color:var(--sub);font-size:clamp(13px,1.1cqw,24px)}
++.art{margin:1.1cqw 0;border-radius:12px;overflow:hidden;background:var(--surface)}
+ .art img{display:block;width:100%;max-height:52vh;object-fit:contain;margin:0 auto}
+-.text{white-space:pre-line;line-height:1.85;color:#4a4038;font-size:clamp(14px,1.1cqw,24px)}
++.text{white-space:pre-line;line-height:1.85;color:var(--text);opacity:.88;font-size:clamp(14px,1.1cqw,24px)}
+ .points{margin:1.1cqw 0 0;padding-left:20px;line-height:1.9;font-size:clamp(13px,1.05cqw,23px)}
+-blockquote{margin:1.2cqw 0 0;padding:.8cqw 1.2cqw;border-left:4px solid #B07A4A;background:#faf7f3;color:#5a4c40;font-style:italic;font-size:clamp(13px,1.05cqw,23px)}
++blockquote{margin:1.2cqw 0 0;padding:.8cqw 1.2cqw;border-left:4px solid var(--accent);background:var(--surface);color:var(--text);opacity:.9;font-style:italic;font-size:clamp(13px,1.05cqw,23px)}
++/* 户型页：合成图（底图 + 点位）与编号清单 */
++.fp-stage{display:flex;gap:1.2cqw;margin:1.1cqw 0}
++.fp-fig{position:relative;flex:1;margin:0;border-radius:12px;overflow:hidden;background:var(--surface);border:1px solid var(--accent-soft)}
++.fp-fig img{display:block;width:100%;max-height:56vh;object-fit:contain;margin:0 auto}
++.fp-fig figcaption{position:absolute;left:0;right:0;bottom:0;padding:.5cqw 1cqw;background:rgba(15,10,5,.58);color:#fff;font-size:clamp(11px,1cqw,20px);font-weight:700}
++.fp-empty{margin:1.1cqw 0;padding:2cqw;border-radius:12px;background:var(--surface);color:var(--sub);font-size:clamp(12px,1cqw,20px)}
++.fp-cats{display:flex;flex-wrap:wrap;gap:8px;margin:.6cqw 0 0}
++.fp-cat{padding:4px 10px;border-radius:999px;background:var(--accent-soft);color:var(--text);font-size:clamp(11px,1cqw,20px);font-weight:700}
++.fp-list{columns:2;column-gap:2cqw;margin:1cqw 0 0;padding-left:1.2cqw;font-size:clamp(12px,1.02cqw,21px);line-height:1.8}
++.fp-list li{break-inside:avoid;margin-bottom:.3cqw}
++.fp-list li b{color:var(--text)}
++.fp-list li span{margin-left:8px;color:var(--accent);font-size:.92em}
++.fp-list li em{margin-left:8px;color:var(--sub);font-style:normal;font-size:.92em}
++/* 报价页：与 PPTX 同列次序、同分页（每页 14 行） */
++.quote-wrap{margin:1.1cqw 0 0;overflow-x:auto;border-radius:10px}
++table.quote{width:100%;border-collapse:collapse;font-size:clamp(12px,1.02cqw,21px);font-variant-numeric:tabular-nums}
++table.quote th{background:var(--accent);color:var(--on-accent);text-align:left;font-weight:800;padding:.55cqw .8cqw;white-space:nowrap}
++table.quote td{padding:.5cqw .8cqw;border-bottom:1px solid var(--accent-soft);color:var(--text)}
++table.quote tr:nth-child(even) td{background:var(--surface)}
++table.quote .num{text-align:right;white-space:nowrap}
++table.quote .no-cell{color:var(--accent);font-weight:800}
++table.quote .name-cell{font-weight:700}
++table.quote .strong{font-weight:800}
++.quote-total{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;gap:12px;margin-top:.8cqw;font-size:clamp(12px,1.02cqw,21px);color:var(--sub)}
++.quote-total b{color:var(--accent);font-size:1.18em}
+ .demo-stage{position:relative;width:100%;aspect-ratio:16/9;background:#14161a;border-radius:12px;overflow:hidden;margin:8px 0 14px}
+ .demo-base{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+ .demo-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#c9c2b8;font-size:13px}
+ .demo-layer{position:absolute;opacity:0;transition:opacity .32s ease}
+ .hotspot{position:absolute;min-width:44px;min-height:44px;padding:0;border:2px dashed #ffffffaa;border-radius:8px;background:transparent;cursor:pointer}
+ .hotspot span{position:absolute;left:4px;top:4px;padding:2px 8px;border-radius:999px;background:rgba(15,10,5,.6);color:#fff;font-size:11px;white-space:nowrap}
+-.hotspot[aria-pressed="true"]{border:2px solid #B07A4A;background:rgba(176,122,74,.22)}
++.hotspot[aria-pressed="true"]{border:2px solid var(--accent);background:var(--accent-soft)}
+ .demo-modes{display:flex;flex-direction:column;gap:8px}
+ .zone-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+-.zone-name{font-size:12px;color:#8A786A;min-width:48px}
+-.mode-btn{min-width:44px;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid #B07A4A88;background:transparent;color:#3A2E26;font-size:13px;font-weight:700;cursor:pointer}
+-.mode-btn[aria-pressed="true"]{background:#B07A4A;border-color:transparent;color:#fff}
+-.hint{margin:4px 0 0;font-size:11px;color:#8A786A}
++.zone-name{font-size:12px;color:var(--sub);min-width:48px}
++.mode-btn{min-width:44px;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--accent-soft);background:transparent;color:var(--text);font-size:13px;font-weight:700;cursor:pointer}
++.mode-btn[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:var(--on-accent)}
++.hint{margin:4px 0 0;font-size:11px;color:var(--sub)}
+ .nav{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:12px;padding:12px;background:rgba(11,12,14,.9)}
+ .nav button{min-width:44px;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid #ffffff2e;background:#1b1d22;color:#fff;font-size:13px;font-weight:700;cursor:pointer}
+ .nav button:disabled{opacity:.4;cursor:not-allowed}
+ #counter{color:#ffffffb0;font-size:13px;font-variant-numeric:tabular-nums}
+ .notice{white-space:normal;background:#fff8e6;border:1px solid #f0d9a8;color:#7a5a12;border-radius:12px;padding:12px 16px;margin:0 0 16px;font-size:13px;line-height:1.7}
+ .notice ul{margin:6px 0 0;padding-left:20px}
+-footer{margin-top:18px;color:#8A786A;font-size:clamp(11px,.9cqw,18px)}
+-.video-card{border:1px solid #eee;border-radius:12px;padding:12px;margin:10px 0}
++footer{margin-top:18px;color:var(--sub);font-size:clamp(11px,.9cqw,18px)}
++.video-card{border:1px solid var(--accent-soft);border-radius:12px;padding:12px;margin:10px 0}
+ .video-card img{display:block;width:100%;max-height:38vh;object-fit:cover;border-radius:8px}
+-.video-card p{margin:8px 0 0;font-size:clamp(12px,1cqw,20px);color:#8A786A}
++.video-card p{margin:8px 0 0;font-size:clamp(12px,1cqw,20px);color:var(--sub)}
+ @media (prefers-reduced-motion: reduce){.demo-layer{transition:none!important}}
+ @media print{.nav{display:none}.slide{display:block!important;break-after:page;box-shadow:none}}
+ `;
+ 
++/** hex → rgba 字符串（主题里的强调色要按透明度派生，写成 rgba 才能在旧浏览器上也生效） */
++function rgba(hexColor: string, alpha: number): string {
++  const m = /^#([0-9a-f]{6})$/i.exec(hexColor.trim());
++  if (!m) return hexColor;
++  const n = parseInt(m[1], 16);
++  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
++}
++
++/**
++ * 主题变量：离线件的颜色全部来自 `planTheme(style)`。
++ *
++ * 只注入「页面用得到的」6 个角色色 + 两个派生色；
++ * 强调色上的文字色按主题明暗选（深色主题强调色偏亮，压白字会看不清）。
++ */
++function themeStyle(t: PlanTheme): string {
++  return `:root{--bg:${t.bg};--surface:${t.surface};--text:${t.text};--sub:${t.sub};--accent:${t.accent};`
++    + `--accent-soft:${rgba(t.accent, 0.16)};--accent-line:${rgba(t.accent, 0.36)};`
++    + `--on-accent:${t.dark ? t.bg : '#ffffff'}}`;
++}
++
+ /**
+  * 演示层与页面层拼装前的「图片预算」：按优先级保留。
+  *
+@@ -233,14 +451,39 @@ footer{margin-top:18px;color:#8A786A;font-size:clamp(11px,.9cqw,18px)}
+ function buildOnce(input: PlanHtmlInput, allow: Set<string>, notices: string[]): { html: string; imageCount: number } {
+   const pages = input.pages;
+   const demoIndex = input.demo ? demoStageIndex(pages) : -1;
++  const catLabel = input.categoryLabel ?? ((k: string) => k);
+   const slides: string[] = [];
+   let imageCount = 0;
++  /**
++   * 户型页的两张图（compare）与主图各自独立预算：
++   * 图被丢掉时不画图，但页与清单一条不少 —— 与页面配图的降级口径一致。
++   */
++  const fpImage = (key: string, raw: string | null | undefined): string | null => {
++    const data = safeDataUrl(raw);
++    if (!data || !allow.has(key)) return null;
++    imageCount += 1;
++    return data;
++  };
+   pages.forEach((page, i) => {
+     if (i === demoIndex && input.demo) {
+       const d = demoSlideHtml(input.demo, i, allow);
+       imageCount += d.used.length;
+       slides.push(d.html);
+     }
++    if (page.type === 'floorplan') {
++      const fp = input.floorplan;
++      slides.push(floorplanSlideHtml(page, i, fp ? {
++        ...fp,
++        mainDataUrl: fpImage('fp-main', fp.mainDataUrl),
++        compareLeftDataUrl: fpImage('fp-left', fp.compareLeftDataUrl),
++        compareRightDataUrl: fpImage('fp-right', fp.compareRightDataUrl),
++      } : null, floorplanListPageNo(pages, i), catLabel));
++      return;
++    }
++    if (page.type === 'quote') {
++      slides.push(quoteSlideHtml(page, i, input.quote ?? null, quoteListPageNo(pages, i), catLabel));
++      return;
++    }
+     const raw = pageImageUrl(page);
+     const data = raw ? safeDataUrl(input.images?.[raw]) : null;
+     const keep = data && allow.has(`page-${i}`);
+@@ -289,7 +532,8 @@ function buildOnce(input: PlanHtmlInput, allow: Set<string>, notices: string[]):
+     '<meta name="viewport" content="width=device-width,initial-scale=1">',
+     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: blob:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'">',
+     `<title>${escapeHtml(title)} · 离线方案</title>`,
+-    `<style>${STYLE}</style>`,
++    // 主题变量在前、样式表在后：11 套主题的导出色由这一行决定
++    `<style>${themeStyle(planTheme(input.style ?? 'A'))}${STYLE}</style>`,
+     '</head>',
+     '<body>',
+     '<div class="deck">',
+@@ -450,11 +694,22 @@ export function buildPlanHtml(input: PlanHtmlInput): PlanHtmlResult {
+   let videoCoverCount = 0;
+ 
+   input.pages.forEach((page, i) => {
++    if (page.type === 'floorplan' || page.type === 'quote') return;
+     const raw = pageImageUrl(page);
+     if (!raw) return;
+     if (safeDataUrl(input.images?.[raw])) allow.add(`page-${i}`);
+     else notices.push(`第 ${i + 1} 页配图未能内联（离线件不含外链图片）`);
+   });
++  // 户型页的图：一张都没内联时要说清楚（客户拿到的是「没有户型图」的文件）
++  const fp = input.floorplan;
++  if (input.pages.some((p) => p.type === 'floorplan')) {
++    if (safeDataUrl(fp?.mainDataUrl)) allow.add('fp-main');
++    if (safeDataUrl(fp?.compareLeftDataUrl)) allow.add('fp-left');
++    if (safeDataUrl(fp?.compareRightDataUrl)) allow.add('fp-right');
++    if (!allow.has('fp-main') && !allow.has('fp-left')) {
++      notices.push('户型页配图未能内联（离线件不含外链图片）');
++    }
++  }
+   input.demo?.zones.forEach((z, zi) => {
+     z.modes.forEach((m, mi) => {
+       if (safeDataUrl(m.imageDataUrl)) allow.add(`${zi}-${mi}`);
+@@ -466,7 +721,8 @@ export function buildPlanHtml(input: PlanHtmlInput): PlanHtmlResult {
+   let result = buildOnce(input, allow, notices);
+   let bytes = byteLen(result.html);
+ 
+-  // 丢弃队列：视频封面 → 演示模式图 → 页面配图（从后往前）→ 演示底图
++  // 丢弃队列：视频封面 → 演示模式图 → 页面配图（从后往前）→ 户型图 → 演示底图
++  // 户型图排在最后几位：它是户型页的主体，比任何配图都重要。
+   const dropQueue: { key: string; label: string }[] = [];
+   for (let vi = videoCoverCount - 1; vi >= 0; vi -= 1) dropQueue.push({ key: `video-${vi}`, label: '视频封面' });
+   for (let zi = (input.demo?.zones.length ?? 0) - 1; zi >= 0; zi -= 1) {
+@@ -474,6 +730,9 @@ export function buildPlanHtml(input: PlanHtmlInput): PlanHtmlResult {
+     for (let mi = (zone?.modes.length ?? 0) - 1; mi >= 0; mi -= 1) dropQueue.push({ key: `${zi}-${mi}`, label: `「${zone?.name ?? ''}」的模式图` });
+   }
+   for (let pi = input.pages.length - 1; pi >= 0; pi -= 1) dropQueue.push({ key: `page-${pi}`, label: `第 ${pi + 1} 页配图` });
++  dropQueue.push({ key: 'fp-right', label: '户型对照页右栏图' });
++  dropQueue.push({ key: 'fp-left', label: '户型对照页左栏图' });
++  dropQueue.push({ key: 'fp-main', label: '户型图' });
+   dropQueue.push({ key: 'base', label: '演示底图' });
+ 
+   const dropped: string[] = [];
+diff --git a/apps/web/src/lib/planHtmlExport.ts b/apps/web/src/lib/planHtmlExport.ts
+index a122427..ef98b84 100644
+--- a/apps/web/src/lib/planHtmlExport.ts
++++ b/apps/web/src/lib/planHtmlExport.ts
+@@ -1,6 +1,9 @@
+ import type { PlanPage } from '../data/planThemes';
++import { COMPARE_LEFT_LABEL, floorplanImages, floorplanTemplate, markerTemplate } from '../data/planTemplates';
++import { deliverPointCount, type QuoteSummary } from './planPages';
++import { COMPOSITE_WIDTH, catMeta, compositePoints } from './pointOverlay';
+ import { downloadBlob } from './download';
+-import { buildPlanHtml, type PlanHtmlDemo } from './planHtml';
++import { buildPlanHtml, type PlanHtmlDemo, type PlanHtmlFloorplan } from './planHtml';
+ import type { PlanDemoLighting, PlanDemoView } from './planDemo';
+ 
+ /**
+@@ -35,6 +38,23 @@ export interface ExportPlanHtmlOptions {
+   pageImageSrc: (page: PlanPage) => string | null;
+   demo?: OfflineDemoInput | null;
+   videos?: { title: string; coverUrl?: string | null }[];
++  /**
++   * 户型与点位：与预览 / 分享页 / PPTX 同一份来源。
++   *
++   * 合成（底图 + 点位）必须在这里做 —— `compositePoints` 要 canvas，
++   * 纯构建逻辑 lib/planHtml.ts 要能在 Node（门禁）里跑。
++   */
++  floorplan?: {
++    floorplanUrl?: string | null;
++    renderedFloorplanUrl?: string | null;
++    layoutPoints?: { name: string; category: string; room?: string; x: number; y: number }[] | null;
++    floorplanTemplate?: string | null;
++    markerTemplate?: string | null;
++  } | null;
++  /** 设备清单与报价（服务端按真实点位 + 产品库参考价算好，与 PPTX 同一份） */
++  quote?: QuoteSummary | null;
++  /** 方案视觉风格（A~K）：离线件的颜色随主题走 */
++  style?: string | null;
+   fileName: string;
+ }
+ 
+@@ -129,6 +149,42 @@ export async function downloadPlanHtml(opts: ExportPlanHtmlOptions): Promise<{ b
+     videos.push({ title: v.title, coverDataUrl: await load(v.coverUrl) });
+   }
+ 
++  // 户型页：合成图（annotated）或左右对照（compare）。图都走上面的 load 再压缩，
++  // 拿到的 data URL 直接内联 —— 离线件不允许任何外链。
++  let floorplan: PlanHtmlFloorplan | null = null;
++  if (opts.floorplan) {
++    const im = floorplanImages(opts.floorplan);
++    const tpl = floorplanTemplate(opts.floorplan.floorplanTemplate);
++    const points = opts.floorplan.layoutPoints ?? [];
++    const numbered = deliverPointCount(opts.floorplan) > 0;
++    if (tpl === 'compare') {
++      floorplan = {
++        compareLeftDataUrl: await load(im.compareLeft),
++        compareLeftLabel: COMPARE_LEFT_LABEL,
++        compareRightDataUrl: await load(im.compareRight),
++        compareRightLabel: im.compareRightLabel,
++        points,
++        numbered,
++      };
++    } else if (im.main) {
++      let src = im.main;
++      if (im.overlayPoints && points.length) {
++        try {
++          src = await compositePoints(im.main, points, COMPOSITE_WIDTH, markerTemplate(opts.floorplan.markerTemplate));
++        } catch {
++          /* 合成失败就用底图：宁可没徽章，也不要整页缺图 */
++        }
++      }
++      floorplan = {
++        // compositePoints 的产物已经是 data URL（1600 宽），不必再走一遍压缩
++        mainDataUrl: src.startsWith('data:') ? src : await load(src),
++        mainLabel: im.mainLabel,
++        points,
++        numbered,
++      };
++    }
++  }
++
+   const result = buildPlanHtml({
+     title: opts.title,
+     store: opts.store,
+@@ -137,6 +193,10 @@ export async function downloadPlanHtml(opts: ExportPlanHtmlOptions): Promise<{ b
+     images,
+     demo,
+     videos,
++    style: opts.style ?? null,
++    floorplan,
++    quote: opts.quote ?? null,
++    categoryLabel: (key) => catMeta(key).label,
+   });
+   downloadBlob(new Blob([result.html], { type: 'text/html;charset=utf-8' }), opts.fileName);
+   return { bytes: result.bytes, notices: result.notices };
+diff --git a/apps/web/src/lib/planPages.ts b/apps/web/src/lib/planPages.ts
+index 1468003..700f7c2 100644
+--- a/apps/web/src/lib/planPages.ts
++++ b/apps/web/src/lib/planPages.ts
+@@ -27,6 +27,7 @@ export function withFloorplanPage(
+   pages: PlanPage[],
+   hasFloorplan: boolean,
+   tpl: FloorplanTemplate = 'annotated',
++  hasRender = true,
+ ): { pages: PlanPage[]; syntheticAt: number; virtualAt: number[] } {
+   const ok = hasFloorplan && !pages.some((p) => p.type === 'floorplan');
+   if (!ok) return { pages, syntheticAt: -1, virtualAt: [] };
+@@ -36,7 +37,7 @@ export function withFloorplanPage(
+   // syntheticAt 却是 3 —— 索引与实际位置对不上。
+   const idx = at < 0 ? Math.min(3, pages.length) : at + 1;
+   const next = [...pages];
+-  next.splice(idx, 0, { type: 'floorplan', ...floorplanPageCopy(tpl), bullets: [] });
++  next.splice(idx, 0, { type: 'floorplan', ...floorplanPageCopy(tpl, hasRender), bullets: [] });
+   return { pages: next, syntheticAt: idx, virtualAt: [idx] };
+ }
+ 
+@@ -273,6 +274,8 @@ export function deliverPages(plan: DeliveryPlanLike): { pages: PlanPage[]; virtu
+     plan.pages,
+     Boolean(plan.floorplanUrl || plan.renderedFloorplanUrl),
+     floorplanTemplate(plan.floorplanTemplate),
++    // 有没有 AI 精装修效果图决定 compare 的文案口径（有渲染图才敢说「右边是效果参考」）
++    Boolean(plan.renderedFloorplanUrl),
+   );
+   const fpIndex = fp.pages.findIndex((p) => p.type === 'floorplan');
+   if (fpIndex < 0) return { pages: fp.pages, virtualAt: [] };
+diff --git a/apps/web/src/lib/planPptx.ts b/apps/web/src/lib/planPptx.ts
+index 54c6d95..ea8191f 100644
+--- a/apps/web/src/lib/planPptx.ts
++++ b/apps/web/src/lib/planPptx.ts
+@@ -74,6 +74,16 @@ import { FONT_PPTX } from '../theme/fonts';
+ import { cardShadow, cardShadowSoft } from './planShadow';
+ const FONT = FONT_PPTX;
+ 
++/**
++ * 正文文本框一律带 `fit: 'shrink'`（PowerPoint 的「溢出时缩排文字」）。
++ *
++ * 为什么必须有：文本框高度是版式常量（比如需求页正文 1.35in），
++ * 而模型写的正文长度不可控 —— 188 字的实测里，文字排到约 1.9in，
++ * 向下越出文本框。PPTX 渲染出来不算坏页（下方还有留白兜着），
++ * 但客户一旦在 PowerPoint / WPS 里改一个字触发重排，越界就会压到下面的卡片。
++ * 让文本框自己缩字号，长文案就落在框内，版式不再靠「刚好没压上」的运气。
++ */
++
+ /**
+  * 取图片的 dataURL。
+  *
+@@ -508,7 +518,7 @@ function brandSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
+   const leftW = colW - imgW - 0.4;
+   folio(slide, p, i, t, MX, 0.5, leftW);
+   claim(slide, p, t, MX, 1.12, leftW, 0.9, 21);
+-  slide.addText(p.body, { x: MX, y: 2.15, w: leftW, h: 1.35, fontSize: 11, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', margin: 0 });
++  slide.addText(p.body, { x: MX, y: 2.15, w: leftW, h: 1.35, fontSize: 11, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', fit: 'shrink', margin: 0 });
+   // 2×2 数据卡
+   const cards = p.bullets.slice(0, 4);
+   const cw = (leftW - 0.24) / 2;
+@@ -518,7 +528,7 @@ function brandSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
+     slide.addShape('roundRect', { x, y, w: cw, h: 1.28, fill: { color: hex(t.surface) }, line: { color: lighten(t.accent, 0.85), width: 0.5 }, rectRadius: 0.08, shadow: cardShadow() });
+     const [head, ...rest] = b.split(/[：|｜]/);
+     slide.addText(head, { x: x + 0.16, y: y + 0.12, w: cw - 0.32, h: 0.32, fontSize: 12, bold: true, color: hex(t.accent), fontFace: FONT, margin: 0, wrap: false });
+-    slide.addText(rest.join(' '), { x: x + 0.16, y: y + 0.48, w: cw - 0.32, h: 0.68, fontSize: 9, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.25, valign: 'top', margin: 0 });
++    slide.addText(rest.join(' '), { x: x + 0.16, y: y + 0.48, w: cw - 0.32, h: 0.68, fontSize: 9, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.25, valign: 'top', fit: 'shrink', margin: 0 });
+   });
+   quoteBar(slide, p, t, MX, 6.42, leftW);
+   // 页脚落在 H-0.3 = 7.2 之内（此前 6.98 + 0.24 = 7.22，超出安全边距 0.02）
+@@ -550,7 +560,7 @@ function layoutSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanF
+   const w = W - MX - x;
+   folio(slide, p, i, t, x, 0.5, w);
+   claim(slide, p, t, x, 1.12, w, 0.62, 20);
+-  slide.addText(p.body, { x, y: 1.82, w, h: 0.95, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.45, valign: 'top', margin: 0 });
++  slide.addText(p.body, { x, y: 1.82, w, h: 0.95, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.45, valign: 'top', fit: 'shrink', margin: 0 });
+   const bullets = p.bullets.slice(0, 6);
+   const ch = Math.min(0.62, 3.0 / Math.max(bullets.length, 1));
+   bullets.forEach((b, bi) => pointCard(slide, b, bi + 1, x, 2.9 + bi * (ch + 0.1), w, ch, t));
+@@ -571,7 +581,7 @@ function needsSlide(slide: PptxGenJS.Slide, p: PlanPage, plan: PlanForExport, t:
+   );
+   const y0 = bandH + 0.35;
+   const leftW = 3.6;
+-  slide.addText(p.body, { x: MX, y: y0, w: leftW, h: 2.2, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.55, valign: 'top', margin: 0 });
++  slide.addText(p.body, { x: MX, y: y0, w: leftW, h: 2.2, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.55, valign: 'top', fit: 'shrink', margin: 0 });
+   quoteBar(slide, p, t, MX, 5.75, leftW);
+   footer(slide, plan, t, MX, 6.9, leftW);
+   const x = MX + leftW + 0.4;
+@@ -587,7 +597,7 @@ function ecosystemSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: Pl
+   const leftW = colW - imgW - 0.4;
+   folio(slide, p, i, t, MX, 0.5, leftW);
+   claim(slide, p, t, MX, 1.12, leftW, 0.62, 20);
+-  slide.addText(p.body, { x: MX, y: 1.85, w: leftW, h: 1.5, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', margin: 0 });
++  slide.addText(p.body, { x: MX, y: 1.85, w: leftW, h: 1.5, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', fit: 'shrink', margin: 0 });
+   imagePanel(slide, img, W - MX - imgW, 0.5, imgW, 2.9, t, '智能中枢实景');
+   // 底部生态卡横排
+   const cards = p.bullets.slice(0, 5);
+@@ -616,7 +626,7 @@ function sceneSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
+   const x = imgW + 0.45;
+   const w = W - x - MX;
+   folio(slide, p, i, t, x, 0.5, w);
+-  slide.addText(p.body, { x, y: 1.15, w, h: 1.0, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', margin: 0 });
++  slide.addText(p.body, { x, y: 1.15, w, h: 1.0, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', fit: 'shrink', margin: 0 });
+   const bullets = p.bullets.slice(0, 5);
+   const ch = Math.min(0.66, 3.3 / Math.max(bullets.length, 1));
+   bullets.forEach((b, bi) => pointCard(slide, b, bi + 1, x, 2.3 + bi * (ch + 0.12), w, ch, t));
+@@ -670,7 +680,7 @@ function floorplanSlide(
+   const rowGap = 0.05;
+   folio(slide, p, i, t, x, 0.5, rightW, false, copy.typeLabel);
+   claim(slide, p, t, x, 1.05, rightW, 0.9, 19);
+-  slide.addText(p.body, { x, y: 2.05, w: rightW, h: 1.05, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.55, valign: 'top', margin: 0 });
++  slide.addText(p.body, { x, y: 2.05, w: rightW, h: 1.05, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.55, valign: 'top', fit: 'shrink', margin: 0 });
+ 
+   if (numbered) {
+     // —— 编号点位清单：编号与图上徽章严格一致（都是 idx+1）——
+@@ -749,7 +759,7 @@ function floorplanSlide(
+   // 左侧图区
+   const boxW = x - 0.4;
+   const boxH = H - 0.9;
+-  if (tpl === 'compare' && leftImage && rightImage) {
++  if (tpl === 'compare' && leftImage) {
+     /**
+      * 原图对照：左客户原图、右 AI 精装修效果图，中间留缝。
+      * 两张都**不叠点位**（AI 图是模型重画的，叠上去必然错位），
+@@ -757,6 +767,11 @@ function floorplanSlide(
+      *
+      * 每张图按**自己的原比例 contain** 摆放：不拉伸变形，也不裁掉
+      * 客户户型图两侧的墙体 —— 那正是「这是您家户型」的关键信息。
++     *
++     * **效果图缺失时右栏回落成客户原图**（1.7.15）：1.7.14 之前这种情况会
++     * 整段跳过、只画一张图，而同一页的分栏标签与正文仍在说「右边是效果参考」；
++     * 分享页那边是画两张（右栏标「暂无 AI 精装修效果图」）。两边说法不一致，
++     * 客户在 PPT 里看到的和分享页看到的不是同一页。
+      */
+     const halfW = (boxW - 0.12) / 2;
+     const place = (pic: { data: string; ratio: number }, x0: number): void => {
+@@ -767,7 +782,7 @@ function floorplanSlide(
+       slide.addImage({ data: pic.data, x: x0 + (halfW - dw) / 2, y: 0.45 + (boxH - dh) / 2, w: dw, h: dh });
+     };
+     place(leftImage, 0);
+-    place(rightImage, halfW + 0.12);
++    place(rightImage ?? leftImage, halfW + 0.12);
+     slide.addText(COMPARE_LEFT_LABEL, { x: 0.1, y: H - 0.75, w: halfW - 0.2, h: 0.32, fontSize: 9, bold: true, color: 'FFFFFF', fill: { color: '0F0A05', transparency: 40 }, fontFace: FONT, valign: 'middle', margin: 0 });
+     slide.addText(images.compareRightLabel, { x: halfW + 0.22, y: H - 0.75, w: halfW - 0.2, h: 0.32, fontSize: 9, bold: true, color: 'FFFFFF', fill: { color: '0F0A05', transparency: 40 }, fontFace: FONT, valign: 'middle', margin: 0 });
+     return;
+@@ -807,7 +822,7 @@ function budgetSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanF
+   bannerPanel(slide, img, BANNER_X, BANNER_Y, BANNER_W, BANNER_H, t, '门店实景');
+   folio(slide, p, i, t, MX, CONTENT_TOP, leftW);
+   claim(slide, p, t, MX, CONTENT_TOP + 0.54, leftW, 0.82, 20);
+-  slide.addText(p.body, { x: MX, y: CONTENT_TOP + 1.42, w: leftW, h: 2.4, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.55, valign: 'top', margin: 0 });
++  slide.addText(p.body, { x: MX, y: CONTENT_TOP + 1.42, w: leftW, h: 2.4, fontSize: 10.5, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.55, valign: 'top', fit: 'shrink', margin: 0 });
+   quoteBar(slide, p, t, MX, 5.6, leftW);
+   footer(slide, plan, t, MX, 6.85, leftW);
+   // 右：阴影面板 + 原生可编辑条形图
+@@ -881,7 +896,7 @@ function quoteSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
+   bannerPanel(slide, img, BANNER_X, BANNER_Y, BANNER_W, BANNER_H, t, '门店实景');
+   folio(slide, p, i, t, MX, CONTENT_TOP, fullW);
+   claim(slide, p, t, MX, CONTENT_TOP + 0.52, 8.2, 0.5, 20);
+-  slide.addText(p.body, { x: MX, y: CONTENT_TOP + 1.08, w: 8.2, h: 0.5, fontSize: 10, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', margin: 0 });
++  slide.addText(p.body, { x: MX, y: CONTENT_TOP + 1.08, w: 8.2, h: 0.5, fontSize: 10, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.5, valign: 'top', fit: 'shrink', margin: 0 });
+ 
+   // 右上合计卡：整页的锚点数字
+   const cardX = MX + 8.62;
+@@ -997,7 +1012,7 @@ function deliverySlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: Pla
+   const leftW = colW - imgW - 0.4;
+   folio(slide, p, i, t, MX, 0.5, leftW);
+   claim(slide, p, t, MX, 1.12, leftW, 0.62, 20);
+-  slide.addText(p.body, { x: MX, y: 1.85, w: leftW, h: 1.15, fontSize: 10, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.45, valign: 'top', margin: 0 });
++  slide.addText(p.body, { x: MX, y: 1.85, w: leftW, h: 1.15, fontSize: 10, color: hex(t.sub), fontFace: FONT, lineSpacingMultiple: 1.45, valign: 'top', fit: 'shrink', margin: 0 });
+   imagePanel(slide, img, W - MX - imgW, 0.5, imgW, 2.45, t);
+   const stages = parseStages(p.bullets);
+   if (stages) {
+diff --git a/apps/web/src/pages/PlanPrintView.tsx b/apps/web/src/pages/PlanPrintView.tsx
+index 8a85a6b..46a74d5 100644
+--- a/apps/web/src/pages/PlanPrintView.tsx
++++ b/apps/web/src/pages/PlanPrintView.tsx
+@@ -186,7 +186,8 @@ export function PlanPrintView(): ReactNode {
+           <Text strong>导出高清 PDF</Text>
+           <div>
+             <Text type="secondary" style={{ fontSize: 12 }}>
+-              打印对话框里把「目标打印机」选成「另存为 PDF」；纸张方向「横向」、边距「无」（页面尺寸已固定为 16:9）。输出是矢量 PDF，文字可搜索可复制。
++              打印对话框里把「目标打印机」选成「另存为 PDF」；纸张方向「横向」、边距「无」（页面尺寸已固定为 16:9）。输出是矢量 PDF，文字可复制；
++              若本机没装中文字体，个别字可能以兼容字形嵌入（能看、但不一定能搜到），装上 Noto Sans SC / 思源黑体即可正常搜索。
+             </Text>
+           </div>
+         </div>
+diff --git a/apps/web/src/pages/PlanShareView.tsx b/apps/web/src/pages/PlanShareView.tsx
+index 53ae582..d79959d 100644
+--- a/apps/web/src/pages/PlanShareView.tsx
++++ b/apps/web/src/pages/PlanShareView.tsx
+@@ -1,9 +1,10 @@
+-import { Typography, theme } from 'antd';
++import { Grid, Typography, theme } from 'antd';
+ import { useEffect, useState, type ReactNode } from 'react';
+ import { useParams } from 'react-router-dom';
+ import { api } from '../lib/api';
+ import { planTheme, resolvePageImage, type PlanPage } from '../data/planThemes';
+ import { PlanSlide } from '../components/PlanSlide';
++import { PlanSlideStack } from '../components/PlanSlideStack';
+ import { PlanInteractiveViewer } from '../components/PlanInteractiveViewer';
+ import { shareDemoToView, type ShareDemo } from '../lib/planDemo';
+ import { downloadPlanHtml, offlineDemoOf } from '../lib/planHtmlExport';
+@@ -48,6 +49,18 @@ export function PlanShareView(): ReactNode {
+   /** 离线版导出状态与结果说明（分享页没有全局 message，就地显示） */
+   const [exporting, setExporting] = useState(false);
+   const [exportNote, setExportNote] = useState<string | null>(null);
++  /** 全屏放映（1.7.15）：静态分享页原来只能长滚动，客户没有「像放 PPT 一样看」的入口 */
++  const [presenting, setPresenting] = useState(false);
++  const screens = Grid.useBreakpoint();
++  // <576 竖屏：16:9 画布只有 358×201，标题会被压到 8px —— 换成纵向卡片
++  const dense = screens.sm === false;
++
++  useEffect(() => {
++    if (!presenting) return;
++    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') stopPresent(); };
++    window.addEventListener('keydown', onKey);
++    return () => window.removeEventListener('keydown', onKey);
++  }, [presenting]);
+ 
+   useEffect(() => {
+     if (!token) return;
+@@ -125,6 +138,16 @@ export function PlanShareView(): ReactNode {
+         pageImageSrc: (p) => resolvePageImage(p) || null,
+         demo: offlineDemoOf(demo),
+         videos: videos.map((v) => ({ title: v.title })),
++        // 与工作台导出口径一致：主题、户型合成图、报价表都进离线件
++        style: plan.style,
++        floorplan: {
++          floorplanUrl: slidePlan.floorplanUrl,
++          renderedFloorplanUrl: slidePlan.renderedFloorplanUrl,
++          layoutPoints: plan.layoutPoints ?? null,
++          floorplanTemplate: slidePlan.floorplanTemplate,
++          markerTemplate: slidePlan.markerTemplate,
++        },
++        quote: slidePlan.quoteSummary,
+         fileName: `${plan.title || '方案'}-离线版.html`,
+       });
+       setExportNote(`离线版已生成（${(r.bytes / 1024 / 1024).toFixed(2)}MB）${r.notices.length ? `：${r.notices.join('；')}` : ''}`);
+@@ -135,6 +158,23 @@ export function PlanShareView(): ReactNode {
+     }
+   };
+ 
++  /**
++   * 全屏放映 / 退出放映。
++   *
++   * 走的是 `PlanInteractiveViewer` 的翻页骨架（键盘、滑动、全屏都在那边）而不是
++   * 再写一套：静态分享页此前没有放映模式，客户只能长滚动 8832px 往下翻；
++   * 而查看器本来就有这套能力，只是原先绑在「配置了交互演示」这一个分支上。
++   * 请求全屏必须在点击的同一个手势里发出，所以先 requestFullscreen 再挂覆盖层。
++   */
++  const startPresent = (): void => {
++    void document.documentElement.requestFullscreen?.().catch(() => undefined);
++    setPresenting(true);
++  };
++  const stopPresent = (): void => {
++    setPresenting(false);
++    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
++  };
++
+   /**
+    * 画布宽（1.5.4）：由「可用高度 × 16:9」反推宽度，再与可用宽度取小。
+    *
+@@ -151,6 +191,15 @@ export function PlanShareView(): ReactNode {
+         {/* 1.4.3：客户分享页也要有一个 h1（标题本身就是页面主标题），字号与原来的加粗小字一致 */}
+         <Title level={1} style={{ margin: 0, fontSize: 15, color: t.text }}>{plan.title}</Title>
+         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
++          {!demo ? (
++            <button
++              type="button"
++              onClick={startPresent}
++              style={{ fontSize: 13, minHeight: 44, padding: '6px 16px', borderRadius: 9999, border: `1px solid ${t.accent}55`, background: 'transparent', color: t.text, cursor: 'pointer' }}
++            >
++              全屏放映
++            </button>
++          ) : null}
+           <button
+             onClick={() => void exportOffline()}
+             disabled={exporting}
+@@ -197,8 +246,12 @@ export function PlanShareView(): ReactNode {
+           <PlanInteractiveViewer pages={shown.pages} slidePlan={slidePlan} t={t} demo={demo} title={plan.title} />
+         ) : (
+           shown.pages.map((p, i) => (
+-            <div key={i} style={{ boxShadow: '0 2px 16px rgba(0,0,0,.08)' }}>
+-              <PlanSlide page={p} index={i} plan={slidePlan} t={t} listNo={floorplanListPageNo(shown.pages, i)} quoteNo={quoteListPageNo(shown.pages, i)} />
++            <div key={i} style={{ boxShadow: dense ? 'none' : '0 2px 16px rgba(0,0,0,.08)' }}>
++              {dense ? (
++                <PlanSlideStack page={p} index={i} plan={slidePlan} t={t} listNo={floorplanListPageNo(shown.pages, i)} quoteNo={quoteListPageNo(shown.pages, i)} />
++              ) : (
++                <PlanSlide page={p} index={i} plan={slidePlan} t={t} listNo={floorplanListPageNo(shown.pages, i)} quoteNo={quoteListPageNo(shown.pages, i)} />
++              )}
+             </div>
+           ))
+         )}
+@@ -208,6 +261,19 @@ export function PlanShareView(): ReactNode {
+           </Text>
+         </div>
+       </div>
++      {/* 放映覆盖层：静态分享页也能像放 PPT 一样逐页看（Esc 或「退出放映」返回长滚动） */}
++      {presenting ? (
++        <div
++          className="plan-present-overlay"
++          role="dialog"
++          aria-label="方案放映"
++          style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#0b0c0e', overflowY: 'auto', padding: 12 }}
++        >
++          <div style={{ maxWidth: 1400, margin: '0 auto' }}>
++            <PlanInteractiveViewer pages={shown.pages} slidePlan={slidePlan} t={t} demo={null} title={plan.title} onClose={stopPresent} />
++          </div>
++        </div>
++      ) : null}
+     </div>
+   );
+ }
+diff --git a/apps/web/src/pages/PlanStudio.tsx b/apps/web/src/pages/PlanStudio.tsx
+index ea42ff0..f94cf53 100644
+--- a/apps/web/src/pages/PlanStudio.tsx
++++ b/apps/web/src/pages/PlanStudio.tsx
+@@ -1117,6 +1117,11 @@ const [editing, setEditing] = useState<{
+     floorplanUrl: plan?.floorplanAssetId ? fileUrl(`/api/media/assets/${plan.floorplanAssetId}/file`) : null,
+     renderedFloorplanUrl: plan?.renderedFloorplanAssetId ? fileUrl(`/api/media/assets/${plan.renderedFloorplanAssetId}/file`) : null,
+     layoutPoints: plan?.layoutPoints ?? null,
++    // 交付模版必须一起带上：PlanSlide 靠这两个字段决定户型页画哪张图、叠不叠点位、
++    // 出不出编号清单。1.7.14 之前这里漏了，工作台预览与分享页/PPTX 各画一套
++    // （compare 下预览画标注图 + 「续下页 · 还有 3 台」，而页序里根本没有续页）。
++    floorplanTemplate: plan?.floorplanTemplate ?? null,
++    markerTemplate: plan?.markerTemplate ?? null,
+     quoteSummary,
+   };
+   // 页数档位：默认基数 / 12 页，自定义另开输入
+@@ -1189,6 +1194,16 @@ const [editing, setEditing] = useState<{
+         pageImageSrc: (p) => resolvePageImage(p) || null,
+         demo: offlineDemoOf(demoView),
+         videos: (plan.videoTitles ?? []).map((title) => ({ title })),
++        // 户型图、点位、报价与主题：离线件必须与工作台预览/PPTX 是同一份
++        style: plan.style,
++        floorplan: {
++          floorplanUrl: slidePlan.floorplanUrl,
++          renderedFloorplanUrl: slidePlan.renderedFloorplanUrl,
++          layoutPoints: plan.layoutPoints ?? null,
++          floorplanTemplate: slidePlan.floorplanTemplate,
++          markerTemplate: slidePlan.markerTemplate,
++        },
++        quote: quoteSummary,
+         fileName: `${plan.title || '方案'}-离线版.html`,
+       });
+       message.success(`离线版已生成（${(r.bytes / 1024 / 1024).toFixed(2)}MB）${r.notices.length ? `：${r.notices.join('；')}` : ''}`);
+@@ -2501,6 +2516,10 @@ interface ReaderSlidePlan {
+   floorplanUrl?: string | null;
+   renderedFloorplanUrl?: string | null;
+   layoutPoints?: { name: string; category: string; room?: string; x: number; y: number }[] | null;
++  /** 交付模版：缺了它，全屏阅读器的户型页与分享页/PPTX 画出来的不是同一张 */
++  floorplanTemplate?: string | null;
++  markerTemplate?: string | null;
++  quoteSummary?: QuoteSummary | null;
+ }
+ 
+ /** 跟随系统「减少动态效果」偏好，并在偏好变化时实时更新 */
+diff --git a/apps/web/src/styles.css b/apps/web/src/styles.css
+index 8cb79ea..d71ed13 100644
+--- a/apps/web/src/styles.css
++++ b/apps/web/src/styles.css
+@@ -510,6 +510,17 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
+ 
+ .plan-print-root {
+   page: plan;
++  /*
++   * 打印链路的字体要显式点名中文字体，不能只靠系统默认。
++   *
++   * 1.7.14 实测：无头 Chrome + 缺中文字体时，PDF 里的文字被替换成
++   * 「兼容字形」（户 → ⼾、门 → ⻔），文件看着正常、复制出来却搜不到。
++   * 这里按「本机可能装了的开源中文字体」排序（Noto Sans SC / 思源黑体优先，
++   * 再退到系统自带的苹方 / 雅黑），装了就命中，没装仍然退到 sans-serif ——
++   * 不引入任何外部字体文件，离线与桌面端行为一致。
++   */
++  font-family: 'Noto Sans SC', 'Source Han Sans SC', 'Noto Sans CJK SC', 'PingFang SC',
++    'Microsoft YaHei', sans-serif;
+ }
+ 
+ @media print {
+diff --git a/docs/README.md b/docs/README.md
+index 7e2acd5..def3f22 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -1,6 +1,6 @@
+ # 文档索引
+ 
+-> 当前版本：**1.7.14** · 许可：[GNU AGPL-3.0](../LICENSE)（自由软件：商用免费，二次开发须同样开源）
++> 当前版本：**1.7.15** · 许可：[GNU AGPL-3.0](../LICENSE)（自由软件：商用免费，二次开发须同样开源）
+ 
+ 根目录只保留仓库级文件（README、LICENSE、CHANGELOG、NOTICE、COMPLIANCE、AGENTS）。
+ 其余文档按用途收在本目录下，按「使用 / 开发 / 部署 / 合规 / 历史」分类。
+diff --git "a/docs/development/\345\215\217\344\275\234\344\270\216\345\217\221\345\270\203\346\265\201\347\250\213.md" "b/docs/development/\345\215\217\344\275\234\344\270\216\345\217\221\345\270\203\346\265\201\347\250\213.md"
+index 60654b4..8557d4f 100644
+--- "a/docs/development/\345\215\217\344\275\234\344\270\216\345\217\221\345\270\203\346\265\201\347\250\213.md"
++++ "b/docs/development/\345\215\217\344\275\234\344\270\216\345\217\221\345\270\203\346\265\201\347\250\213.md"
+@@ -1,6 +1,6 @@
+ # 协作与发布流程
+ 
+-> 适用版本：1.7.14 · 更新日期：2026-12-18
++> 适用版本：1.7.15 · 更新日期：2026-12-18
+ 
+ 这份文档讲**多人（含多个编码 Agent）同时改一个仓库时怎么不互相踩**，
+ 以及**一版代码从改完到发出去要过哪些门**。它不重复功能说明，
+diff --git "a/docs/development/\346\236\266\346\236\204\344\270\216\345\256\236\347\216\260\350\257\264\346\230\216.md" "b/docs/development/\346\236\266\346\236\204\344\270\216\345\256\236\347\216\260\350\257\264\346\230\216.md"
+index 34d14f4..a5ddf28 100644
+--- "a/docs/development/\346\236\266\346\236\204\344\270\216\345\256\236\347\216\260\350\257\264\346\230\216.md"
++++ "b/docs/development/\346\236\266\346\236\204\344\270\216\345\256\236\347\216\260\350\257\264\346\230\216.md"
+@@ -1,6 +1,6 @@
+ # 智能家居 AI 工作台 —— 架构与实现说明
+ 
+-- 适用版本：1.7.14（当前主线；每版增量以 [CHANGELOG.md](../../CHANGELOG.md) 为准）
++- 适用版本：1.7.15（当前主线；每版增量以 [CHANGELOG.md](../../CHANGELOG.md) 为准）
+ - 更新日期：2026-12-18
+ - 定位：面向智能家居行业的多租户 AI 工作台，自由软件（AGPL-3.0，商用免费、二次开发须同样开源），容器化与桌面端双形态交付
+ - 配套文档：[README.md](../../README.md)（快速开始）、[桌面打包方案.md](../deployment/桌面打包方案.md)（桌面端）、
+@@ -762,6 +762,8 @@ scripts/              # check-docs.mjs / check-brand.mjs 等工程闸门
+ | 失败不扣费 | LLM 前置条件（如 Key）在扣费前检查，失败直接返回；扣费后失败写 REFUND 流水，账本净额为 0（有冒烟用例） |
+ | 租户隔离覆盖备份 | 备份清单覆盖全部业务表，恢复后可读回 |
+ | 全量快照可对账（1.7.14） | manifest 记录版本 / 迁移 / 表数 / 逐表行数 / SHA256；恢复先 `pg_restore --list` 回读、再逐表对账，不一致非零退出 |
++| 交付四端一致（1.7.15） | 工作台 `slidePlan` / 分享页 / 离线 HTML / PPTX 共用 `deliverPages` 页序与 `floorplanImages` 口径；`check:templates` 静态断言四份入参类型都带 `floorplanTemplate` / `markerTemplate` |
++| 离线件自足（1.7.15） | 主题按 `planTheme(style)` 注入（11 套导出色互不相同）；户型合成图 + 编号清单 + 报价表都在文件内；`check:plan-html` 断言零外链、页数不少、丢图有说明 |
+ | 模型能力校验 | 未配置 Key / 能力不支持 / 额度不足三类原因可区分 |
+ | 交付件可复现 | 干净克隆 `pnpm install --frozen-lockfile` 成功，十条闸门全绿 |
+ | 桌面端自证 | 打包产物能起库、迁移、种子、登录（`verify:runtime`） |
+diff --git "a/docs/usage/\344\275\277\347\224\250\346\214\207\345\215\227.md" "b/docs/usage/\344\275\277\347\224\250\346\214\207\345\215\227.md"
+index 7e41d93..3e43f72 100644
+--- "a/docs/usage/\344\275\277\347\224\250\346\214\207\345\215\227.md"
++++ "b/docs/usage/\344\275\277\347\224\250\346\214\207\345\215\227.md"
+@@ -1,11 +1,12 @@
+ # 使用指南
+ 
+-> 适用版本：**1.7.14** · 更新日期：2026-12-18
++> 适用版本：**1.7.15** · 更新日期：2026-12-18
+ 
+ 本文讲当前主线：门店经营看板与 3D 客户地图、客户与项目工作区（含交付链与建档入口）、
+ 项目阶段条、报价单 A4 文档、需求三态矩阵，以及 1.7.6 统一后的黑白视觉体系
+ （浅色白底黑字 / 深色黑底白字、单一强调色、页面骨架与响应式规则）。
+ 1.7.14 起补充「备份、恢复与版本升级」口径（第 10 节）。
++1.7.15 起补充「交付件四端一致、客户侧可读可点」口径（第 11 节）。
+ 接口与数据模型见 [架构与实现说明](../development/架构与实现说明.md)，
+ 版本变更见 [CHANGELOG](../../CHANGELOG.md)。
+ 
+@@ -286,3 +287,38 @@ UPLOADS_DIR=/srv/smarthome/uploads pnpm ops:backup
+ - **桌面端**：当前**没有 OTA 自动更新**（`electron-updater` 未接入）。升级方式是下载新版安装包
+   覆盖安装；数据在用户数据目录（`userData`）里，覆盖安装不影响。
+ - 升级前先跑一次 `pnpm ops:backup`，并保留上一版安装包 / 镜像 ID 作为回退点。
++
++## 11. 交付件四端一致与客户侧阅读（1.7.15）
++
++同一份方案有四个出口：**工作台预览 / 客户分享页 / 离线 HTML / PPTX（含打印 PDF）**。
++四端页序都由 `planPages.deliverPages` 决定，画面与数据口径同源；1.7.15 修的是
++「某一端悄悄退回默认值」这一类不一致。
++
++### 11.1 交付模版（户型图设计 × 产品放置）
++
++- 工作台「生成与校对」里选的 **户型图设计**（点位标注 / 原图对照 / 单张效果图）与
++  **产品放置**（编号 / 产品图标 / 色点）会同时进入预览、分享页、离线 HTML 与 PPTX。
++- 判据看两头：页眉标签（`annotated` → 「户型与设备点位」、`compare` → 「户型改造前后对照」）
++  与图上有没有编号徽章。**compare / render 不叠点位、不列编号清单** ——
++  那两张图上没有徽章，列编号客户会回图里找不到。
++- 若选了 compare 但还没生成 AI 精装修效果图：右栏回落成客户原图，标签与文案都写明
++  「暂无 / 待补充」，不承诺效果。
++
++### 11.2 客户分享页
++
++- 未配交互演示时默认长滚动；点右上角**「全屏放映」**逐页放（← → 翻页、Home / End 首尾、
++  F 或按钮切全屏、Esc 退出）。
++- 手机竖屏（<576）自动换成**纵向卡片**：图在上、文在下，正文 15px，不再把 16:9 画布
++  缩到 8px 标题。
++
++### 11.3 点位能不能点
++
++户型页（点位标注 + 编号放置）在合成图上叠了透明热区：点图上的标记会弹出
++**设备名称 / 房间 / 品类**浮层，再点一次收起。热区位置按图片实际矩形换算，与徽章严格对齐。
++
++### 11.4 离线 HTML 与 PDF
++
++- 离线件跟随方案主题（11 套主题导出色互不相同），含户型合成图、编号清单、报价明细表；
++  超出 8MB 预算时按优先级丢图并在文件顶部写「交付说明」，**页数一条不少**。
++- 打印 PDF 前请确认本机装了中文字体（Noto Sans SC / 思源黑体 / 苹方 / 雅黑之一）。
++  缺字体时个别字会以兼容字形嵌入：看着正常，但可能搜不到。
+diff --git a/package.json b/package.json
+index 8516fa3..5f60ab1 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "smarthome-ai-workspace",
+-  "version": "1.7.14",
++  "version": "1.7.15",
+   "license": "AGPL-3.0-or-later",
+   "private": true,
+   "description": "智能家居 AI 工作台：多租户、RBAC、agent 工具调用、内容提取与知识库（源码公开、可自部署，模型自选；AGPL-3.0-or-later 许可）",

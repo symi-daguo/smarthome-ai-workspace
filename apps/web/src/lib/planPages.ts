@@ -27,6 +27,7 @@ export function withFloorplanPage(
   pages: PlanPage[],
   hasFloorplan: boolean,
   tpl: FloorplanTemplate = 'annotated',
+  hasRender = true,
 ): { pages: PlanPage[]; syntheticAt: number; virtualAt: number[] } {
   const ok = hasFloorplan && !pages.some((p) => p.type === 'floorplan');
   if (!ok) return { pages, syntheticAt: -1, virtualAt: [] };
@@ -36,7 +37,7 @@ export function withFloorplanPage(
   // syntheticAt 却是 3 —— 索引与实际位置对不上。
   const idx = at < 0 ? Math.min(3, pages.length) : at + 1;
   const next = [...pages];
-  next.splice(idx, 0, { type: 'floorplan', ...floorplanPageCopy(tpl), bullets: [] });
+  next.splice(idx, 0, { type: 'floorplan', ...floorplanPageCopy(tpl, hasRender), bullets: [] });
   return { pages: next, syntheticAt: idx, virtualAt: [idx] };
 }
 
@@ -273,6 +274,8 @@ export function deliverPages(plan: DeliveryPlanLike): { pages: PlanPage[]; virtu
     plan.pages,
     Boolean(plan.floorplanUrl || plan.renderedFloorplanUrl),
     floorplanTemplate(plan.floorplanTemplate),
+    // 有没有 AI 精装修效果图决定 compare 的文案口径（有渲染图才敢说「右边是效果参考」）
+    Boolean(plan.renderedFloorplanUrl),
   );
   const fpIndex = fp.pages.findIndex((p) => p.type === 'floorplan');
   if (fpIndex < 0) return { pages: fp.pages, virtualAt: [] };
