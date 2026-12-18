@@ -339,15 +339,17 @@ export class PlansService {
     const styleName = STYLE_NAMES[input.style] ?? input.style;
     const pages = await this.generatePages(input, styleName);
     const cost = pages.length * (TOKENS_PER_PAGE[input.edition] ?? 100);
-    await this.tokens.consume(
-      input.tenantId,
-      cost,
-      'CONSUME',
-      { kind: 'plan', title: input.title, pageCount: pages.length, edition: input.edition },
-      input.userId,
-    );
-
-    try {
+    /**
+     * 页面已生成，开始「扣费 + 落库」这一段（1.7.13）。
+     * 走 `chargeAndRun`：落库失败自动退款，不会出现「扣了钱但没有方案」。
+     */
+    return this.tokens.chargeAndRun({
+      tenantId: input.tenantId,
+      userId: input.userId,
+      amount: cost,
+      meta: { kind: 'plan', title: input.title, pageCount: pages.length, edition: input.edition },
+      run: async () => {
+        try {
       return await this.prisma.planProject.create({
         data: {
           tenantId: input.tenantId,
@@ -388,19 +390,21 @@ export class PlansService {
           projectId: input.projectId ?? null,
         },
       });
-    } catch (error) {
-      // 并发重放：两个请求都先查到「没有同幂等键的方案」，双双调完 LLM、双双扣费，
-      // 后落库的那个撞上 clientRequestId 的唯一约束。
-      // DB 唯一约束才是最后一道防线，这里把它翻译成「取回先落库的那份」，
-      // 而不是让前端收到一个查不出原因的 500。
-      if (isUniqueViolation(error) && input.clientRequestId) {
-        const existing = await this.prisma.planProject.findFirst({
-          where: { tenantId: input.tenantId, clientRequestId: input.clientRequestId },
-        });
-        if (existing) return { ...existing, deduped: true };
-      }
-      throw error;
-    }
+        } catch (error) {
+          // 并发重放：两个请求都先查到「没有同幂等键的方案」，双双调完 LLM、双双扣费，
+          // 后落库的那个撞上 clientRequestId 的唯一约束。
+          // DB 唯一约束才是最后一道防线，这里把它翻译成「取回先落库的那份」，
+          // 而不是让前端收到一个查不出原因的 500。
+          if (isUniqueViolation(error) && input.clientRequestId) {
+            const existing = await this.prisma.planProject.findFirst({
+              where: { tenantId: input.tenantId, clientRequestId: input.clientRequestId },
+            });
+            if (existing) return { ...existing, deduped: true };
+          }
+          throw error;
+        }
+      },
+    });
   }
 
   /**

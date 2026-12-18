@@ -116,7 +116,33 @@ async function bootstrap(): Promise<void> {
    */
   const host = (process.env.HOST ?? '').trim() || '127.0.0.1';
   await app.listen(port, host);
-  console.log(`api listening on http://${host}:${port}/api`);
+  /**
+   * 启动自证（1.7.13）：生产只留 warn/error，这一行是**唯一**能证明
+   * 「起的是哪个版本、连的哪个库、模型 Key 从哪来」的地方。
+   * 一行说清排障要看的事实，不逐条打印路由（那才是刷屏）；
+   * 只有「环境变量里没有 Key」这种需要处置的情况才补第二行。
+   */
+  const keyFromEnv = Boolean(process.env.LLM_API_KEY || process.env.MiniMax_API_KEY);
+  console.log(
+    `[startup] ${brandName()} ${APP_VERSION} env=${process.env.NODE_ENV ?? 'development'}`
+    + ` node=${process.version} listen=${host}:${port} db=${dbTarget(process.env.DATABASE_URL)}`
+    + ` llmKey=${keyFromEnv ? 'env' : 'db-or-missing'} desktop=${IS_DESKTOP ? '1' : '0'}`
+    + ` at=${new Date().toISOString()}`,
+  );
+  if (!keyFromEnv) {
+    console.log('[startup] 环境变量未配置 LLM_API_KEY：对话/问诊/方案生成使用「模型配置」页保存的 Key；两者都没有时业务端点回 503（LLM_KEY_MISSING）');
+  }
+}
+
+/** 只回显 host:port/库名，**不带账号密码**：启动日志会被收集进日志系统 */
+function dbTarget(url?: string): string {
+  if (!url) return 'unset';
+  try {
+    const u = new URL(url);
+    return `${u.hostname}:${u.port || '5432'}${u.pathname}`;
+  } catch {
+    return 'invalid';
+  }
 }
 
 void bootstrap();

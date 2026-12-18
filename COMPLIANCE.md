@@ -2,10 +2,10 @@
 
 这份文档回答一个问题：**这个仓库里有没有别人的东西？**
 
-结论（截至 1.7.12 的核对范围）：**代码、界面素材与随包资产均为独立实现**，仓库内不含第三方源代码、
+结论（截至 1.7.13 的核对范围）：**代码、界面素材与随包资产均为独立实现**，仓库内不含第三方源代码、
 界面截图、成段文案、品牌 logo 或商标素材。本轮已处理的具体项：2 处源码注释与
 1 个示例工作流模型文件名的中性化、5 张工具卡封面换成程序生成的纯几何 PNG、
-历史文档里具名的第三方项目标识与品牌名改为中性行业描述。
+历史文档里具名的第三方项目标识与品牌名改为中性行业描述、地图数据与底图的来源署名如实登记。
 
 > 「已核对」不等于「已穷举证明」：品牌痕迹靠两道手段约束 ——
 > 机器闸门（第四节，逐次提交自动跑）与人工抽读（改公开文档后的四步自查）。
@@ -24,7 +24,7 @@
 | 界面图片（`apps/web/public/images/`，38 张；全仓图片文件合计 42 个） | 全部为自行生成的示意图或渲染图 |
 | 面向用户的文案 | 全部自写；无逐字重合 |
 | 源码 | 全部自行编写 |
-| 第三方依赖 | 34 个生产依赖，许可全部宽松（见下） |
+| 第三方依赖 | 35 个生产依赖，许可全部宽松（见下） |
 | 过程材料 | 不入库，仅本地留存 |
 
 项目自有品牌：**智能家居 AI 工作台**（产品）、**智居助手**（本项目自己的智能体名）。
@@ -48,13 +48,15 @@
 | 源码注释 | `apps/web/src/data/planTemplates.ts:10` | 1 | 通过 | 与迁移注释统一为「通行的弱电点位图规范」中性表述 |
 | 生态名称 | `apps/api/prisma/schema.prisma`、`seed.ts`、`smoke.ts`、`orders.service.ts` 等 | 若干 | 通过 | 示例数据里的厂商生态名改为通用描述（如「主流生态」）；**开放标准名保留**（Zigbee / Matter / Thread / KNX / Modbus），它们是公开标准，不属于任何一家厂商的品牌 |
 | 本地材料 | `.ref-site/`、`replica/`、`.claude/skills/`、`.workbuddy/` | — | 通过 | 已被 `.gitignore` 排除且未跟踪，不进入交付物、不随包分发 |
+| 地图轮廓与界线数据 | `apps/web/src/data/chinaOutline.ts`、`apps/web/src/data/boundary/tenDashLine.ts` | 2 | 通过（有条件） | 中国轮廓取自 Natural Earth 1:50m（公有领域），台湾与大陆合为同一个多边形；十段线取自 OpenStreetMap relation 3939323（ODbL），已拆为独立数据文件并附 `LICENSE-ODbL`，**不在仓库 AGPL 范围内**，已按 ODbL 要求署名。**不含审图号**，属开源占位数据，公开商用前必须替换为标准地图，见 [资产来源](docs/development/资产来源.md) 第八节 |
+| 城市底图瓦片 | 运行时 `tiles.openfreemap.org` | — | 通过 | OpenStreetMap 数据（ODbL）+ OpenFreeMap 开源样式（BSD-3-Clause）；不入库、不随包分发，界面常驻「© OpenFreeMap · © OpenStreetMap 贡献者」署名 |
 
 > 图片素材的制作约束与口径见 [apps/web/public/images/README.md](./apps/web/public/images/README.md)。
 > `check:brand` 只扫文本文件，扫不到图片里的文字，因此图片侧另有「生成时禁止出现文字/logo/水印」的硬约束。
 
 ## 三、依赖许可
 
-34 个生产依赖逐个核对许可证：
+35 个生产依赖逐个核对许可证：
 
 | 许可证 | 数量 |
 |---|---|
@@ -62,6 +64,7 @@
 | Apache-2.0 | 7 |
 | ISC | 1 |
 | BSD-2-Clause | 1 |
+| BSD-3-Clause | 1（maplibre-gl） |
 | MIT **或** GPL-3.0-or-later（双许可，取 MIT） | 1（jszip） |
 
 **没有任何 GPL / AGPL / SSPL 依赖被实际采用**。本项目自身以
@@ -113,6 +116,11 @@
    不转售第三方资产；文档与示例中的平台名称仅作描述性引用。
 4. **本仓库的生成物。** 桌面安装包内含的 PostgreSQL、Prisma、Electron 等
    均为各自上游的开源许可组件，许可声明随包分发。
+5. **地图边界与审图号。** 随包的中国轮廓（Natural Earth，公有领域）与十段线
+   （OSM relation 3939323，ODbL；独立数据文件 + `LICENSE-ODbL`，不在仓库 AGPL 范围内）
+   是**开源占位数据，没有审图号**，不能作为行政边界依据，也不具备公开商用资质；
+   口径统一为「开源占位、无审图号、公开商用前替换标准地图」。
+   城市底图瓦片从境外域名运行时加载（不入包），内网部署未放行该域名时自动降级为内置示意底图。
 
 ## 六、相关文件
 
@@ -120,6 +128,7 @@
 |---|---|
 | [LICENSE](./LICENSE) | 本项目许可（GNU AGPL-3.0） |
 | [NOTICE.md](./NOTICE.md) | 许可说明、免责声明与第三方依赖声明 |
+| [资产来源清单](./docs/development/资产来源.md) | 图片 / PDF 与地图数据的逐项来源、许可与署名 |
 | [scripts/check-brand.mjs](./scripts/check-brand.mjs) | 品牌与合规闸门脚本 |
 | [scripts/check-docs.mjs](./scripts/check-docs.mjs) | Markdown 渲染闸门脚本 |
 | [COPYRIGHT-PostgreSQL.txt](./COPYRIGHT-PostgreSQL.txt) | 内嵌 / 外置 PostgreSQL 的版权与许可声明 |
