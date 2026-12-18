@@ -1,6 +1,9 @@
 import type { PlanPage } from '../data/planThemes';
+import { COMPARE_LEFT_LABEL, floorplanImages, floorplanTemplate, markerTemplate } from '../data/planTemplates';
+import { deliverPointCount, type QuoteSummary } from './planPages';
+import { COMPOSITE_WIDTH, catMeta, compositePoints } from './pointOverlay';
 import { downloadBlob } from './download';
-import { buildPlanHtml, type PlanHtmlDemo } from './planHtml';
+import { buildPlanHtml, type PlanHtmlDemo, type PlanHtmlFloorplan } from './planHtml';
 import type { PlanDemoLighting, PlanDemoView } from './planDemo';
 
 /**
@@ -35,6 +38,23 @@ export interface ExportPlanHtmlOptions {
   pageImageSrc: (page: PlanPage) => string | null;
   demo?: OfflineDemoInput | null;
   videos?: { title: string; coverUrl?: string | null }[];
+  /**
+   * 户型与点位：与预览 / 分享页 / PPTX 同一份来源。
+   *
+   * 合成（底图 + 点位）必须在这里做 —— `compositePoints` 要 canvas，
+   * 纯构建逻辑 lib/planHtml.ts 要能在 Node（门禁）里跑。
+   */
+  floorplan?: {
+    floorplanUrl?: string | null;
+    renderedFloorplanUrl?: string | null;
+    layoutPoints?: { name: string; category: string; room?: string; x: number; y: number }[] | null;
+    floorplanTemplate?: string | null;
+    markerTemplate?: string | null;
+  } | null;
+  /** 设备清单与报价（服务端按真实点位 + 产品库参考价算好，与 PPTX 同一份） */
+  quote?: QuoteSummary | null;
+  /** 方案视觉风格（A~K）：离线件的颜色随主题走 */
+  style?: string | null;
   fileName: string;
 }
 
@@ -129,6 +149,42 @@ export async function downloadPlanHtml(opts: ExportPlanHtmlOptions): Promise<{ b
     videos.push({ title: v.title, coverDataUrl: await load(v.coverUrl) });
   }
 
+  // 户型页：合成图（annotated）或左右对照（compare）。图都走上面的 load 再压缩，
+  // 拿到的 data URL 直接内联 —— 离线件不允许任何外链。
+  let floorplan: PlanHtmlFloorplan | null = null;
+  if (opts.floorplan) {
+    const im = floorplanImages(opts.floorplan);
+    const tpl = floorplanTemplate(opts.floorplan.floorplanTemplate);
+    const points = opts.floorplan.layoutPoints ?? [];
+    const numbered = deliverPointCount(opts.floorplan) > 0;
+    if (tpl === 'compare') {
+      floorplan = {
+        compareLeftDataUrl: await load(im.compareLeft),
+        compareLeftLabel: COMPARE_LEFT_LABEL,
+        compareRightDataUrl: await load(im.compareRight),
+        compareRightLabel: im.compareRightLabel,
+        points,
+        numbered,
+      };
+    } else if (im.main) {
+      let src = im.main;
+      if (im.overlayPoints && points.length) {
+        try {
+          src = await compositePoints(im.main, points, COMPOSITE_WIDTH, markerTemplate(opts.floorplan.markerTemplate));
+        } catch {
+          /* 合成失败就用底图：宁可没徽章，也不要整页缺图 */
+        }
+      }
+      floorplan = {
+        // compositePoints 的产物已经是 data URL（1600 宽），不必再走一遍压缩
+        mainDataUrl: src.startsWith('data:') ? src : await load(src),
+        mainLabel: im.mainLabel,
+        points,
+        numbered,
+      };
+    }
+  }
+
   const result = buildPlanHtml({
     title: opts.title,
     store: opts.store,
@@ -137,6 +193,10 @@ export async function downloadPlanHtml(opts: ExportPlanHtmlOptions): Promise<{ b
     images,
     demo,
     videos,
+    style: opts.style ?? null,
+    floorplan,
+    quote: opts.quote ?? null,
+    categoryLabel: (key) => catMeta(key).label,
   });
   downloadBlob(new Blob([result.html], { type: 'text/html;charset=utf-8' }), opts.fileName);
   return { bytes: result.bytes, notices: result.notices };

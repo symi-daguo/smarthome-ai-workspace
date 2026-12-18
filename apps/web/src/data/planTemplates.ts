@@ -140,6 +140,11 @@ export const COMPARE_LEFT_LABEL = '原始户型（客户户型图）';
  * 而且是交付件上最显眼的一处（页标题 + 页眉 + 正文 + 引言 + 讲稿）。
  *
  * 口径跟着画面走：图上有点位 → 讲点位；图上没有 → 讲效果与清单。
+ *
+ * `hasRender`：compare 的右栏是 AI 精装修效果图。门店还没生成效果图时，
+ * 右栏回落成客户原图并标「暂无 AI 精装修效果图」（见 floorplanImages），
+ * 这时文案不能再说「右边是智能精装后的样子」—— 1.7.14 实测 PPTX 里就是这么写的，
+ * 而那一页上根本没有第二张图。
  */
 export interface FloorplanPageCopy {
   /** 页眉里的页型标签 */
@@ -151,8 +156,18 @@ export interface FloorplanPageCopy {
   narration: string;
 }
 
-export function floorplanPageCopy(tpl: FloorplanTemplate): FloorplanPageCopy {
+export function floorplanPageCopy(tpl: FloorplanTemplate, hasRender = true): FloorplanPageCopy {
   if (tpl === 'compare') {
+    if (!hasRender) {
+      return {
+        typeLabel: '户型改造前后对照',
+        heading: '户型改造前后对照',
+        subtitle: '先看您家现状，精装效果图另行单独出图',
+        body: '左边是您上传的真实户型平面图；智能精装修效果图还没生成，所以右侧暂时沿用原图，不作效果承诺。每一台设备具体装在哪、装多少台，设备清单里逐条列明。',
+        quote: '先把现状看清，再谈效果',
+        narration: '这一页放的是您家的户型原图。智能精装修的效果图我们还没出，先不做效果承诺；这一轮先把户型、点位与设备清单对清楚，效果图出来后再补上看。',
+      };
+    }
     return {
       typeLabel: '户型改造前后对照',
       heading: '户型改造前后对照',

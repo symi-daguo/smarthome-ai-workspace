@@ -1117,6 +1117,11 @@ const [editing, setEditing] = useState<{
     floorplanUrl: plan?.floorplanAssetId ? fileUrl(`/api/media/assets/${plan.floorplanAssetId}/file`) : null,
     renderedFloorplanUrl: plan?.renderedFloorplanAssetId ? fileUrl(`/api/media/assets/${plan.renderedFloorplanAssetId}/file`) : null,
     layoutPoints: plan?.layoutPoints ?? null,
+    // 交付模版必须一起带上：PlanSlide 靠这两个字段决定户型页画哪张图、叠不叠点位、
+    // 出不出编号清单。1.7.14 之前这里漏了，工作台预览与分享页/PPTX 各画一套
+    // （compare 下预览画标注图 + 「续下页 · 还有 3 台」，而页序里根本没有续页）。
+    floorplanTemplate: plan?.floorplanTemplate ?? null,
+    markerTemplate: plan?.markerTemplate ?? null,
     quoteSummary,
   };
   // 页数档位：默认基数 / 12 页，自定义另开输入
@@ -1189,6 +1194,16 @@ const [editing, setEditing] = useState<{
         pageImageSrc: (p) => resolvePageImage(p) || null,
         demo: offlineDemoOf(demoView),
         videos: (plan.videoTitles ?? []).map((title) => ({ title })),
+        // 户型图、点位、报价与主题：离线件必须与工作台预览/PPTX 是同一份
+        style: plan.style,
+        floorplan: {
+          floorplanUrl: slidePlan.floorplanUrl,
+          renderedFloorplanUrl: slidePlan.renderedFloorplanUrl,
+          layoutPoints: plan.layoutPoints ?? null,
+          floorplanTemplate: slidePlan.floorplanTemplate,
+          markerTemplate: slidePlan.markerTemplate,
+        },
+        quote: quoteSummary,
         fileName: `${plan.title || '方案'}-离线版.html`,
       });
       message.success(`离线版已生成（${(r.bytes / 1024 / 1024).toFixed(2)}MB）${r.notices.length ? `：${r.notices.join('；')}` : ''}`);
@@ -2501,6 +2516,10 @@ interface ReaderSlidePlan {
   floorplanUrl?: string | null;
   renderedFloorplanUrl?: string | null;
   layoutPoints?: { name: string; category: string; room?: string; x: number; y: number }[] | null;
+  /** 交付模版：缺了它，全屏阅读器的户型页与分享页/PPTX 画出来的不是同一张 */
+  floorplanTemplate?: string | null;
+  markerTemplate?: string | null;
+  quoteSummary?: QuoteSummary | null;
 }
 
 /** 跟随系统「减少动态效果」偏好，并在偏好变化时实时更新 */

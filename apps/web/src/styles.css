@@ -510,6 +510,17 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
 
 .plan-print-root {
   page: plan;
+  /*
+   * 打印链路的字体要显式点名中文字体，不能只靠系统默认。
+   *
+   * 1.7.14 实测：无头 Chrome + 缺中文字体时，PDF 里的文字被替换成
+   * 「兼容字形」（户 → ⼾、门 → ⻔），文件看着正常、复制出来却搜不到。
+   * 这里按「本机可能装了的开源中文字体」排序（Noto Sans SC / 思源黑体优先，
+   * 再退到系统自带的苹方 / 雅黑），装了就命中，没装仍然退到 sans-serif ——
+   * 不引入任何外部字体文件，离线与桌面端行为一致。
+   */
+  font-family: 'Noto Sans SC', 'Source Han Sans SC', 'Noto Sans CJK SC', 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
 }
 
 @media print {

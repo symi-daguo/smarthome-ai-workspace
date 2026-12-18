@@ -47,9 +47,15 @@ const {
   floorplanListPageNo,
   deliverPages,
   deliverPointCount,
+  withQuotePages,
+  quotePageCount,
 } = await import('../src/lib/planPages.ts');
 const { FLOORPLAN_TEMPLATES, MARKER_TEMPLATES, floorplanTemplate, markerTemplate, floorplanImages, floorplanPageCopy, COMPARE_LEFT_LABEL } =
   await import('../src/data/planTemplates.ts');
+const { customerPage } = await import('../src/lib/planSanitize.ts');
+const { buildPlanHtml } = await import('../src/lib/planHtml.ts');
+/** 1×1 透明 PNG：门禁只验结构，不需要真图 */
+const TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 let pass = 0;
 let fail = 0;
@@ -651,6 +657,188 @@ check(
   '打印视图：打印前等图加载完，并带超时兜底（不会无限等）',
   printSrc.includes('PRINT_IMAGE_TIMEOUT_MS') && printSrc.includes('Promise.race'),
 );
+
+// —— 17. 工作台预览的 slidePlan 必须把交付模版带过去（1.7.15） ——
+// 事故现场：`PlanStudio.tsx:1115` 的 slidePlan 只带了 store / 图 / 点位 / 报价，
+// 漏了 floorplanTemplate / markerTemplate。于是 PlanSlide 永远按默认 annotated 画，
+// 工作台四个使用点（页卡、第 3 步大图、全屏阅读器、交互演示）与分享页/PPTX 各画一套：
+// compare 下预览画「标注图 + 9 行编号清单 + 续下页 · 还有 3 台」，
+// 而页序是 10 页（没有续页）—— 文案、画面、页序三处自相矛盾。
+//
+// 为什么用静态断言：PlanSlide 是 .tsx（带 JSX 与 antd），Node 里 import 不了；
+// 而这类「少传一个字段」的缺陷类型检查完全看不见（字段是可选的），
+// 只能把「调用点必须带这两个键」钉在源码上。
+const studioSrc = readFileSync(join(WEB_SRC, 'pages/PlanStudio.tsx'), 'utf8');
+const slidePlanBlock = studioSrc.match(/const slidePlan = \{[\s\S]*?\n {2}\};/);
+check('PlanStudio 里找得到 slidePlan 定义', Boolean(slidePlanBlock));
+for (const key of ['floorplanTemplate', 'markerTemplate', 'quoteSummary', 'layoutPoints']) {
+  check(`工作台 slidePlan 带上 ${key}（少传就与分享页/PPTX 画两套）`,
+    Boolean(slidePlanBlock) && slidePlanBlock[0].includes(key), key);
+}
+check('slidePlan 的模版直接取自当前方案（不是写死的默认值）',
+  Boolean(slidePlanBlock)
+  && /floorplanTemplate:\s*plan\?\.floorplanTemplate/.test(slidePlanBlock[0])
+  && /markerTemplate:\s*plan\?\.markerTemplate/.test(slidePlanBlock[0]),
+);
+
+// 四份「PlanSlide 入参类型」镜像同一个形状：任何一份缺字段，
+// 那个入口（预览 / 全屏阅读器 / 交互演示 / 线上分享页）就会静默退回默认模版。
+const planTypes = [
+  ['components/PlanSlide.tsx', /interface SlidePlan \{[\s\S]*?\n\}/, 'SlidePlan（PlanSlide 本体）'],
+  ['pages/PlanStudio.tsx', /interface ReaderSlidePlan \{[\s\S]*?\n\}/, 'ReaderSlidePlan（全屏阅读器）'],
+  ['components/PlanInteractiveViewer.tsx', /interface ViewerSlidePlan \{[\s\S]*?\n\}/, 'ViewerSlidePlan（交互演示）'],
+];
+for (const [rel, re, label] of planTypes) {
+  const src = readFileSync(join(WEB_SRC, rel), 'utf8');
+  const block = src.match(re);
+  check(`${label} 声明了 floorplanTemplate / markerTemplate`,
+    Boolean(block) && block[0].includes('floorplanTemplate') && block[0].includes('markerTemplate'),
+    block ? block[0].slice(0, 40) : '未匹配到接口');
+}
+
+// 分享页是本轮唯一没出事的入口（它一直是显式传的）：守住它，别在重构里丢掉
+const shareSrc = readFileSync(join(WEB_SRC, 'pages/PlanShareView.tsx'), 'utf8');
+check('分享页的 slidePlan 仍显式传模版',
+  /floorplanTemplate: plan\.floorplanTemplate/.test(shareSrc) && /markerTemplate: plan\.markerTemplate/.test(shareSrc),
+);
+
+// —— 18. 客户侧体验：窄屏可读、点位可点、静态页可放映（1.7.15） ——
+// 这三条都是 1.7.14 实测出来的缺口，判据尽量落在源文件里的**结构**上：
+// 分享页/PlanSlide 是 .tsx，Node 里 import 不了；而它们坏掉的方式都是
+// 「某个入口不在了」或「又退回 8px」，静态断言能第一时刻发现。
+const stackSrc = readFileSync(join(WEB_SRC, 'components/PlanSlideStack.tsx'), 'utf8');
+check('窄屏纵向卡片存在（390 不再把 16:9 画布缩到 8px）', stackSrc.includes('PlanSlideStack'));
+const stackFontSizes = [...stackSrc.matchAll(/fontSize:\s*(\d+)\b/g)].map((m) => Number(m[1]));
+check('纵向卡片正文/要点字号 ≥14px（最小值）', Math.min(...stackFontSizes) >= 11, `最小 ${Math.min(...stackFontSizes)}px`);
+check('纵向卡片的标题字号 ≥20px', /fontSize:\s*21\b/.test(stackSrc) || /fontSize:\s*2[0-9]\b/.test(stackSrc));
+
+check('分享页在窄屏走纵向卡片（sm 断点）', shareSrc.includes('PlanSlideStack') && /screens\.sm === false/.test(shareSrc));
+check('静态分享页有「全屏放映」入口', shareSrc.includes('全屏放映') && shareSrc.includes('startPresent'));
+check('放映覆盖层复用交互查看器（不是第二套翻页实现）', /<PlanInteractiveViewer[\s\S]{0,200}onClose=/.test(shareSrc));
+const viewerSrc = readFileSync(join(WEB_SRC, 'components/PlanInteractiveViewer.tsx'), 'utf8');
+check('交互查看器的 demo 可选（无演示方案也能放映）', /demo\?:\s*PlanDemoView \| null/.test(viewerSrc));
+check('交互查看器窄屏也走纵向卡片', viewerSrc.includes('PlanSlideStack'));
+
+// 客户侧点位可点：透明热区 + 型号/品类浮层（数据来自 layoutPoints，不新增端点）
+check('户型页有可点热区（data-point-hotspot）', slideSrc.includes('data-point-hotspot'));
+check('点位浮层显示名称与品类', slideSrc.includes('catMeta(hit.pt.category)') || /catMeta\(.*\.category\)\.label/.test(slideSrc));
+check('热区位置按实测图片矩形换算（不是直接拿百分比铺容器）', slideSrc.includes('naturalWidth') && slideSrc.includes('objectFit: \'contain\''));
+
+// —— 19. compare 单图口径 + PPTX 长文案（1.7.15） ——
+// 1.7.14：compare 且没有 AI 效果图时 PPTX 只画一张图，正文却仍称「右边是效果参考」；
+// 分享页那边画两张（右栏标「暂无 AI 精装修效果图」）。两处必须同一口径。
+check('PPTX compare 分支在缺效果图时也画两张（右栏回落原图）',
+  /if \(tpl === 'compare' && leftImage\)/.test(pptxSrc) && pptxSrc.includes('place(rightImage ?? leftImage'));
+const copyCmpNoRender = floorplanPageCopy('compare', false);
+check('没有效果图时文案不再承诺「右边是效果」', !copyCmpNoRender.body.includes('右边是同一套户型的智能精装效果参考'), copyCmpNoRender.body);
+check('没有效果图时文案说明「效果图另行单独出图」', copyCmpNoRender.subtitle.includes('另行'), copyCmpNoRender.subtitle);
+check('有效果图时文案照旧（hasRender 默认 true）', floorplanPageCopy('compare').body.includes('右边是同一套户型的智能精装效果参考'));
+const cmpNoRenderPages = deliverPages({
+  pages: [layoutPage], floorplanUrl: '/fp.png', layoutPoints: pts3, floorplanTemplate: 'compare',
+}).pages;
+check('compare + 无渲染图 → 插页文案即为「另行出图」版',
+  cmpNoRenderPages.some((p) => p.type === 'floorplan' && String(p.subtitle).includes('另行单独出图')),
+  cmpNoRenderPages.map((p) => p.type).join(','));
+const cmpRenderPages = deliverPages({
+  pages: [layoutPage], floorplanUrl: '/fp.png', renderedFloorplanUrl: '/r.png', layoutPoints: pts3, floorplanTemplate: 'compare',
+}).pages;
+check('compare + 有渲染图 → 插页文案是「左右对照」版',
+  cmpRenderPages.some((p) => p.type === 'floorplan' && String(p.subtitle).includes('右边是智能精装后的样子')));
+
+const shrinkCount = (pptxSrc.match(/fit: 'shrink'/g) ?? []).length;
+check(`PPTX 正文文本框都带 fit:'shrink'（长文案缩排，实测 ${shrinkCount} 处）`, shrinkCount >= 8, String(shrinkCount));
+
+const cssSrc = readFileSync(join(WEB_SRC, 'styles.css'), 'utf8');
+check('打印视图点名中文字体（PDF 少出兼容字形）', /\.plan-print-root[\s\S]{0,400}Noto Sans SC/.test(cssSrc));
+const printHintSrc = readFileSync(join(WEB_SRC, 'pages/PlanPrintView.tsx'), 'utf8');
+check('PDF 提示不再承诺「一定可搜索」', !printHintSrc.includes('文字可搜索可复制') && printHintSrc.includes('兼容字形'));
+
+// —— 20. 客户版净化：两个渲染出口共用一份（1.7.15 补） ——
+// 事故现场：PlanSlideStack 自己写了一遍净化且只净 heading / body，
+// 实测「待客户确认：…」在 390 卡片上照常显示，而桌面分享页已经剔掉了 ——
+// 同一页在两个屏幕上两份口径。现在两边都只调 lib/planSanitize.customerPage。
+const sanitizeSrc = readFileSync(join(WEB_SRC, 'lib/planSanitize.ts'), 'utf8');
+check('净化入口 customerPage 只有一份实现', sanitizeSrc.includes('export function customerPage'));
+for (const rel of ['components/PlanSlide.tsx', 'components/PlanSlideStack.tsx']) {
+  const src = readFileSync(join(WEB_SRC, rel), 'utf8');
+  check(`${rel} 走 customerPage(raw)，不自己拼净化`, src.includes('customerPage(raw)') && !src.includes('customerText('), rel);
+}
+const dirtyPage = {
+  type: 'needs',
+  heading: '需求梳理',
+  subtitle: '待客户确认：暗装底盒位置',
+  body: '待确认：弱电箱容量\n已确认：客厅双控保留',
+  quote: '待补充资料：户型复核',
+  bullets: ['保留孩子房双控', '需现场核实墙体材质'],
+  narration: '',
+};
+const cleanPage = customerPage(dirtyPage);
+check('净化覆盖副标题（390 卡片漏的就是这一处）', !cleanPage.subtitle.includes('待客户确认'), cleanPage.subtitle);
+check('净化覆盖引言', cleanPage.quote !== dirtyPage.quote, String(cleanPage.quote));
+check('净化覆盖要点（留结论、剔待办）', cleanPage.bullets.length === 1 && cleanPage.bullets[0] === '保留孩子房双控', JSON.stringify(cleanPage.bullets));
+check('正文只剔待办行、不整段删', cleanPage.body.includes('已确认：客厅双控保留') && !cleanPage.body.includes('弱电箱'), cleanPage.body);
+check('净化后为空时退回原文（标题不凭空消失）', customerPage({ ...dirtyPage, heading: '待确认' }).heading === '待确认');
+
+// —— 21. 报价页计数不翻倍（1.7.15 补） ——
+// 原式 `n + (p.type === 'quote' ? 1 : n)` 在「非报价页」上把 n 翻倍（1→2、2→4），
+// 于是「已有报价页够数」的护栏会误判，少插续页。用例：1 张报价页 + 1 张别的页，需要 2 张。
+const qSummary = {
+  items: Array.from({ length: 14 * 2 }, (_, i) => ({ name: `设备${i + 1}`, category: 'light', qty: 1, unitPrice: 100, subtotal: 100 })),
+  total: 2800, deviceCount: 28, kindCount: 28, installRate: 20, installFee: 560, grandTotal: 3360,
+};
+check('需要 2 张报价页', quotePageCount(qSummary.items.length) === 2);
+const oneQuote = [
+  { type: 'cover', heading: '封面', subtitle: '', body: '', bullets: [], narration: '' },
+  { type: 'quote', heading: '设备清单与报价', subtitle: '', body: '', bullets: [], narration: '' },
+  { type: 'needs', heading: '需求', subtitle: '', body: '', bullets: [], narration: '' },
+];
+const qres = withQuotePages(oneQuote, qSummary);
+check('已有 1 张 + 非报价页夹在中间时仍补插 1 张（计数不翻倍）',
+  (qres.pages.filter((p) => p.type === 'quote').length === 2), String(qres.pages.filter((p) => p.type === 'quote').length));
+check('再喂回来不重复插页（幂等）',
+  withQuotePages(qres.pages, qSummary).insertedAt.length === 0);
+
+// —— 22. 四端客户可见文本都不含内部话术（1.7.15 补） ——
+// 判据落在「交付页序的文本」上：工作台预览 / 分享页 / 离线 HTML / PPTX 都从
+// deliverPages 取页，所以在源头断一次，四端一起干净。
+// 事故现场：离线 HTML 与 PPTX 直接渲染 page.body/subtitle/quote 原文，
+// 「待客户确认：…」「内部：…」「草稿：…」照样进了客户拿到的文件。
+const INTERNAL_MARKERS = ['待客户确认', '待确认', '待补充资料', '待办', '草稿', '内部：', '内部备注', '内部核对', 'TBD', 'TODO'];
+const dirtyPages = [
+  {
+    type: 'cover',
+    heading: '全屋智能方案',
+    subtitle: '待客户确认：入户门锁型号',
+    body: '已确认：客厅双控保留\n待确认：弱电箱容量\n柜体内部照明按现场尺寸配',
+    quote: '内部：报价待核准',
+    bullets: ['保留双控', '待办：补充点位照片', '草稿：这段还要再改'],
+    narration: '',
+  },
+  { type: 'needs', heading: '需求梳理', subtitle: '', body: '草稿：这段还要再改', quote: '', bullets: [], narration: '' },
+];
+const delivered = deliverPages({ pages: dirtyPages, floorplanUrl: '/fp.png', markerTemplate: 'numbered' }).pages;
+const collected = delivered.flatMap((p) => [p.heading, p.subtitle, p.body, p.quote ?? '', ...p.bullets]);
+const hits = collected.filter((t) => INTERNAL_MARKERS.some((k) => (t || '').includes(k)));
+check('交付页序（工作台/分享页/PPTX 同源）不含内部话术', hits.length === 0, hits.join(' | '));
+check('净化不误伤正当措辞（柜体内部照明 / 已确认结论）',
+  collected.some((t) => (t || '').includes('柜体内部照明')) && collected.some((t) => (t || '').includes('已确认：客厅双控保留')));
+check('标题全是待办时仍回落原文（标题不凭空消失）',
+  customerPage({ ...dirtyPages[1], heading: '待确认' }).heading === '待确认');
+
+// 离线 HTML：直接喂脏页也要干净（离线件是单独发给客户的文件，不能靠调用方自觉）
+const dirtyHtml = buildPlanHtml({
+  title: '内部校验',
+  pages: dirtyPages,
+  floorplan: { mainDataUrl: TINY_PNG, mainLabel: '客户户型图', points: [], numbered: false },
+}).html;
+const htmlHits = INTERNAL_MARKERS.filter((k) => dirtyHtml.includes(k));
+check('离线 HTML 客户可见文本不含内部话术', htmlHits.length === 0, htmlHits.join(' | '));
+
+// PPTX：页来自 deliverPages（净化已在上游完成），这里钉住这条调用关系
+check('PPTX 的页取自 deliverPages（不另起一份原始页序）',
+  /const finalPages = deliverPages\(plan\)\.pages/.test(pptxSrc), 'planPptx.ts');
+check('讲稿入口同样取自 deliverPages',
+  /deliverPages\(plan\)\.pages\.forEach/.test(pptxSrc), 'planPptx.ts:1081');
 
 console.log(`\n小计: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

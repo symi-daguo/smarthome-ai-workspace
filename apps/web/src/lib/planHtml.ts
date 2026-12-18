@@ -1,6 +1,9 @@
-import { PAGE_TYPE_LABEL, resolvePageImage, type PlanPage } from '../data/planThemes';
+import { PAGE_TYPE_LABEL, planTheme, resolvePageImage, type PlanPage, type PlanTheme } from '../data/planThemes';
+import { COMPARE_LEFT_LABEL } from '../data/planTemplates';
+import { POINT_ROWS_PER_PAGE, QUOTE_ROWS_PER_PAGE, floorplanListPageNo, quoteListPageNo, type QuoteSummary } from './planPages';
 import { demoLightingFilter, demoStageIndex, type PlanDemoLighting } from './planDemo';
 import { escapeHtml } from './htmlEscape';
+import { customerPage } from './planSanitize';
 
 // 转义实现放在 lib/htmlEscape.ts（与 Word 导出共用一份），
 // 这里保留同名导出：check-plan-html 的回归脚本直接从 planHtml 取用。
@@ -57,8 +60,46 @@ export interface PlanHtmlInput {
   images?: Record<string, string>;
   demo?: PlanHtmlDemo | null;
   videos?: PlanHtmlVideo[];
+  /**
+   * 方案视觉风格（A~K）。
+   *
+   * 1.7.15 之前离线件写死了一套暖咖色，11 套主题导出结果**完全相同** ——
+   * 客户在工作台/分享页看到的风格与拿到的离线件不是一个东西。
+   * 现在页面底色/文字/强调色全部由 `planTheme(style)` 注入 CSS 变量。
+   */
+  style?: string | null;
+  /**
+   * 户型页画面：合成好的 data URL（合成在浏览器里做，Node 里没有 canvas）。
+   *
+   * 为什么由调用方给图而不是这里自己合成：`compositePoints` 要 canvas，
+   * 而这份构建逻辑要能在 Node（门禁）里跑出与浏览器相同的 HTML 结构。
+   */
+  floorplan?: PlanHtmlFloorplan | null;
+  /** 设备清单与报价（与 PPTX / 分享页同一份数据） */
+  quote?: QuoteSummary | null;
+  /** 品类 key → 中文名（浏览器端传 catMeta；纯 Node 环境默认原样显示 key） */
+  categoryLabel?: (key: string) => string;
   /** 体积预算，默认 8MB（门禁会用更小的预算验证降级路径） */
   budgetBytes?: number;
+}
+
+/**
+ * 户型页在离线件里的画面。
+ *
+ * `annotated` 用 mainDataUrl（底图 + 点位已经合成在一张图里，与预览/PPTX 同一张）；
+ * `compare` 用左右两张（左客户原图 / 右 AI 精装修效果图，都不叠点位）。
+ */
+export interface PlanHtmlFloorplan {
+  mainDataUrl?: string | null;
+  mainLabel?: string;
+  compareLeftDataUrl?: string | null;
+  compareLeftLabel?: string;
+  compareRightDataUrl?: string | null;
+  compareRightLabel?: string;
+  /** 真实点位（与图上徽章同序：编号 = 下标 + 1） */
+  points?: { name: string; category: string; room?: string }[] | null;
+  /** 图上有没有编号徽章（决定是否列编号清单，口径同 deliverPointCount） */
+  numbered?: boolean;
 }
 
 export interface PlanHtmlResult {
@@ -152,6 +193,134 @@ function demoSlideHtml(demo: PlanHtmlDemo, indexNo: number, allow: Set<string>):
   return { html, used };
 }
 
+/** 金额写法与预览 / PPTX 同一套（¥ + 千分位，四舍五入到元） */
+const yuan = (n: number): string => `¥${Math.round(n).toLocaleString('zh-CN')}`;
+
+/**
+ * 户型页：与 PlanSlide 的 FloorplanSlide / PPTX 的 floorplanSlide 同一画面。
+ *
+ * 1.7.15 之前离线件的户型页**一张图都没有** —— 客户单独收到这份文件时，
+ * 「每一台设备装在哪」那个页面只剩一段文字。合成图（底图 + 点位）由调用方在
+ * 浏览器里做好传进来，这里只负责版式与转义。
+ */
+function floorplanSlideHtml(
+  page: PlanPage,
+  indexNo: number,
+  fp: PlanHtmlFloorplan | null,
+  listNo: number,
+  catLabel: (key: string) => string,
+): string {
+  const main = safeDataUrl(fp?.mainDataUrl);
+  const left = safeDataUrl(fp?.compareLeftDataUrl);
+  const right = safeDataUrl(fp?.compareRightDataUrl);
+  const points = fp?.points ?? [];
+  const numbered = Boolean(fp?.numbered);
+  const start = listNo * POINT_ROWS_PER_PAGE;
+  const rows = numbered ? points.slice(start, start + POINT_ROWS_PER_PAGE) : [];
+  const more = numbered ? Math.max(0, points.length - start - rows.length) : 0;
+
+  const figures = left
+    ? [
+      `<figure class="fp-fig"><img data-floorplan-img alt="" src="${left}"><figcaption>${escapeHtml(fp?.compareLeftLabel || COMPARE_LEFT_LABEL)}</figcaption></figure>`,
+      right || left
+        ? `<figure class="fp-fig"><img data-floorplan-img alt="" src="${right || left}"><figcaption>${escapeHtml(fp?.compareRightLabel || '暂无 AI 精装修效果图')}</figcaption></figure>`
+        : '',
+    ].join('')
+    : main
+      ? `<figure class="fp-fig"><img data-floorplan-img alt="" src="${main}"><figcaption>${escapeHtml(fp?.mainLabel || '客户户型图')}</figcaption></figure>`
+      : '';
+
+  // 品类汇总：图上没有编号徽章时（render / compare / icon 模版）靠它给设备信息
+  const summary = new Map<string, number>();
+  for (const pt of points) summary.set(pt.category, (summary.get(pt.category) ?? 0) + 1);
+  const summaryHtml = [...summary.entries()]
+    .map(([c, n]) => `<span class="fp-cat">${escapeHtml(catLabel(c))} ${n}</span>`)
+    .join('');
+
+  const rowsHtml = rows.length
+    ? `<ol class="fp-list" start="${start + 1}">${rows.map((pt) => (
+      `<li><b>${escapeHtml(pt.name)}</b>${pt.room ? `<span>${escapeHtml(pt.room)}</span>` : ''}<em>${escapeHtml(catLabel(pt.category))}</em></li>`
+    )).join('')}</ol>`
+    : '';
+
+  return [
+    `<section class="slide" data-page-index="${indexNo}" data-page-type="floorplan">`,
+    '<header>',
+    `<span class="no">${String(indexNo + 1).padStart(2, '0')}</span>`,
+    `<span class="type">${escapeHtml(PAGE_TYPE_LABEL[page.type] ?? '户型与设备点位')}</span>`,
+    '</header>',
+    `<h2>${escapeHtml(page.heading)}</h2>`,
+    page.subtitle ? `<p class="sub">${escapeHtml(page.subtitle)}</p>` : '',
+    figures ? `<div class="fp-stage">${figures}</div>` : '<div class="fp-empty">户型图未能内联（离线件不含外链图片）</div>',
+    page.body ? `<p class="text">${escapeHtml(page.body)}</p>` : '',
+    summaryHtml ? `<div class="fp-cats">${summaryHtml}</div>` : '',
+    rowsHtml,
+    more > 0 ? `<p class="hint">续下页 · 还有 ${more} 台</p>` : '',
+    page.quote ? `<blockquote>${escapeHtml(page.quote)}</blockquote>` : '',
+    '</section>',
+  ].join('');
+}
+
+/**
+ * 报价页：与 PlanSlide 的 QuoteSlide / PPTX 的 quoteSlide 同一份数据、同一套分页。
+ *
+ * 1.7.15 之前离线件的报价页只有标题和一张餐桌照 —— 客户拿到的文件里
+ * 没有「买了哪几台、各多少钱」。这张表的数据本来就随 `quoteSummary` 传过来了。
+ */
+function quoteSlideHtml(
+  page: PlanPage,
+  indexNo: number,
+  sum: QuoteSummary | null,
+  quoteNo: number,
+  catLabel: (key: string) => string,
+): string {
+  const all = sum?.items ?? [];
+  const start = quoteNo * QUOTE_ROWS_PER_PAGE;
+  const rows = all.slice(start, start + QUOTE_ROWS_PER_PAGE);
+  const isLast = !sum || start + rows.length >= all.length;
+  const pageSubtotal = rows.reduce((s, it) => s + it.subtotal, 0);
+  const body = rows.length
+    ? [
+      '<div class="quote-wrap">',
+      '<table class="quote"><thead><tr>',
+      '<th>序号</th><th>设备名称</th><th>品类</th><th class="num">数量</th><th class="num">参考单价</th><th class="num">小计</th>',
+      '</tr></thead><tbody>',
+      rows.map((it, ri) => [
+        '<tr>',
+        `<td class="no-cell">${start + ri + 1}</td>`,
+        `<td class="name-cell">${escapeHtml(it.name)}</td>`,
+        `<td>${escapeHtml(catLabel(it.category))}</td>`,
+        `<td class="num">${it.qty}</td>`,
+        `<td class="num">${yuan(it.unitPrice)}</td>`,
+        `<td class="num strong">${yuan(it.subtotal)}</td>`,
+        '</tr>',
+      ].join('')).join(''),
+      '</tbody></table>',
+      '</div>',
+      '<div class="quote-total">',
+      isLast
+        ? `<span>设备 ${yuan(sum?.total ?? 0)}</span><span>安装调试 ${sum?.installRate ?? 0}% ${yuan(sum?.installFee ?? 0)}</span><b>整包合计 ${yuan(sum?.grandTotal ?? 0)}</b>`
+        : `<span>本页小计</span><b>${yuan(pageSubtotal)}</b>`,
+      '</div>',
+    ].join('')
+    : '<p class="hint">本套方案未产生设备报价。</p>';
+
+  return [
+    `<section class="slide" data-page-index="${indexNo}" data-page-type="quote">`,
+    '<header>',
+    `<span class="no">${String(indexNo + 1).padStart(2, '0')}</span>`,
+    `<span class="type">${escapeHtml(PAGE_TYPE_LABEL[page.type] ?? '设备清单与报价')}</span>`,
+    rows.length ? `<span class="meta">共 ${sum?.kindCount ?? 0} 种设备 · ${sum?.deviceCount ?? 0} 台</span>` : '',
+    '</header>',
+    `<h2>${escapeHtml(page.heading)}</h2>`,
+    page.subtitle ? `<p class="sub">${escapeHtml(page.subtitle)}</p>` : '',
+    body,
+    '<p class="hint">说明：设备价为参考零售价；安装调试费按设备价比例计取（比例在工作台设置里定）。辅材与特殊施工费用按现场实际情况另计。</p>',
+    page.quote ? `<blockquote>${escapeHtml(page.quote)}</blockquote>` : '',
+    '</section>',
+  ].join('');
+}
+
 /** 单页 HTML：文字全部转义，配图只在有 data URL 时出现 */
 function pageSlideHtml(page: PlanPage, indexNo: number, img: string | null): string {
   const bullets = page.bullets
@@ -177,7 +346,11 @@ function pageSlideHtml(page: PlanPage, indexNo: number, img: string | null): str
 const STYLE = `
 :root{color-scheme:light}
 *{box-sizing:border-box}
-body{margin:0;background:#0b0c0e;color:#1f1f1f;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+/* 主题色不写在这里：由 themeStyle(planTheme(style)) 注入到 :root 的变量上。
+   1.7.15 之前页面底色/正文/强调/次要文字等 6 个色值直接写死在样式里，
+   于是 11 套主题导出的离线件**完全相同** —— 客户在工作台看到的风格与文件里不是一个东西。
+   body 背景是「舞台外的桌面」，固定深色（与分享页的深色留边同一观感），不跟主题走。 */
+body{margin:0;background:#0b0c0e;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
 /* 演示台与在线分享页同一套比例规则（1.5.4）：
    宽度先由「可用高度 × 16:9」反推、再与可用宽度取小，宽屏随之放大；
    原来固定 max-width:1120，2560 上只占 44%，两边全是黑边。
@@ -185,44 +358,90 @@ body{margin:0;background:#0b0c0e;color:#1f1f1f;font-family:-apple-system,BlinkMa
    字号跟着画布走（cqw = 画布宽度的百分比）：只放大画布不放大字号，
    2560 上就是「一张大海报配 15px 小字」，和分享页（PlanSlide 用 cqw）对不上。 */
 .deck{container-type:inline-size;width:calc(100% - 32px);width:min(calc(100% - 32px),calc((100dvh - 96px) * 16 / 9));margin:0 auto;padding:20px 0 96px}
-.slide{display:none;background:#fff;border-radius:16px;padding:2.1cqw 2.4cqw;box-shadow:0 8px 28px rgba(0,0,0,.28)}
+.slide{display:none;background:var(--bg);color:var(--text);border-radius:16px;padding:2.1cqw 2.4cqw;box-shadow:0 8px 28px rgba(0,0,0,.28)}
 .slide.active{display:block}
 header{display:flex;align-items:center;gap:10px;margin-bottom:.7cqw}
-.no{font-weight:800;color:#B07A4A;letter-spacing:.08em;font-size:clamp(13px,1.05cqw,24px)}
-.type{font-size:clamp(12px,1cqw,22px);font-weight:700;color:#8A786A}
-h2{margin:.5cqw 0 .6cqw;font-size:clamp(20px,2.3cqw,52px);line-height:1.3}
-.sub{margin:0 0 1cqw;color:#8A786A;font-size:clamp(13px,1.1cqw,24px)}
-.art{margin:1.1cqw 0;border-radius:12px;overflow:hidden;background:#f4f2ef}
+.no{font-weight:800;color:var(--accent);letter-spacing:.08em;font-size:clamp(13px,1.05cqw,24px)}
+.type{font-size:clamp(12px,1cqw,22px);font-weight:700;color:var(--sub)}
+.meta{margin-left:auto;font-size:clamp(11px,.95cqw,20px);color:var(--sub);font-variant-numeric:tabular-nums}
+h2{margin:.5cqw 0 .6cqw;font-size:clamp(20px,2.3cqw,52px);line-height:1.3;color:var(--text)}
+.sub{margin:0 0 1cqw;color:var(--sub);font-size:clamp(13px,1.1cqw,24px)}
+.art{margin:1.1cqw 0;border-radius:12px;overflow:hidden;background:var(--surface)}
 .art img{display:block;width:100%;max-height:52vh;object-fit:contain;margin:0 auto}
-.text{white-space:pre-line;line-height:1.85;color:#4a4038;font-size:clamp(14px,1.1cqw,24px)}
+.text{white-space:pre-line;line-height:1.85;color:var(--text);opacity:.88;font-size:clamp(14px,1.1cqw,24px)}
 .points{margin:1.1cqw 0 0;padding-left:20px;line-height:1.9;font-size:clamp(13px,1.05cqw,23px)}
-blockquote{margin:1.2cqw 0 0;padding:.8cqw 1.2cqw;border-left:4px solid #B07A4A;background:#faf7f3;color:#5a4c40;font-style:italic;font-size:clamp(13px,1.05cqw,23px)}
+blockquote{margin:1.2cqw 0 0;padding:.8cqw 1.2cqw;border-left:4px solid var(--accent);background:var(--surface);color:var(--text);opacity:.9;font-style:italic;font-size:clamp(13px,1.05cqw,23px)}
+/* 户型页：合成图（底图 + 点位）与编号清单 */
+.fp-stage{display:flex;gap:1.2cqw;margin:1.1cqw 0}
+.fp-fig{position:relative;flex:1;margin:0;border-radius:12px;overflow:hidden;background:var(--surface);border:1px solid var(--accent-soft)}
+.fp-fig img{display:block;width:100%;max-height:56vh;object-fit:contain;margin:0 auto}
+.fp-fig figcaption{position:absolute;left:0;right:0;bottom:0;padding:.5cqw 1cqw;background:rgba(15,10,5,.58);color:#fff;font-size:clamp(11px,1cqw,20px);font-weight:700}
+.fp-empty{margin:1.1cqw 0;padding:2cqw;border-radius:12px;background:var(--surface);color:var(--sub);font-size:clamp(12px,1cqw,20px)}
+.fp-cats{display:flex;flex-wrap:wrap;gap:8px;margin:.6cqw 0 0}
+.fp-cat{padding:4px 10px;border-radius:999px;background:var(--accent-soft);color:var(--text);font-size:clamp(11px,1cqw,20px);font-weight:700}
+.fp-list{columns:2;column-gap:2cqw;margin:1cqw 0 0;padding-left:1.2cqw;font-size:clamp(12px,1.02cqw,21px);line-height:1.8}
+.fp-list li{break-inside:avoid;margin-bottom:.3cqw}
+.fp-list li b{color:var(--text)}
+.fp-list li span{margin-left:8px;color:var(--accent);font-size:.92em}
+.fp-list li em{margin-left:8px;color:var(--sub);font-style:normal;font-size:.92em}
+/* 报价页：与 PPTX 同列次序、同分页（每页 14 行） */
+.quote-wrap{margin:1.1cqw 0 0;overflow-x:auto;border-radius:10px}
+table.quote{width:100%;border-collapse:collapse;font-size:clamp(12px,1.02cqw,21px);font-variant-numeric:tabular-nums}
+table.quote th{background:var(--accent);color:var(--on-accent);text-align:left;font-weight:800;padding:.55cqw .8cqw;white-space:nowrap}
+table.quote td{padding:.5cqw .8cqw;border-bottom:1px solid var(--accent-soft);color:var(--text)}
+table.quote tr:nth-child(even) td{background:var(--surface)}
+table.quote .num{text-align:right;white-space:nowrap}
+table.quote .no-cell{color:var(--accent);font-weight:800}
+table.quote .name-cell{font-weight:700}
+table.quote .strong{font-weight:800}
+.quote-total{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;gap:12px;margin-top:.8cqw;font-size:clamp(12px,1.02cqw,21px);color:var(--sub)}
+.quote-total b{color:var(--accent);font-size:1.18em}
 .demo-stage{position:relative;width:100%;aspect-ratio:16/9;background:#14161a;border-radius:12px;overflow:hidden;margin:8px 0 14px}
 .demo-base{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .demo-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#c9c2b8;font-size:13px}
 .demo-layer{position:absolute;opacity:0;transition:opacity .32s ease}
 .hotspot{position:absolute;min-width:44px;min-height:44px;padding:0;border:2px dashed #ffffffaa;border-radius:8px;background:transparent;cursor:pointer}
 .hotspot span{position:absolute;left:4px;top:4px;padding:2px 8px;border-radius:999px;background:rgba(15,10,5,.6);color:#fff;font-size:11px;white-space:nowrap}
-.hotspot[aria-pressed="true"]{border:2px solid #B07A4A;background:rgba(176,122,74,.22)}
+.hotspot[aria-pressed="true"]{border:2px solid var(--accent);background:var(--accent-soft)}
 .demo-modes{display:flex;flex-direction:column;gap:8px}
 .zone-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.zone-name{font-size:12px;color:#8A786A;min-width:48px}
-.mode-btn{min-width:44px;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid #B07A4A88;background:transparent;color:#3A2E26;font-size:13px;font-weight:700;cursor:pointer}
-.mode-btn[aria-pressed="true"]{background:#B07A4A;border-color:transparent;color:#fff}
-.hint{margin:4px 0 0;font-size:11px;color:#8A786A}
+.zone-name{font-size:12px;color:var(--sub);min-width:48px}
+.mode-btn{min-width:44px;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--accent-soft);background:transparent;color:var(--text);font-size:13px;font-weight:700;cursor:pointer}
+.mode-btn[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:var(--on-accent)}
+.hint{margin:4px 0 0;font-size:11px;color:var(--sub)}
 .nav{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:12px;padding:12px;background:rgba(11,12,14,.9)}
 .nav button{min-width:44px;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid #ffffff2e;background:#1b1d22;color:#fff;font-size:13px;font-weight:700;cursor:pointer}
 .nav button:disabled{opacity:.4;cursor:not-allowed}
 #counter{color:#ffffffb0;font-size:13px;font-variant-numeric:tabular-nums}
 .notice{white-space:normal;background:#fff8e6;border:1px solid #f0d9a8;color:#7a5a12;border-radius:12px;padding:12px 16px;margin:0 0 16px;font-size:13px;line-height:1.7}
 .notice ul{margin:6px 0 0;padding-left:20px}
-footer{margin-top:18px;color:#8A786A;font-size:clamp(11px,.9cqw,18px)}
-.video-card{border:1px solid #eee;border-radius:12px;padding:12px;margin:10px 0}
+footer{margin-top:18px;color:var(--sub);font-size:clamp(11px,.9cqw,18px)}
+.video-card{border:1px solid var(--accent-soft);border-radius:12px;padding:12px;margin:10px 0}
 .video-card img{display:block;width:100%;max-height:38vh;object-fit:cover;border-radius:8px}
-.video-card p{margin:8px 0 0;font-size:clamp(12px,1cqw,20px);color:#8A786A}
+.video-card p{margin:8px 0 0;font-size:clamp(12px,1cqw,20px);color:var(--sub)}
 @media (prefers-reduced-motion: reduce){.demo-layer{transition:none!important}}
 @media print{.nav{display:none}.slide{display:block!important;break-after:page;box-shadow:none}}
 `;
+
+/** hex → rgba 字符串（主题里的强调色要按透明度派生，写成 rgba 才能在旧浏览器上也生效） */
+function rgba(hexColor: string, alpha: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hexColor.trim());
+  if (!m) return hexColor;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+/**
+ * 主题变量：离线件的颜色全部来自 `planTheme(style)`。
+ *
+ * 只注入「页面用得到的」6 个角色色 + 两个派生色；
+ * 强调色上的文字色按主题明暗选（深色主题强调色偏亮，压白字会看不清）。
+ */
+function themeStyle(t: PlanTheme): string {
+  return `:root{--bg:${t.bg};--surface:${t.surface};--text:${t.text};--sub:${t.sub};--accent:${t.accent};`
+    + `--accent-soft:${rgba(t.accent, 0.16)};--accent-line:${rgba(t.accent, 0.36)};`
+    + `--on-accent:${t.dark ? t.bg : '#ffffff'}}`;
+}
 
 /**
  * 演示层与页面层拼装前的「图片预算」：按优先级保留。
@@ -233,13 +452,42 @@ footer{margin-top:18px;color:#8A786A;font-size:clamp(11px,.9cqw,18px)}
 function buildOnce(input: PlanHtmlInput, allow: Set<string>, notices: string[]): { html: string; imageCount: number } {
   const pages = input.pages;
   const demoIndex = input.demo ? demoStageIndex(pages) : -1;
+  const catLabel = input.categoryLabel ?? ((k: string) => k);
   const slides: string[] = [];
   let imageCount = 0;
-  pages.forEach((page, i) => {
+  /**
+   * 户型页的两张图（compare）与主图各自独立预算：
+   * 图被丢掉时不画图，但页与清单一条不少 —— 与页面配图的降级口径一致。
+   */
+  const fpImage = (key: string, raw: string | null | undefined): string | null => {
+    const data = safeDataUrl(raw);
+    if (!data || !allow.has(key)) return null;
+    imageCount += 1;
+    return data;
+  };
+  pages.forEach((rawPage, i) => {
+    // 客户可见出口净化：离线件是**单独发给客户**的文件，比页面更要紧。
+    // 页序来自 deliverPages 时这里已是净化后的值（幂等），直接调 buildPlanHtml
+    // 的调用方（门禁 / 单页调试）也不会把「待客户确认」带出去。
+    const page = customerPage(rawPage);
     if (i === demoIndex && input.demo) {
       const d = demoSlideHtml(input.demo, i, allow);
       imageCount += d.used.length;
       slides.push(d.html);
+    }
+    if (page.type === 'floorplan') {
+      const fp = input.floorplan;
+      slides.push(floorplanSlideHtml(page, i, fp ? {
+        ...fp,
+        mainDataUrl: fpImage('fp-main', fp.mainDataUrl),
+        compareLeftDataUrl: fpImage('fp-left', fp.compareLeftDataUrl),
+        compareRightDataUrl: fpImage('fp-right', fp.compareRightDataUrl),
+      } : null, floorplanListPageNo(pages, i), catLabel));
+      return;
+    }
+    if (page.type === 'quote') {
+      slides.push(quoteSlideHtml(page, i, input.quote ?? null, quoteListPageNo(pages, i), catLabel));
+      return;
     }
     const raw = pageImageUrl(page);
     const data = raw ? safeDataUrl(input.images?.[raw]) : null;
@@ -289,7 +537,8 @@ function buildOnce(input: PlanHtmlInput, allow: Set<string>, notices: string[]):
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: blob:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'">',
     `<title>${escapeHtml(title)} · 离线方案</title>`,
-    `<style>${STYLE}</style>`,
+    // 主题变量在前、样式表在后：11 套主题的导出色由这一行决定
+    `<style>${themeStyle(planTheme(input.style ?? 'A'))}${STYLE}</style>`,
     '</head>',
     '<body>',
     '<div class="deck">',
@@ -450,11 +699,22 @@ export function buildPlanHtml(input: PlanHtmlInput): PlanHtmlResult {
   let videoCoverCount = 0;
 
   input.pages.forEach((page, i) => {
+    if (page.type === 'floorplan' || page.type === 'quote') return;
     const raw = pageImageUrl(page);
     if (!raw) return;
     if (safeDataUrl(input.images?.[raw])) allow.add(`page-${i}`);
     else notices.push(`第 ${i + 1} 页配图未能内联（离线件不含外链图片）`);
   });
+  // 户型页的图：一张都没内联时要说清楚（客户拿到的是「没有户型图」的文件）
+  const fp = input.floorplan;
+  if (input.pages.some((p) => p.type === 'floorplan')) {
+    if (safeDataUrl(fp?.mainDataUrl)) allow.add('fp-main');
+    if (safeDataUrl(fp?.compareLeftDataUrl)) allow.add('fp-left');
+    if (safeDataUrl(fp?.compareRightDataUrl)) allow.add('fp-right');
+    if (!allow.has('fp-main') && !allow.has('fp-left')) {
+      notices.push('户型页配图未能内联（离线件不含外链图片）');
+    }
+  }
   input.demo?.zones.forEach((z, zi) => {
     z.modes.forEach((m, mi) => {
       if (safeDataUrl(m.imageDataUrl)) allow.add(`${zi}-${mi}`);
@@ -466,7 +726,8 @@ export function buildPlanHtml(input: PlanHtmlInput): PlanHtmlResult {
   let result = buildOnce(input, allow, notices);
   let bytes = byteLen(result.html);
 
-  // 丢弃队列：视频封面 → 演示模式图 → 页面配图（从后往前）→ 演示底图
+  // 丢弃队列：视频封面 → 演示模式图 → 页面配图（从后往前）→ 户型图 → 演示底图
+  // 户型图排在最后几位：它是户型页的主体，比任何配图都重要。
   const dropQueue: { key: string; label: string }[] = [];
   for (let vi = videoCoverCount - 1; vi >= 0; vi -= 1) dropQueue.push({ key: `video-${vi}`, label: '视频封面' });
   for (let zi = (input.demo?.zones.length ?? 0) - 1; zi >= 0; zi -= 1) {
@@ -474,6 +735,9 @@ export function buildPlanHtml(input: PlanHtmlInput): PlanHtmlResult {
     for (let mi = (zone?.modes.length ?? 0) - 1; mi >= 0; mi -= 1) dropQueue.push({ key: `${zi}-${mi}`, label: `「${zone?.name ?? ''}」的模式图` });
   }
   for (let pi = input.pages.length - 1; pi >= 0; pi -= 1) dropQueue.push({ key: `page-${pi}`, label: `第 ${pi + 1} 页配图` });
+  dropQueue.push({ key: 'fp-right', label: '户型对照页右栏图' });
+  dropQueue.push({ key: 'fp-left', label: '户型对照页左栏图' });
+  dropQueue.push({ key: 'fp-main', label: '户型图' });
   dropQueue.push({ key: 'base', label: '演示底图' });
 
   const dropped: string[] = [];

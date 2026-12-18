@@ -186,7 +186,8 @@ export function PlanPrintView(): ReactNode {
           <Text strong>导出高清 PDF</Text>
           <div>
             <Text type="secondary" style={{ fontSize: 12 }}>
-              打印对话框里把「目标打印机」选成「另存为 PDF」；纸张方向「横向」、边距「无」（页面尺寸已固定为 16:9）。输出是矢量 PDF，文字可搜索可复制。
+              打印对话框里把「目标打印机」选成「另存为 PDF」；纸张方向「横向」、边距「无」（页面尺寸已固定为 16:9）。输出是矢量 PDF，文字可复制；
+              若本机没装中文字体，个别字可能以兼容字形嵌入（能看、但不一定能搜到），装上 Noto Sans SC / 思源黑体即可正常搜索。
             </Text>
           </div>
         </div>

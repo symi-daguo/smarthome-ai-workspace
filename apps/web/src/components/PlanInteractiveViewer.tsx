@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Grid, Typography } from 'antd';
 import { PlanSlide } from './PlanSlide';
+import { PlanSlideStack } from './PlanSlideStack';
 import { floorplanListPageNo, quoteListPageNo, type QuoteSummary } from '../lib/planPages';
 import { demoLightingFilter, demoStageIndex, type PlanDemoView } from '../lib/planDemo';
 import type { PlanPage, PlanTheme } from '../data/planThemes';
@@ -54,25 +55,31 @@ export function PlanInteractiveViewer({
   t,
   demo,
   title,
+  onClose,
 }: {
   pages: PlanPage[];
   slidePlan: ViewerSlidePlan;
   t: PlanTheme;
-  demo: PlanDemoView;
+  /** 交互演示数据；没有时退化成「纯放映器」（静态分享页的「全屏放映」走这条路） */
+  demo?: PlanDemoView | null;
   title?: string;
+  /** 放映模式：由调用方提供退出入口（覆盖层里的「退出放映」） */
+  onClose?: () => void;
 }): ReactNode {
   const screens = Grid.useBreakpoint();
   const isNarrow = screens.md === false;
+  const dense = screens.sm === false;
   const reduce = usePrefersReducedMotion();
   const shellRef = useRef<HTMLDivElement | null>(null);
   const [index, setIndex] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   /** 每个区域当前选中的模式下标；-1 = 显示底图原样 */
-  const [active, setActive] = useState<number[]>(() => demo.zones.map(() => -1));
+  const [active, setActive] = useState<number[]>(() => demo?.zones.map(() => -1) ?? []);
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
   const stages = useMemo<Stage[]>(() => {
     const list: Stage[] = pages.map((p, i) => ({ kind: 'slide', page: p, pageIndex: i }));
+    if (!demo) return list;
     const at = Math.min(demoStageIndex(pages), list.length);
     list.splice(at, 0, { kind: 'demo', pageIndex: at });
     return list;
@@ -82,7 +89,7 @@ export function PlanInteractiveViewer({
   const stage = stages[Math.min(index, total - 1)];
 
   // 演示数据换了（换方案）就回到「原图」状态，别把上一份的活动模式带过去
-  useEffect(() => { setActive(demo.zones.map(() => -1)); }, [demo]);
+  useEffect(() => { setActive(demo?.zones.map(() => -1) ?? []); }, [demo]);
 
   const go = useCallback((next: number): void => {
     setIndex(Math.max(0, Math.min(total - 1, next)));
@@ -172,6 +179,9 @@ export function PlanInteractiveViewer({
         >
           {index + 1} / {total}
         </Text>
+        {onClose ? (
+          <button type="button" onClick={onClose} style={navBtn(false)} aria-label="退出放映">退出放映</button>
+        ) : null}
         <button type="button" onClick={() => void toggleFullscreen()} style={navBtn(false)} aria-label={fullscreen ? '退出全屏' : '全屏查看'}>
           {fullscreen ? '退出全屏' : '全屏'}
         </button>
@@ -196,18 +206,30 @@ export function PlanInteractiveViewer({
       >
         {stage.kind === 'slide' && stage.page ? (
           <div style={{ width: '100%' }}>
-            <PlanSlide
-              page={stage.page}
-              index={stage.pageIndex}
-              plan={slidePlan}
-              t={t}
-              listNo={floorplanListPageNo(pages, stage.pageIndex)}
-              quoteNo={quoteListPageNo(pages, stage.pageIndex)}
-            />
+            {/* 手机竖屏（<576）不缩 16:9 画布：那会把标题压到 8px。改用可读的纵向卡片 */}
+            {dense ? (
+              <PlanSlideStack
+                page={stage.page}
+                index={stage.pageIndex}
+                plan={slidePlan}
+                t={t}
+                listNo={floorplanListPageNo(pages, stage.pageIndex)}
+                quoteNo={quoteListPageNo(pages, stage.pageIndex)}
+              />
+            ) : (
+              <PlanSlide
+                page={stage.page}
+                index={stage.pageIndex}
+                plan={slidePlan}
+                t={t}
+                listNo={floorplanListPageNo(pages, stage.pageIndex)}
+                quoteNo={quoteListPageNo(pages, stage.pageIndex)}
+              />
+            )}
           </div>
-        ) : (
+        ) : demo ? (
           <PlanDemoStage demo={demo} t={t} active={active} onPick={pickMode} reduce={reduce} fullscreen={fullscreen} />
-        )}
+        ) : null}
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -221,7 +243,9 @@ export function PlanInteractiveViewer({
           下一页
         </button>
         <span style={{ width: '100%', textAlign: 'center', fontSize: 12, color: fullscreen ? '#ffffff73' : t.sub }}>
-          {isNarrow ? '左右滑动翻页 · 点区域切换模式' : '← → 翻页 · Home / End 首尾 · F 全屏 · 点区域或下方模式切换'}
+          {demo
+            ? (isNarrow ? '左右滑动翻页 · 点区域切换模式' : '← → 翻页 · Home / End 首尾 · F 全屏 · 点区域或下方模式切换')
+            : (isNarrow ? '左右滑动翻页 · 点右上角全屏' : '← → 翻页 · Home / End 首尾 · F 全屏')}
         </span>
       </div>
     </div>
