@@ -1,0 +1,4 @@
+# manifest.database.rows 与恢复后实际库逐表对账（2026-12-18T14:30:41.217Z）
+对账表数=49 不一致=0
+库中多出的表：LegacyOrphan
+迁移条数（manifest/实际）：56 / 56
