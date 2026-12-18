@@ -326,6 +326,22 @@ export function Customers(): ReactNode {
     }
   };
 
+  /**
+   * 行内「去接单建档」：列表行只带小区、没有地址，先取一次详情再跳，
+   * 参数与详情抽屉的入口完全一致；详情读不到就退回行内字段，地址留空由师傅补。
+   */
+  const goOrderFromRow = useCallback(async (row: CustomerItem): Promise<void> => {
+    if (detail?.id === row.id) {
+      navigate(orderPathOf(detail));
+      return;
+    }
+    try {
+      navigate(orderPathOf(await api<CustomerDetail>(`/api/customers/${row.id}`)));
+    } catch {
+      navigate(orderPathOf(row));
+    }
+  }, [detail, navigate]);
+
   /** 手机号冲突：关掉抽屉、按号码筛选，唯一命中时直接打开详情 */
   const searchExisting = async (phone: string): Promise<void> => {
     setEditor({ open: false, mode: 'create' });
@@ -591,11 +607,14 @@ export function Customers(): ReactNode {
     {
       title: '操作',
       key: 'actions',
-      width: isNarrow ? 92 : 128,
+      width: isNarrow ? 110 : 190,
       render: (_: unknown, row: CustomerItem) => (
         <Space size={2} wrap>
           <Button size="small" type="link" style={{ paddingInline: 0 }} onClick={() => void openDetail(row.id)}>
             详情
+          </Button>
+          <Button size="small" type="link" style={{ paddingInline: 0 }} onClick={() => void goOrderFromRow(row)}>
+            去接单建档
           </Button>
           {canWrite ? (
             <Button
@@ -611,7 +630,7 @@ export function Customers(): ReactNode {
         </Space>
       ),
     },
-  ], [navigate, isNarrow, canWrite, openDetail]);
+  ], [navigate, isNarrow, canWrite, openDetail, goOrderFromRow]);
 
   const detailProjects = detail?.projects ?? [];
   const detailHouses = detail?.houses ?? [];
