@@ -342,9 +342,15 @@ export function WarRoomMap({
   }, []);
 
   // 底图源 / 明暗主题变化：换样式后重装 overlay（setStyle 会清掉自建图层）
+  const appliedStyleRef = useRef(`${provider.id}:${theme}`);
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+    const key = `${provider.id}:${theme}`;
+    // 首次挂载（含 StrictMode 的二次挂载）用的就是这份样式：
+    // 此时 setStyle 会撞上「Style is not done loading」，只增噪音
+    if (appliedStyleRef.current === key) return;
+    appliedStyleRef.current = key;
     styleReadyRef.current = false;
     map.setStyle(buildMapStyle(provider, theme));
     // style.load 回调里会重装；这里兜一层：样式已就绪但事件早于监听的情况

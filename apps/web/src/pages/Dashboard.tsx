@@ -1,14 +1,16 @@
 import { Typography, theme } from 'antd';
 import { useMemo, useState, type ReactNode } from 'react';
-import { ActivityAndPending, useDashboardSummary, WelcomeHeader } from '../components/DashboardOverview';
-import { AssistantPanel } from '../components/warroom/AssistantPanel';
+import { ActivityPanel, PendingPanel, useDashboardSummary, WelcomeHeader } from '../components/DashboardOverview';
+import { AssistantDock } from '../components/warroom/AssistantDock';
 import { KpiStrip } from '../components/warroom/KpiStrip';
 import { MapCard } from '../components/warroom/MapCard';
 import { StagePipeline } from '../components/warroom/StagePipeline';
+import { TrendPanel } from '../components/warroom/TrendPanel';
 import { stageOf } from '../lib/customerMap';
 import { resolveMapProvider } from '../lib/mapProviders';
 import { effectivePermissions } from '../lib/permissions';
 import { countsByStage, customersInCity, useCustomerMap, useStoreCity, useWarRoomKpis } from '../lib/useWarRoom';
+import { useWarRoomTrend } from '../lib/warRoomTrend';
 import type { JourneyStageKey } from '../lib/journey';
 import { PAGE_GUTTER } from '../theme/tokens';
 import { useAuth } from '../store/AuthContext';
@@ -17,18 +19,15 @@ const { Text } = Typography;
 const { useToken } = theme;
 
 /**
- * 门店作战台（1.7.13）。
+ * 门店经营看板（1.7.13）。
  *
- * 1.7.12 及以前，首页是一个「AI 对话工作台」：欢迎语、指标、大输入卡、最近方案/报价。
- * 对话很好用，但门店每天的真实问题是「今天先跟谁、货在哪、到哪一步了」——
- * 这些信息在一屏里看不到。本版把首页重排成作战台：
+ * 首页是**经营概况**，不是内容创作台：
+ *   顶部 6 个 KPI（今日待办 / 在跟客户 / 待报价 / 本月签约 / 交付中 / 本月客资与转化）
+ *   主视觉 3D 客户地图（门店城市、国家视图含台湾、客户列表）
+ *   8 段交付 pipeline + 近 7/30 天趋势 + 待办 + 最近动态
+ * AI 助手收成右下角浮动入口，不再占主画面。
  *
- *   顶部 5 个 KPI（今日待办 / 在跟客户 / 待报价 / 本月签约 / 交付中）
- *   主视觉 3D 客户地图（阶段着色、聚合、搜索 flyTo、点标记出客户卡片）
- *   右侧 AI 助手（原有对话与快捷指令整体搬过来，能力不减）
- *   下方 8 段交付 pipeline（点一段筛选地图）+ 今日动态 / 待处理事项
- *
- * 对话状态仍然由 ChatStore 持有，切到别的页面再回来不会丢。
+ * 每一块都对应真实接口；没权限/没数据的区块显示「—」或整块隐藏，不编数字。
  */
 export function Dashboard(): ReactNode {
   const { token } = useToken();
@@ -37,6 +36,7 @@ export function Dashboard(): ReactNode {
   const { summary, loading: summaryLoading, error: summaryError, reload: reloadSummary } = useDashboardSummary();
   const mapState = useCustomerMap();
   const [stageFilter, setStageFilter] = useState<JourneyStageKey | null>(null);
+  const [trendDays, setTrendDays] = useState<7 | 30>(7);
 
   const allItems = useMemo(() => mapState.data?.items ?? [], [mapState.data]);
   const { city, setCity, savedKey, saveCity, suggested } = useStoreCity(summary?.tenant.id, allItems);
@@ -61,11 +61,12 @@ export function Dashboard(): ReactNode {
 
   const { kpis, loading: kpiLoading } = useWarRoomKpis(summary, mapState.data, granted);
   const monthStart = summary?.today ? `${summary.today.slice(0, 8)}01` : null;
+  const trend = useWarRoomTrend(trendDays, summary?.today ?? null, granted.has('order:read') || granted.has('quote:read'));
 
   return (
     <div style={{ background: token.colorBgLayout, minHeight: 'calc(100dvh - var(--app-header-height))' }}>
-      <div style={{ width: '100%', margin: '0 auto', padding: `${PAGE_GUTTER} ${PAGE_GUTTER} 32px` }}>
-        <WelcomeHeader summary={summary} loading={summaryLoading} onRefresh={() => { reloadSummary(); mapState.reload(); }} />
+      <div className="warroom-page" style={{ padding: `${PAGE_GUTTER} ${PAGE_GUTTER} 40px` }}>
+        <WelcomeHeader summary={summary} loading={summaryLoading} onRefresh={() => { reloadSummary(); mapState.reload(); trend.reload(); }} />
 
         {summaryError ? (
           <Text type="secondary" style={{ display: 'block', fontSize: 12, marginTop: -8, marginBottom: 12 }}>
@@ -82,35 +83,41 @@ export function Dashboard(): ReactNode {
           onStageFilter={setStageFilter}
         />
 
-        <div className="warroom-main">
-          <div className="warroom-main-left" id="warroom-map">
-            <MapCard
-              items={items}
-              located={mapState.data?.located ?? 0}
-              unlocated={mapState.data?.unlocated ?? 0}
-              total={mapState.data?.total ?? 0}
-              loading={mapState.loading}
-              error={mapState.error}
-              demo={mapState.demo}
-              onRetry={mapState.reload}
-              onLoadDemo={mapState.loadDemo}
-              city={city}
-              onCityChange={setCity}
-              savedCityKey={savedKey}
-              suggestedCity={suggested}
-              onSaveStoreCity={saveCity}
-              stageFilter={stageFilter}
-              onStageFilter={setStageFilter}
-              provider={provider.active}
-              providerFallback={provider.fallbackReason}
-            />
-            <StagePipeline counts={counts} active={stageFilter} onSelect={setStageFilter} unlocated={mapState.data?.unlocated ?? 0} />
-          </div>
-          <AssistantPanel />
+        <div id="warroom-map" style={{ marginBottom: 14 }}>
+          <MapCard
+            items={items}
+            located={mapState.data?.located ?? 0}
+            unlocated={mapState.data?.unlocated ?? 0}
+            total={mapState.data?.total ?? 0}
+            loading={mapState.loading}
+            error={mapState.error}
+            demo={mapState.demo}
+            onRetry={mapState.reload}
+            onLoadDemo={mapState.loadDemo}
+            city={city}
+            onCityChange={setCity}
+            savedCityKey={savedKey}
+            suggestedCity={suggested}
+            onSaveStoreCity={saveCity}
+            stageFilter={stageFilter}
+            onStageFilter={setStageFilter}
+            provider={provider.active}
+            providerFallback={provider.fallbackReason}
+          />
         </div>
 
-        <ActivityAndPending summary={summary} loading={summaryLoading} />
+        <div style={{ marginBottom: 14 }}>
+          <StagePipeline counts={counts} active={stageFilter} onSelect={setStageFilter} unlocated={mapState.data?.unlocated ?? 0} />
+        </div>
+
+        <div className="warroom-secondary">
+          <TrendPanel state={trend} days={trendDays} onDaysChange={setTrendDays} onReload={trend.reload} />
+          <PendingPanel summary={summary} loading={summaryLoading} />
+        </div>
+
+        <ActivityPanel summary={summary} loading={summaryLoading} />
       </div>
+      <AssistantDock />
     </div>
   );
 }

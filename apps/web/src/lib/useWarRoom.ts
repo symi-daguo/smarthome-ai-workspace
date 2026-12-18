@@ -162,6 +162,10 @@ export interface WarRoomKpis {
   signedThisMonth: number | null;
   /** 交付中：地图数据里处于工程/验收阶段的项目数 */
   delivering: number | null;
+  /** 本月新增客资：本月更新的接单记录数（订单即客资池） */
+  newLeads: number | null;
+  /** 转化率（%）：本月签约 ÷ 本月新增客资；客资为 0 或不可见时为 null */
+  conversion: number | null;
 }
 
 interface PendingShape {
@@ -187,6 +191,7 @@ export function useWarRoomKpis(
 ): { kpis: WarRoomKpis; loading: boolean } {
   const [following, setFollowing] = useState<number | null>(null);
   const [signed, setSigned] = useState<number | null>(null);
+  const [newLeads, setNewLeads] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
 
   const canCustomers = granted.has('order:read');
@@ -239,6 +244,27 @@ export function useWarRoomKpis(
     };
   }, [canQuotes, monthStart, today]);
 
+  useEffect(() => {
+    let alive = true;
+    if (!canCustomers || !monthStart || !today) {
+      setNewLeads(null);
+      return () => {
+        alive = false;
+      };
+    }
+    const q = new URLSearchParams({ from: monthStart, to: today, page: '1', pageSize: '1' });
+    api<{ total: number }>(`/api/orders?${q.toString()}`)
+      .then((r) => {
+        if (alive) setNewLeads(Number.isFinite(r.total) ? r.total : null);
+      })
+      .catch(() => {
+        if (alive) setNewLeads(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [canCustomers, monthStart, today]);
+
   const kpis = useMemo<WarRoomKpis>(() => {
     const p = summary?.pending;
     const todoParts = [p?.leads, p?.quotes, p?.tasks].filter((n): n is number => typeof n === 'number');
@@ -254,8 +280,10 @@ export function useWarRoomKpis(
       toQuote: p?.quotes ?? null,
       signedThisMonth: signed,
       delivering,
+      newLeads,
+      conversion: newLeads && newLeads > 0 && signed !== null ? Math.round((signed / newLeads) * 100) : null,
     };
-  }, [summary, mapData, following, signed]);
+  }, [summary, mapData, following, signed, newLeads]);
 
   return { kpis, loading };
 }

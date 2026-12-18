@@ -767,12 +767,12 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
  */
 .warroom-kpi {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 16px;
 }
 
-@media (max-width: 1279px) {
+@media (max-width: 1599px) {
   .warroom-kpi {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -784,41 +784,21 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
   }
 }
 
-/* 地图主视觉 + 右侧 AI 助手 */
-.warroom-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 392px;
-  gap: 14px;
-  align-items: start;
-  margin-bottom: 16px;
-}
-
-.warroom-main-left {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-
-@media (max-width: 1279px) {
-  .warroom-main {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* 助手栏在桌面跟随滚动，输入区始终在手边 */
-@media (min-width: 1280px) {
-  .warroom-assistant {
-    position: sticky;
-    top: calc(var(--app-header-height) + 12px);
-    height: calc(100dvh - var(--app-header-height) - 48px);
-    max-height: 820px;
-  }
+/* AI 助手浮动入口：桌面右下角；手机抬高一点，避开任务球与系统手势区 */
+.warroom-ai-fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 900;
+  width: 52px !important;
+  height: 52px !important;
+  box-shadow: 0 10px 28px rgba(15, 18, 40, 0.24);
 }
 
 @media (max-width: 767px) {
-  .warroom-assistant {
-    min-height: 460px;
+  .warroom-ai-fab {
+    right: 16px;
+    bottom: 84px;
   }
 }
 
@@ -976,4 +956,46 @@ html[data-theme='dark'] .warroom-store {
 
 html[data-theme='dark'] .warroom-store::after {
   border-color: rgba(169, 180, 255, 0.5);
+}
+
+/* ---------- 经营看板页面栅格（1.7.13） ---------- */
+
+/* 2560 / 3840 上不让卡片无限拉宽：一行 6 张 KPI 拉到 600px 一张会读不出重点 */
+.warroom-page {
+  width: 100%;
+  max-width: 1760px;
+  margin: 0 auto;
+}
+
+/* 趋势 2/3 + 待办 1/3；1024 以下上下排 */
+.warroom-secondary {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 1023px) {
+  .warroom-secondary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 超宽屏：地图给足高度，否则 3840 下会成一条扁带 */
+@media (min-width: 1600px) {
+  .warroom-map-canvas {
+    height: clamp(460px, 46vh, 620px);
+  }
+}
+
+@media (max-width: 1439px) {
+  .warroom-kpi {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1440px) {
+  .warroom-kpi {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }

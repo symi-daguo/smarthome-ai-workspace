@@ -340,14 +340,8 @@ function activityLabel(a: DashboardActivityItem): string {
   return `${METHOD_LABELS[a.method ?? ''] ?? (a.method ?? '')}${hit[1]}`;
 }
 
-/**
- * 今日动态 + 待处理事项。
- *
- * 今日动态优先复用审计接口：销售等没有 platform:audit:view 的角色，
- * 后端返回 `activities: null`，整块**直接不渲染** —— 以前的做法是照常请求再弹 403，
- * 每次进首页都收到一条与自己无关的报错，看起来像系统坏了。
- */
-export function ActivityAndPending({
+/** 待处理事项：三个入口必须带与数字一致的多状态筛选，否则点进去条数对不上 */
+export function PendingPanel({
   summary,
   loading,
 }: {
@@ -360,83 +354,94 @@ export function ActivityAndPending({
   if (!summary) {
     if (!loading) return null;
     return (
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
-        {[0, 1].map((i) => (
-          <Panel key={i} title={i === 0 ? '今日动态' : '待处理事项'}>
-            <Skeleton active paragraph={{ rows: 4 }} title={false} />
-          </Panel>
-        ))}
-      </div>
+      <Panel title="待处理事项">
+        <Skeleton active paragraph={{ rows: 4 }} title={false} />
+      </Panel>
     );
   }
 
-  /**
-   * 待处理的三个落地地址必须带**同样的多状态参数**：
-   * 卡片显示的是 new+qualified / failed+unknown+interrupted 的合计，
-   * 链接只带其中一种状态的话，点进去的条数只有卡片的一半。
-   */
-  const pendingRows = [
+  const rows = [
     { key: 'leads', label: '待跟进线索', hint: '还没确认需求', count: summary.pending.leads, route: '/order?status=new,qualified' },
     { key: 'quotes', label: '待确认报价', hint: '已定稿，等客户回话', count: summary.pending.quotes, route: '/quote?status=issued' },
     { key: 'tasks', label: '失败 / 中断任务', hint: '需要重发或补跑', count: summary.pending.tasks, route: '/tasks?status=failed,unknown,interrupted' },
   ].filter((r) => r.count !== null);
 
-  const totalPending = pendingRows.reduce((sum, r) => sum + (r.count ?? 0), 0);
-
-  // 两个区块都无权限时整段不渲染（不留下两块空白卡片）
-  if (summary.activities === null && pendingRows.length === 0) return null;
+  if (rows.length === 0) return null;
+  const total = rows.reduce((sum, r) => sum + (r.count ?? 0), 0);
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
-      {summary.activities !== null ? (
-        <Panel title="今日动态" extra={<Text type="secondary" style={{ fontSize: 12 }}>按操作时间倒序</Text>}>
-          {summary.activities.length === 0 ? (
-            <EmptyLine text="今天还没有操作记录" />
-          ) : (
-            <Timeline
-              style={{ marginTop: 4 }}
-              items={summary.activities.map((a) => ({
-                key: a.id,
-                color: a.ok ? token.colorPrimary : token.colorError,
-                icon: a.ok ? undefined : <CloseCircleFilled style={{ color: token.colorError }} />,
-                content: (
-                  <div style={{ marginBottom: 2 }}>
-                    <Text style={{ fontSize: 13 }}>{activityLabel(a)}</Text>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
-                      <Text type="secondary" style={{ fontSize: 12 }}>{a.actorName ?? '系统'}</Text>
-                      <Text type="secondary" style={{ fontSize: 12 }}>{whenText(a.createdAt)}</Text>
-                      {a.ok ? null : <Tag color="red" style={{ marginInlineEnd: 0 }}>未成功</Tag>}
-                    </div>
-                  </div>
-                ),
-              }))}
-            />
-          )}
-        </Panel>
-      ) : null}
+    <Panel title="待处理事项" extra={<Text type="secondary" style={{ fontSize: 12 }}>按真实待办聚合</Text>}>
+      {total === 0 ? (
+        <EmptyLine text="今天没有待处理" />
+      ) : (
+        rows.map((r) => (
+          <RecentRow
+            key={r.key}
+            onClick={() => navigate(r.route)}
+            title={(
+              <>
+                <span style={{ fontWeight: 600, marginRight: 6 }}>{r.count}</span>
+                {r.label}
+              </>
+            )}
+            meta={<Text type="secondary" style={{ fontSize: 12 }}>{r.hint}</Text>}
+            right={<ArrowRightOutlined style={{ color: token.colorTextTertiary }} />}
+          />
+        ))
+      )}
+    </Panel>
+  );
+}
 
-      {pendingRows.length > 0 ? (
-        <Panel title="待处理事项" extra={<Text type="secondary" style={{ fontSize: 12 }}>按真实待办聚合</Text>}>
-          {totalPending === 0 ? (
-            <EmptyLine text="今天没有待处理" />
-          ) : (
-            pendingRows.map((r) => (
-              <RecentRow
-                key={r.key}
-                onClick={() => navigate(r.route)}
-                title={(
-                  <>
-                    <span style={{ fontWeight: 600, marginRight: 6 }}>{r.count}</span>
-                    {r.label}
-                  </>
-                )}
-                meta={<Text type="secondary" style={{ fontSize: 12 }}>{r.hint}</Text>}
-                right={<ArrowRightOutlined style={{ color: token.colorTextTertiary }} />}
-              />
-            ))
-          )}
-        </Panel>
-      ) : null}
-    </div>
+/**
+ * 最近动态（审计）。
+ *
+ * 没有 platform:audit:view 的角色后端返回 `activities: null`，整块不渲染 ——
+ * 以前照常请求再弹 403，每次进首页都收到一条与自己无关的报错，像系统坏了。
+ */
+export function ActivityPanel({
+  summary,
+  loading,
+}: {
+  summary: DashboardSummary | null;
+  loading: boolean;
+}): ReactNode {
+  const { token } = useToken();
+
+  if (!summary) {
+    if (!loading) return null;
+    return (
+      <Panel title="最近动态">
+        <Skeleton active paragraph={{ rows: 4 }} title={false} />
+      </Panel>
+    );
+  }
+  if (summary.activities === null) return null;
+
+  return (
+    <Panel title="最近动态" extra={<Text type="secondary" style={{ fontSize: 12 }}>按操作时间倒序</Text>}>
+      {summary.activities.length === 0 ? (
+        <EmptyLine text="今天还没有操作记录" />
+      ) : (
+        <Timeline
+          style={{ marginTop: 4, marginBottom: 0 }}
+          items={summary.activities.map((a) => ({
+            key: a.id,
+            color: a.ok ? token.colorPrimary : token.colorError,
+            icon: a.ok ? undefined : <CloseCircleFilled style={{ color: token.colorError }} />,
+            content: (
+              <div style={{ marginBottom: 0 }}>
+                <Text style={{ fontSize: 13 }}>{activityLabel(a)}</Text>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{a.actorName ?? '系统'}</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{whenText(a.createdAt)}</Text>
+                  {a.ok ? null : <Tag color="red" style={{ marginInlineEnd: 0 }}>未成功</Tag>}
+                </div>
+              </div>
+            ),
+          }))}
+        />
+      )}
+    </Panel>
   );
 }

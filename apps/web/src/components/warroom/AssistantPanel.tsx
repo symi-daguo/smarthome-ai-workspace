@@ -4,8 +4,6 @@ import {
   PaperClipOutlined,
   PlusOutlined,
   ReloadOutlined,
-  SendOutlined,
-  StopOutlined,
   ThunderboltFilled,
 } from '@ant-design/icons';
 import { App as AntApp, Avatar, Button, Dropdown, Modal, Tooltip, Typography, Upload, theme as antdTheme, type MenuProps } from 'antd';
@@ -105,7 +103,7 @@ function ChatActions({ content }: { content: string }): ReactNode | null {
  * 意图识别、停止/重试/重新生成），只是不再和 KPI、地图抢首屏。
  * 窄屏时这一栏落到地图下方，输入区仍然常驻可见。
  */
-export function AssistantPanel(): ReactNode {
+export function AssistantPanel({ embedded = false }: { embedded?: boolean }): ReactNode {
   const branding = useBranding();
   const { message } = AntApp.useApp();
   const { token } = useToken();
@@ -346,26 +344,30 @@ export function AssistantPanel(): ReactNode {
       className="warroom-assistant"
       style={{
         background: token.colorBgContainer,
-        border: `1px solid ${token.colorBorderSecondary}`,
-        borderRadius: 12,
+        border: embedded ? 'none' : `1px solid ${token.colorBorderSecondary}`,
+        borderRadius: embedded ? 0 : 12,
         display: 'flex',
         flexDirection: 'column',
         minWidth: 0,
-        minHeight: 560,
+        minHeight: embedded ? 0 : 560,
+        height: embedded ? '100%' : undefined,
+        flex: embedded ? 1 : undefined,
         overflow: 'hidden',
       }}
     >
       <header style={{ padding: '12px 14px 8px', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <BrandMark size={22} logoUrl={branding.logoUrl} />
-          <Text strong style={{ fontSize: 14, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {currentAgent ?? 'AI 助手'}
-          </Text>
-          <Button size="small" icon={<PlusOutlined />} onClick={() => setActiveKey(null)} aria-label="新对话" title="新对话（历史对话仍在侧栏）">
-            新对话
-          </Button>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, minWidth: 0 }}>
+        {embedded ? null : (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <BrandMark size={22} logoUrl={branding.logoUrl} />
+            <Text strong style={{ fontSize: 14, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {currentAgent ?? 'AI 助手'}
+            </Text>
+            <Button size="small" icon={<PlusOutlined />} onClick={() => setActiveKey(null)} aria-label="新对话" title="新对话（历史对话仍在侧栏）">
+              新对话
+            </Button>
+          </div>
+        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: embedded ? 0 : 8, minWidth: 0 }}>
           <span style={{ fontSize: 12, color: token.colorTextTertiary, whiteSpace: 'nowrap' }}>当前模型</span>
           <Dropdown menu={{ items: modelMenuItems }} placement="bottomLeft" trigger={['click']}>
             <Button
@@ -398,6 +400,14 @@ export function AssistantPanel(): ReactNode {
             </Button>
           </Dropdown>
           {noModelConfigured ? <a style={{ fontSize: 12, whiteSpace: 'nowrap' }} onClick={() => navigate('/model-config')}>去配置</a> : null}
+          {embedded ? (
+            <>
+              <span style={{ flex: 1 }} />
+              <Button size="small" icon={<PlusOutlined />} onClick={() => setActiveKey(null)} aria-label="新对话" title="新对话（历史对话仍在侧栏）">
+                新对话
+              </Button>
+            </>
+          ) : null}
         </div>
       </header>
 
@@ -480,6 +490,7 @@ export function AssistantPanel(): ReactNode {
               onChange={setInput}
               onSubmit={handleSubmit}
               loading={sending}
+              onCancel={stop}
               disabled={!canGenerate}
               placeholder={canGenerate ? '问客户跟进、方案、报价…' : '当前角色没有内容生成权限'}
               header={(
@@ -532,21 +543,6 @@ export function AssistantPanel(): ReactNode {
               footer={(
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 4 }}>
                   <Text type="secondary" style={{ fontSize: 11 }}>{COMPOSER_HINT}</Text>
-                  <span style={{ flex: 1 }} />
-                  <Button
-                    shape="circle"
-                    type="primary"
-                    icon={sending ? <StopOutlined /> : <SendOutlined />}
-                    onClick={() => (sending ? stop() : handleSubmit(input))}
-                    disabled={sending ? false : !input.trim() || !canGenerate}
-                    title={sending ? '停止生成（Esc）' : '发送（Enter）'}
-                    aria-label={sending ? '停止生成' : '发送'}
-                    style={sending
-                      ? { background: token.colorError, color: token.colorTextLightSolid, border: 'none' }
-                      : !canGenerate
-                        ? { background: token.colorFillSecondary, color: token.colorTextDisabled, border: 'none', opacity: 0.65, cursor: 'not-allowed' }
-                        : { background: token.colorPrimary, color: token.colorTextLightSolid, border: 'none' }}
-                  />
                 </div>
               )}
             />

@@ -4,6 +4,7 @@ import {
   FileDoneOutlined,
   RiseOutlined,
   TeamOutlined,
+  UserAddOutlined,
 } from '@ant-design/icons';
 import { Dropdown, Skeleton, Typography, theme as antdTheme, type MenuProps } from 'antd';
 import type { ReactNode } from 'react';
@@ -38,6 +39,7 @@ const CARDS: CardDef[] = [
   { key: 'toQuote', label: '待报价', unit: '张', icon: <FileDoneOutlined />, hint: '已定稿、等客户回话的报价单' },
   { key: 'signedThisMonth', label: '本月签约', unit: '单', icon: <DollarOutlined />, hint: '本月客户已接受的报价单数量' },
   { key: 'delivering', label: '交付中', unit: '单', icon: <RiseOutlined />, hint: '已定位项目里处于工程 / 验收阶段的数量' },
+  { key: 'newLeads', label: '本月客资', unit: '位', icon: <UserAddOutlined />, hint: '本月新进接单（客资池），转化率 = 本月签约 ÷ 本月客资' },
 ];
 
 /** 数字：无值是「—」而不是 0 —— 「看不到」与「没有」必须能分辨 */
@@ -100,9 +102,14 @@ export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStage
   const body = (def: CardDef): ReactNode => {
     const value = kpis[def.key];
     const number = (
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
         <Value value={value} />
         <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{def.unit}</span>
+        {def.key === 'newLeads' && kpis.conversion !== null ? (
+          <span style={{ fontSize: 11, color: token.colorTextSecondary, marginLeft: 4 }}>
+            转化 {kpis.conversion}%
+          </span>
+        ) : null}
       </div>
     );
     const shell: React.CSSProperties = {
@@ -149,9 +156,13 @@ export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStage
       ? '/customers'
       : def.key === 'toQuote'
         ? '/quote?status=issued'
-        : monthStart && today
-          ? `/quote?status=accepted&from=${monthStart}&to=${today}`
-          : '/quote';
+        : def.key === 'newLeads'
+          ? monthStart && today
+            ? `/order?from=${monthStart}&to=${today}`
+            : '/order'
+          : monthStart && today
+            ? `/quote?status=accepted&from=${monthStart}&to=${today}`
+            : '/quote';
     return (
       <button
         type="button"
