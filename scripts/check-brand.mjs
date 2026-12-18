@@ -76,6 +76,11 @@ const ALLOWED_DOMAINS = new Set([
   'lmstudio.ai', 'docs.vllm.ai', 'www.apple.com',
   // 源码注释里出现的模型厂商 API 与镜像站（与上面同一批服务，只是写在代码注释里）
   'com.minimax.agent.cn', 'platform.minimax.io', 'mirror.ccs.tencentyun.com', 'ghcr.io',
+  // 开源地图底图：OpenFreeMap（开源项目，免费无 Key）与 OpenStreetMap（ODbL 数据源）。
+  // 署名是许可要求，不是「借鉴痕迹」；tiles.* 是瓦片分发端点。
+  'openfreemap.org', 'tiles.openfreemap.org', 'www.openstreetmap.org', 'openstreetmap.org',
+  // 天地图（国家地理信息公共服务平台）的 WMTS 瓦片端点，公开政务地图服务
+  't0.tianditu.gov.cn',
 ]);
 
 /**

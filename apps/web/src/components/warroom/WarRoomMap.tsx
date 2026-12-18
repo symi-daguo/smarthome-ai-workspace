@@ -16,6 +16,7 @@ import {
   type MapProviderMeta,
   type MapTheme,
   type CityPreset,
+  type MapMode,
 } from '../../lib/mapProviders';
 
 /**
@@ -51,6 +52,8 @@ interface WarRoomMapProps {
   selectedId: string | null;
   onSelect: (item: MapCustomer | null) => void;
   provider: MapProviderMeta;
+  /** 全国视图 / 城市视图：决定底图用本地轮廓还是 OpenFreeMap 城市瓦片 */
+  mode: MapMode;
   theme: MapTheme;
   view: MapView;
   city: CityPreset | null;
@@ -236,6 +239,7 @@ export function WarRoomMap({
   selectedId,
   onSelect,
   provider,
+  mode,
   theme,
   view,
   city,
@@ -267,7 +271,7 @@ export function WarRoomMap({
     try {
       map = new MapLibreMap({
         container,
-        style: buildMapStyle(provider, theme),
+        style: buildMapStyle(provider, theme, mode),
         center: [104.2, 35.6],
         zoom: 3.15,
         pitch: 38,
@@ -282,13 +286,14 @@ export function WarRoomMap({
       return undefined;
     }
     mapRef.current = map;
+    if (import.meta.env.DEV) (window as unknown as { __warroomMap?: MapLibreMap }).__warroomMap = map;
     map.addControl(new NavigationControl({ showCompass: true, visualizePitch: true }), 'top-right');
     map.addControl(new AttributionControl({ compact: false }), 'bottom-right');
 
     const onStyleLoad = (): void => {
       styleReadyRef.current = true;
-      installOverlays(map, theme, provider);
-      applyData(map, items, selectedId, city, trailsItemsRef.current);
+      installOverlays(map, theme, provider, mode);
+      applyData(map, items, selectedId, city, trailsItemsRef.current, provider, mode);
       callbacksRef.current.onReady();
     };
     map.on('style.load', onStyleLoad);
@@ -342,31 +347,31 @@ export function WarRoomMap({
   }, []);
 
   // 底图源 / 明暗主题变化：换样式后重装 overlay（setStyle 会清掉自建图层）
-  const appliedStyleRef = useRef(`${provider.id}:${theme}`);
+  const appliedStyleRef = useRef(`${provider.id}:${theme}:${mode}`);
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const key = `${provider.id}:${theme}`;
+    const key = `${provider.id}:${theme}:${mode}`;
     // 首次挂载（含 StrictMode 的二次挂载）用的就是这份样式：
     // 此时 setStyle 会撞上「Style is not done loading」，只增噪音
     if (appliedStyleRef.current === key) return;
     appliedStyleRef.current = key;
     styleReadyRef.current = false;
-    map.setStyle(buildMapStyle(provider, theme));
+    map.setStyle(buildMapStyle(provider, theme, mode));
     // style.load 回调里会重装；这里兜一层：样式已就绪但事件早于监听的情况
     if (map.isStyleLoaded()) {
       styleReadyRef.current = true;
-      installOverlays(map, theme, provider);
-      applyData(map, items, selectedId, city, trailItems);
+      installOverlays(map, theme, provider, mode);
+      applyData(map, items, selectedId, city, trailItems, provider, mode);
     }
-  }, [provider, theme]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [provider, theme, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 数据 / 选中 / 城市变化
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReadyRef.current) return;
-    applyData(map, items, selectedId, city, trailItems);
-  }, [items, selectedId, city, trailItems]);
+    applyData(map, items, selectedId, city, trailItems, provider, mode);
+  }, [items, selectedId, city, trailItems, provider, mode]);
 
   // 视口目标（城市切换、搜索 flyTo、复位）
   useEffect(() => {
@@ -470,7 +475,7 @@ export function WarRoomMap({
 }
 
 /** 在样式就绪后装一次自建图层（幂等：已存在就跳过） */
-function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProviderMeta): void {
+function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProviderMeta, mode: MapMode): void {
   const c = MAP_THEME[theme];
   if (!map.getSource('warroom-china')) {
     map.addSource('warroom-china', { type: 'geojson', data: CHINA_OUTLINE_DATA as never });
@@ -478,7 +483,7 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
       id: 'warroom-china-land',
       type: 'fill',
       source: 'warroom-china',
-      paint: { 'fill-color': c.land, 'fill-opacity': provider.id === 'tianditu' ? 0 : 1 },
+      paint: { 'fill-color': c.land, 'fill-opacity': mode === 'country' && provider.id !== 'tianditu' ? 1 : 0 },
     });
     map.addLayer({
       id: 'warroom-china-3d',
@@ -490,7 +495,24 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
         // 国家视图的高度是示意性的（真实地形起伏在底图源里），只为让俯仰有体积感
         'fill-extrusion-height': 220_000,
         'fill-extrusion-base': 0,
-        'fill-extrusion-opacity': provider.id === 'tianditu' ? 0 : 0.92,
+        'fill-extrusion-opacity': mode === 'country' && provider.id !== 'tianditu' ? 0.92 : 0,
+      },
+    });
+  }
+
+  // OpenFreeMap 的深色样式不带 3D 建筑：用同一个 openmaptiles 源自己补一层挤出
+  if (provider.id === 'openfreemap' && mode === 'city' && theme === 'dark' && map.getSource('openmaptiles') && !map.getLayer('warroom-ofm-3d')) {
+    map.addLayer({
+      id: 'warroom-ofm-3d',
+      type: 'fill-extrusion',
+      source: 'openmaptiles',
+      'source-layer': 'building',
+      minzoom: 13.5,
+      paint: {
+        'fill-extrusion-color': c.building,
+        'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
+        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+        'fill-extrusion-opacity': 0.92,
       },
     });
   }
@@ -629,6 +651,8 @@ function applyData(
   selectedId: string | null,
   city: CityPreset | null,
   trailItems: MapCustomer[],
+  provider: MapProviderMeta,
+  mode: MapMode,
 ): void {
   const markers = map.getSource(MARKERS_SOURCE) as GeoJSONSource | undefined;
   markers?.setData(markersGeoJson(items) as never);
@@ -644,7 +668,7 @@ function applyData(
 
   const blocksSource = map.getSource(BLOCKS_SOURCE) as GeoJSONSource | undefined;
   const streetsSource = map.getSource(STREETS_SOURCE) as GeoJSONSource | undefined;
-  if (city) {
+  if (city && provider.id === 'placeholder' && mode === 'city') {
     const { blocks, streets } = buildCityBlocks(city, items);
     blocksSource?.setData(blocks as never);
     streetsSource?.setData(streets as never);

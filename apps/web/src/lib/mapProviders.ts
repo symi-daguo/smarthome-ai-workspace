@@ -15,7 +15,7 @@ import { CHINA_OUTLINE } from '../data/chinaOutline';
  * 改成 `tianditu`、`VITE_MAP_KEY` 填 Key 即可，无需改组件代码。
  */
 
-export type MapProviderId = 'placeholder' | 'tianditu' | 'amap' | 'tencent' | 'baidu';
+export type MapProviderId = 'openfreemap' | 'placeholder' | 'tianditu' | 'amap' | 'baidu';
 
 export interface MapProviderMeta {
   id: MapProviderId;
@@ -44,7 +44,6 @@ export interface MapProviderMeta {
  *   需要单独申请。个人开发者约 1 万次/日配额，商用需按平台条款申请授权。
  * - 高德：JS API 2.0 的 `viewMode: '3D'` 支持俯仰/旋转与 3D 建筑，但是自有引擎，
  *   瓦片端点不对外开放，不能与 MapLibre 组合；商用需购买技术服务许可；坐标为 GCJ-02。
- * - 腾讯：JavaScript API GL 是 WebGL 3D 引擎，同样自有引擎、需 Key；商用需企业认证与授权。
  * - 百度：JSAPI 4.0（WebGL）支持 3D 视角，自有引擎、需 Key、商用需授权；坐标为 BD-09。
  *
  * 因此「MapLibre + 合规国界」当前只有天地图这条可落地路径；它的公开瓦片没有 3D 建筑，
@@ -52,6 +51,18 @@ export interface MapProviderMeta {
  * 用本地示意底图保证「国界含台湾、可俯仰旋转缩放、标记与交互完整」，并显著标注。
  */
 export const MAP_PROVIDERS: MapProviderMeta[] = [
+  {
+    id: 'openfreemap',
+    label: 'OpenFreeMap（开源）',
+    kind: 'local',
+    mapLibreCompatible: true,
+    buildings3d: true,
+    boundary: '城市级矢量瓦片；国界不使用底图口径，全国视图改画自带中国轮廓（含台湾）',
+    keyRequired: false,
+    licensing: '瓦片数据 © OpenStreetMap 贡献者（ODbL），样式来自 OpenFreeMap 开源项目；免费、无需 Key，必须署名',
+    implemented: true,
+    note: '城市 3D 主视觉：免费矢量瓦片 + 建筑挤出；全国视图不用它的国界，改画本地中国轮廓。',
+  },
   {
     id: 'placeholder',
     label: '示意底图（内置）',
@@ -89,18 +100,6 @@ export const MAP_PROVIDERS: MapProviderMeta[] = [
     note: '3D 效果最好，但只能整页换用高德 JS API，无法与 MapLibre 组合。',
   },
   {
-    id: 'tencent',
-    label: '腾讯地图',
-    kind: 'sdk',
-    mapLibreCompatible: false,
-    buildings3d: true,
-    boundary: '腾讯自有底图（GCJ-02）',
-    keyRequired: true,
-    licensing: '商用需企业认证并申请授权；自有 GL 引擎',
-    implemented: false,
-    note: 'JavaScript API GL 为 WebGL 3D 引擎，替换成本与高德相同。',
-  },
-  {
     id: 'baidu',
     label: '百度地图',
     kind: 'sdk',
@@ -116,8 +115,8 @@ export const MAP_PROVIDERS: MapProviderMeta[] = [
 
 const ENV = import.meta.env as unknown as Record<string, string | undefined>;
 
-/** 请求的底图源（部署期配置）；未配置时为 placeholder */
-export const REQUESTED_PROVIDER = (ENV.VITE_MAP_PROVIDER ?? 'placeholder') as MapProviderId;
+/** 请求的底图源（部署期配置）；默认 OpenFreeMap（免费、无 Key） */
+export const REQUESTED_PROVIDER = (ENV.VITE_MAP_PROVIDER ?? 'openfreemap') as MapProviderId;
 
 /** 底图 Key（天地图等需要 Key 的源） */
 export const PROVIDER_KEY = ENV.VITE_MAP_KEY ?? '';
@@ -143,7 +142,8 @@ function metaOf(id: MapProviderId): MapProviderMeta {
  */
 export function resolveMapProvider(): ResolvedProvider {
   const requested = metaOf(REQUESTED_PROVIDER);
-  const fallback = (reason: string): ResolvedProvider => ({ active: metaOf('placeholder'), requested, fallbackReason: reason });
+  // 缺 Key / 未实现时回退到开源底图，而不是空白地图；原因照样回显给界面
+  const fallback = (reason: string): ResolvedProvider => ({ active: metaOf('openfreemap'), requested, fallbackReason: reason });
   if (!requested.implemented) return fallback(`${requested.label} 尚未接入（${requested.note}）`);
   if (!requested.mapLibreCompatible) return fallback(`${requested.label} 是自有引擎，不能与 MapLibre 组合`);
   if (requested.keyRequired && !PROVIDER_KEY.trim()) {
@@ -183,6 +183,7 @@ export type MapTheme = keyof typeof MAP_THEME;
 /** 底图署名：无论哪个源都显示（OpenStreetMap 只在天地图不适用，因此按源区分） */
 export function attributionOf(provider: MapProviderMeta): string {
   if (provider.id === 'tianditu') return '© 天地图 · 国家地理信息公共服务平台';
+  if (provider.id === 'openfreemap') return '城市底图 © OpenFreeMap · © OpenStreetMap 贡献者（ODbL） · 全国视图为中国轮廓（含台湾）';
   if (provider.id === 'placeholder') return '示意轮廓 © Natural Earth（公有领域） · 合成建筑由本工作台生成';
   return `© ${provider.label}`;
 }
@@ -202,8 +203,22 @@ function tiandituTile(layer: string, matrix: string, key: string): string {
  * 国家轮廓与合成建筑体块由地图组件以 overlay 方式叠加（城市切换只换数据，不重建样式），
  * 所以这里只放背景与「陆地」底色；天地图则放两套 WMTS 栅格源（底图 + 注记）。
  */
-export function buildMapStyle(provider: MapProviderMeta, theme: MapTheme): StyleSpecification {
+export type MapMode = 'country' | 'city';
+
+/** OpenFreeMap 开源样式（免费、无 Key；必须显示署名） */
+const OPENFREEMAP_STYLE: Record<MapTheme, string> = {
+  light: 'https://tiles.openfreemap.org/styles/liberty',
+  dark: 'https://tiles.openfreemap.org/styles/dark',
+};
+
+export function buildMapStyle(provider: MapProviderMeta, theme: MapTheme, mode: MapMode): StyleSpecification | string {
   const c = MAP_THEME[theme];
+  /**
+   * 全国视图**不用**底图自带的国界：OpenFreeMap / OSM 的中国边界口径不符合要求。
+   * 城市视图才用它的矢量瓦片（城市级看不到国界），这样既拿到免费 3D 建筑，
+   * 又不会把错误的国界与「China / Taiwan」标签露出来。
+   */
+  if (provider.id === 'openfreemap' && mode === 'city') return OPENFREEMAP_STYLE[theme];
   if (provider.id === 'tianditu') {
     return {
       version: 8,
@@ -230,7 +245,7 @@ export function buildMapStyle(provider: MapProviderMeta, theme: MapTheme): Style
       ],
     };
   }
-  // placeholder / 未接入的源：纯色背景 + 本地轮廓（轮廓在 overlay 里绘制，便于控制层级）
+  // placeholder / OpenFreeMap 的全国视图：纯色背景 + 本地轮廓（轮廓在 overlay 里绘制）
   return {
     version: 8,
     name: 'warroom-placeholder',

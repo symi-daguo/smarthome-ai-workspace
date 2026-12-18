@@ -90,15 +90,6 @@ function boundsOf(city: CityPreset, items: MapCustomer[]): [[number, number], [n
   return [[minLng - padLng, minLat - padLat], [maxLng + padLng, maxLat + padLat]];
 }
 
-function spanKm(city: CityPreset, items: MapCustomer[]): number {
-  if (items.length === 0) return 0;
-  const lngs = items.map((it) => it.longitude);
-  const lats = items.map((it) => it.latitude);
-  const kmX = (Math.max(...lngs) - Math.min(...lngs)) * 111.32 * Math.cos((city.lat * Math.PI) / 180);
-  const kmY = (Math.max(...lats) - Math.min(...lats)) * 111.32;
-  return Math.max(kmX, kmY);
-}
-
 function centroidOf(city: CityPreset, items: MapCustomer[]): [number, number] {
   if (items.length === 0) return [city.lng, city.lat];
   const lng = items.reduce((sum, it) => sum + it.longitude, 0) / items.length;
@@ -109,16 +100,14 @@ function centroidOf(city: CityPreset, items: MapCustomer[]): [number, number] {
 /**
  * 城市视图。
  *
- * 客户集中（跨度 ≤9km）就框住全部客户；跨度更大时靠近中心做城市视图 ——
- * 硬把 40km 的客户全塞进 682px，建筑体块只有 1~2px，「3D 城市」就名存实亡。
- * 想看全城用工具条上的「全城」按钮（会切回 cluster 总览）。
+ * 默认落在客户重心的 3D 街区视图（z14）：低一档就没有建筑挤出，3D 只剩一个平面。
+ * 想看全城用工具条上的「全城」按钮 —— 那时只显示聚合圈，不假装有 3D 建筑。
  */
 function viewOf(city: CityPreset | null, items: MapCustomer[], animate: boolean, nonce: number, fitAll = false): MapView {
   if (!city) {
     return { lng: COUNTRY_VIEW.lng, lat: COUNTRY_VIEW.lat, zoom: COUNTRY_VIEW.zoom, pitch: COUNTRY_VIEW.pitch, bearing: COUNTRY_VIEW.bearing, animate, nonce };
   }
-  const span = spanKm(city, items);
-  if (items.length > 1 && (fitAll || span <= 9)) {
+  if (items.length > 1 && fitAll) {
     return {
       lng: city.lng,
       lat: city.lat,
@@ -131,7 +120,8 @@ function viewOf(city: CityPreset | null, items: MapCustomer[], animate: boolean,
     };
   }
   const [lng, lat] = centroidOf(city, items);
-  return { lng, lat, zoom: 13.05, pitch: CITY_VIEW.pitch, bearing: CITY_VIEW.bearing, animate, nonce };
+  // 3D 建筑（OpenFreeMap liberty）从 z14 起才有挤出，低于它只能看到平面轮廓
+  return { lng, lat, zoom: 14.1, pitch: CITY_VIEW.pitch, bearing: CITY_VIEW.bearing, animate, nonce };
 }
 
 /** 8 段进度：小方块，当前段高亮；不用第二套图表库 */
@@ -393,6 +383,7 @@ export function MapCard({
           selectedId={selectedId}
           onSelect={(it) => setSelectedId(it?.houseId ?? null)}
           provider={provider}
+          mode={city ? 'city' : 'country'}
           theme={mapTheme}
           view={view}
           city={city}
@@ -419,7 +410,13 @@ export function MapCard({
           maxWidth: 'calc(100% - 120px)',
         }}
       >
-        {attributionOf(provider)}
+        {provider.id === 'openfreemap' ? (
+          <>
+            城市底图 © <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>
+            {' · '}数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a>
+            {'（ODbL）· 全国视图为中国轮廓（含台湾）'}
+          </>
+        ) : attributionOf(provider)}
       </div>
       {mapError ? (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isDark ? 'rgba(8,8,10,.72)' : 'rgba(255,255,255,.86)', padding: 16 }}>
@@ -604,6 +601,7 @@ export function MapCard({
           {!isNarrow && filtered.length > 0 ? (
             <Text type="secondary" style={{ fontSize: 12 }}>
               本店共 {total} 套房屋，当前显示 {filtered.length} 套 · 点击圆点或列表定位；圈越大代表该处客户越多。
+              {city ? ' 城市视图为 3D 街区，点「全城」可看全部客户。' : ''}
               {stageFilter ? ` 已按「${JOURNEY_LABELS[stageFilter]}」筛选。` : ''}
             </Text>
           ) : null}
