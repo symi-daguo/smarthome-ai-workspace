@@ -833,6 +833,13 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
   letter-spacing: 0.02em;
 }
 
+/* 香港特别行政区 / 澳门特别行政区 / 南海诸岛：国尺度上只差几像素，字号收小避免叠字 */
+.warroom-city-label--minor {
+  font-size: 9.5px;
+  font-weight: 500;
+  opacity: 0.78;
+}
+
 /* 门店位置：自绘脉冲（不照搬任何第三方的雷达/光环） */
 .warroom-store {
   position: relative;
@@ -988,7 +995,9 @@ html[data-theme='dark'] .warroom-store::after {
   }
 }
 
-@media (max-width: 1439px) {
+/* 只作用于平板与笔记本；手机（<768）保持上面那条两列规则，
+   否则后写的三列会把两列覆盖掉 */
+@media (min-width: 768px) and (max-width: 1439px) {
   .warroom-kpi {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

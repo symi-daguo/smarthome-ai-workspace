@@ -10,9 +10,11 @@ import { CHINA_OUTLINE } from '../data/chinaOutline';
  * （有的只有栅格瓦片、没有 3D 建筑）。把「源」与「地图交互」解耦后，
  * 换源只改这里，地图组件（WarRoomMap）不动。
  *
- * 当前默认是 `placeholder`：本地内置的中国示意轮廓（含台湾）+ 合成建筑体块。
- * 它**不是标准地图**，界面会明确标注；拿到合规源与 Key 后把 `VITE_MAP_PROVIDER`
- * 改成 `tianditu`、`VITE_MAP_KEY` 填 Key 即可，无需改组件代码。
+ * 当前默认是 `openfreemap`：城市视图用它的矢量瓦片做 3D 建筑（免费、无 Key）；
+ * 全国视图**不使用**它的国界，改画内置中国轮廓（含台湾省、香港特别行政区、
+ * 澳门特别行政区、海南省）与南海诸岛十段线。该轮廓数据不是标准地图，
+ * 界面会明确标注；拿到审图合规源与 Key 后把 `VITE_MAP_PROVIDER` 改成 `tianditu`、
+ * `VITE_MAP_KEY` 填 Key 即可，无需改组件代码。
  */
 
 export type MapProviderId = 'openfreemap' | 'placeholder' | 'tianditu' | 'amap' | 'baidu';
@@ -69,9 +71,9 @@ export const MAP_PROVIDERS: MapProviderMeta[] = [
     kind: 'local',
     mapLibreCompatible: true,
     buildings3d: true,
-    boundary: '中国示意轮廓，含台湾省；非标准地图',
+    boundary: '中国示意轮廓：大陆 31 个省级行政区 + 台湾省 + 香港特别行政区 + 澳门特别行政区 + 海南省 + 南海诸岛十段线；非标准地图',
     keyRequired: false,
-    licensing: '轮廓数据 Natural Earth（公有领域）；合成建筑体块由本项目生成',
+    licensing: '轮廓数据 Natural Earth（公有领域）；十段线 © OpenStreetMap 贡献者（ODbL）；合成建筑体块由本项目生成',
     implemented: true,
     note: '未接入持牌底图源时的占位：国家视图含台湾，城市视图为合成建筑体块，不冒充真实底图。',
   },
@@ -114,6 +116,11 @@ export const MAP_PROVIDERS: MapProviderMeta[] = [
 ];
 
 const ENV = import.meta.env as unknown as Record<string, string | undefined>;
+
+/** 按 id 取底图源元信息（城市底图不可达时切回本地示意底图用） */
+export function providerById(id: MapProviderId): MapProviderMeta {
+  return MAP_PROVIDERS.find((p) => p.id === id) ?? MAP_PROVIDERS[0];
+}
 
 /** 请求的底图源（部署期配置）；默认 OpenFreeMap（免费、无 Key） */
 export const REQUESTED_PROVIDER = (ENV.VITE_MAP_PROVIDER ?? 'openfreemap') as MapProviderId;
@@ -169,8 +176,8 @@ export const MAP_THEME = {
     ocean: '#0B0C10',
     land: '#17181C',
     landSide: '#1F2126',
-    building: '#2A2B31',
-    buildingTop: '#35373E',
+    building: '#32343B',
+    buildingTop: '#3E414A',
     street: 'rgba(255, 255, 255, 0.08)',
     label: 'rgba(244, 244, 245, 0.74)',
     labelHalo: 'rgba(8, 8, 10, 0.85)',
@@ -183,7 +190,7 @@ export type MapTheme = keyof typeof MAP_THEME;
 /** 底图署名：无论哪个源都显示（OpenStreetMap 只在天地图不适用，因此按源区分） */
 export function attributionOf(provider: MapProviderMeta): string {
   if (provider.id === 'tianditu') return '© 天地图 · 国家地理信息公共服务平台';
-  if (provider.id === 'openfreemap') return '城市底图 © OpenFreeMap · © OpenStreetMap 贡献者（ODbL） · 全国视图为中国轮廓（含台湾）';
+  if (provider.id === 'openfreemap') return '城市底图 © OpenFreeMap · © OpenStreetMap 贡献者（ODbL） · 全国视图为本地中国轮廓（含台湾省）';
   if (provider.id === 'placeholder') return '示意轮廓 © Natural Earth（公有领域） · 合成建筑由本工作台生成';
   return `© ${provider.label}`;
 }
@@ -300,6 +307,16 @@ export const CITY_PRESETS: CityPreset[] = [
 
 /** 国家视图：中国全图（含台湾省） */
 export const COUNTRY_VIEW = { lng: 105.5, lat: 24.0, zoom: 2.1, pitch: 18, bearing: 0 } as const;
+
+/**
+ * 国家视图的框选范围：西起帕米尔（73.4°E）、东到黑瞎子岛（135.2°E）、
+ * 北到漠河（53.6°N）、南到曾母暗沙（3.4°N，十段线最南端）。
+ * 用 fitBounds 而不是固定 zoom，1920/2560/3840 宽屏下中国才不会缩成中间一小块。
+ */
+export const COUNTRY_BOUNDS: [[number, number], [number, number]] = [
+  [73.4, 3.4],
+  [135.2, 53.6],
+];
 
 /** 城市视图：俯仰约 50°，允许旋转 */
 export const CITY_VIEW = { zoom: 13.2, pitch: 52, bearing: -18 } as const;

@@ -16,9 +16,11 @@ import { nextStepOf, searchCustomers, STAGE_COLORS, stageOf, type MapCustomer } 
 import {
   CITY_PRESETS,
   CITY_VIEW,
+  COUNTRY_BOUNDS,
   COUNTRY_VIEW,
   MAP_THEME,
   attributionOf,
+  providerById,
   type CityPreset,
   type MapProviderMeta,
   type MapTheme,
@@ -105,7 +107,17 @@ function centroidOf(city: CityPreset, items: MapCustomer[]): [number, number] {
  */
 function viewOf(city: CityPreset | null, items: MapCustomer[], animate: boolean, nonce: number, fitAll = false): MapView {
   if (!city) {
-    return { lng: COUNTRY_VIEW.lng, lat: COUNTRY_VIEW.lat, zoom: COUNTRY_VIEW.zoom, pitch: COUNTRY_VIEW.pitch, bearing: COUNTRY_VIEW.bearing, animate, nonce };
+    // 全国视图用 bounds：宽屏（1920/2560/3840）下也把中国全图铺满，而不是缩在中间
+    return {
+      lng: COUNTRY_VIEW.lng,
+      lat: COUNTRY_VIEW.lat,
+      zoom: COUNTRY_VIEW.zoom,
+      pitch: COUNTRY_VIEW.pitch,
+      bearing: COUNTRY_VIEW.bearing,
+      animate,
+      nonce,
+      bounds: COUNTRY_BOUNDS,
+    };
   }
   if (items.length > 1 && fitAll) {
     return {
@@ -186,6 +198,9 @@ export function MapCard({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [autoRotate, setAutoRotate] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
+  // 城市底图不可达（离网 / 内网 / 瓦片源故障）时切本地示意底图，不留白屏
+  const [tileFallback, setTileFallback] = useState(false);
+  const effectiveProvider: MapProviderMeta = tileFallback ? providerById('placeholder') : provider;
   const [mobilePanel, setMobilePanel] = useState<'list' | 'map'>('list');
   const [view, setView] = useState<MapView>(() => viewOf(city, [], false, 0));
   const [fitAll, setFitAll] = useState(false);
@@ -197,6 +212,8 @@ export function MapCard({
   useEffect(() => {
     setFitAll(false);
     setView((prev) => viewOf(city, itemsRef.current, prev.nonce > 0, prev.nonce + 1));
+    // 换城市 / 换主题都重新给底图一次机会：上一处不可达不代表这一处不可达
+    setTileFallback(false);
   }, [cityKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filtered = useMemo(() => searchCustomers(items, search), [items, search]);
@@ -256,7 +273,7 @@ export function MapCard({
         onChange={(v) => onCityChange(v === 'country' ? null : v)}
         style={{ minWidth: 132 }}
         options={[
-          { value: 'country', label: '全国（含台湾）' },
+          { value: 'country', label: '全国（含台湾省）' },
           ...CITY_PRESETS.map((c) => ({ value: c.key, label: c.name })),
         ]}
         aria-label="门店城市"
@@ -382,7 +399,7 @@ export function MapCard({
           items={filtered}
           selectedId={selectedId}
           onSelect={(it) => setSelectedId(it?.houseId ?? null)}
-          provider={provider}
+          provider={effectiveProvider}
           mode={city ? 'city' : 'country'}
           theme={mapTheme}
           view={view}
@@ -392,6 +409,11 @@ export function MapCard({
           reducedMotion={reducedMotion}
           onReady={() => setMapError(null)}
           onError={(msg) => setMapError(msg)}
+          onTileFallback={() => {
+            setTileFallback(true);
+            // 降级后把本城客户整体框进视野：没有实景瓦片时，逐个街区看没有意义
+            setView((prev) => viewOf(city, items, true, prev.nonce + 1, true));
+          }}
         />
       </Suspense>
       {/* 地图内左下角的源署名：MapLibre 自带的 attribution 之外再给一句可读的中文说明 */}
@@ -410,7 +432,7 @@ export function MapCard({
           maxWidth: 'calc(100% - 120px)',
         }}
       >
-        {provider.id === 'tianditu' ? attributionOf(provider) : city ? (
+        {effectiveProvider.id === 'tianditu' ? attributionOf(effectiveProvider) : city && !tileFallback ? (
           <>
             城市底图 © <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>
             {' · '}数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a>
@@ -538,9 +560,9 @@ export function MapCard({
           </Tag>
           {demo ? <Text type="secondary" style={{ fontSize: 12 }}>示例数据不参与业务写操作</Text> : null}
           <Tooltip
-            title={`${provider.note} 授权：${provider.licensing}`}
+            title={`${effectiveProvider.note} 授权：${effectiveProvider.licensing}`}
           >
-            <Tag style={{ marginInlineEnd: 0 }}>{provider.label}</Tag>
+            <Tag style={{ marginInlineEnd: 0 }}>{effectiveProvider.label}</Tag>
           </Tooltip>
           {providerFallback ? (
             <Tooltip title={providerFallback}>
@@ -558,7 +580,17 @@ export function MapCard({
           type="info"
           showIcon
           title="当前是示意底图，不是最终底图"
-          description={`${providerFallback}。示意底图含台湾省轮廓；接入合规底图源后国界、注记与 3D 建筑由底图源提供。`}
+          description={`${providerFallback}。示意轮廓含台湾省、香港特别行政区、澳门特别行政区、海南省与南海诸岛十段线；接入合规底图源后国界、注记与 3D 建筑由底图源提供。`}
+        />
+      ) : null}
+
+      {tileFallback ? (
+        <Alert
+          type="warning"
+          showIcon
+          title="城市底图源暂时连不上，已切换为本地示意底图"
+          description="城市级实景瓦片暂无地图数据（离网或内网时属正常现象）；客户标记、搜索、卡片与筛选不受影响，联网后可重试。"
+          action={<Button size="small" onClick={() => setTileFallback(false)}>重试底图</Button>}
         />
       ) : null}
 
@@ -587,7 +619,8 @@ export function MapCard({
         <>
           {!city ? (
             <Text type="secondary" style={{ fontSize: 11 }}>
-              全国视图用本地中国轮廓（含台湾省）与十段线，刻意不使用底图国界；南海诸岛附图与审图号尚未接入，正式发布前替换为自然资源部标准地图矢量。
+              全国视图：本地中国轮廓含大陆 31 个省级行政区、台湾省、香港特别行政区、澳门特别行政区、海南省，并画南海诸岛十段线；
+              南海诸岛逐岛要素暂无地图数据，审图号矢量尚未接入，正式发布前替换为 2023 版标准地图。
             </Text>
           ) : null}
           {isNarrow ? (

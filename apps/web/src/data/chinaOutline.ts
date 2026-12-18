@@ -27,13 +27,14 @@ export const CHINA_OUTLINE: ChinaOutlineGeoJson = {"type":"FeatureCollection","f
 /**
  * 南海十段线（2023 版标准地图口径的界线要素，按真实经纬度绘制，不做附图内嵌）。
  *
- * 来源与许可：数据来自 geojson.cn 的公开「九段线/十段线」数据集，
- * 其标注来源为 OpenStreetMap relation 3939323；OSM 数据采用 **ODbL** 许可，
+ * 来源与许可：数据取自公开「九段线/十段线」数据集，原始几何来自
+ * OpenStreetMap relation 3939323；OSM 数据采用 **ODbL** 许可，
  * 使用时保留「© OpenStreetMap 贡献者」署名，本文件作为衍生数据同样按 ODbL 提供。
  *
  * 边界说明：本文件只补「十段线」这一要素，南海诸岛的岛礁几何与标准地图附图
- * 尚未内置 —— 正式公开发布前，应整体替换为自然资源部标准地图矢量
- * （审图号 GS(2024)0650，天地图 1:100 万公众版）。
+ * 尚未内置（界面标注「暂无地图数据」） —— 正式公开发布前，应整体替换为
+ * 自然资源部标准地图矢量（2023 版，含南海诸岛附图）。审图号在取得授权后登记，
+ * 当前**没有**审图号，不得编造。
  */
 export interface ChinaTenDashLineGeoJson {
   type: 'Feature';

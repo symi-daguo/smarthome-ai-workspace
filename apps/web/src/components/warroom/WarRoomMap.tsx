@@ -65,6 +65,11 @@ interface WarRoomMapProps {
   reducedMotion: boolean;
   onReady: () => void;
   onError: (message: string) => void;
+  /**
+   * 城市底图不可达（离网 / 内网 / 瓦片源挂了）时回调。
+   * 上层收到后切到本地示意底图并提示「暂无地图数据」，而不是留一块白屏。
+   */
+  onTileFallback?: () => void;
 }
 
 const MARKERS_SOURCE = 'warroom-markers';
@@ -211,9 +216,9 @@ function buildTrails(city: CityPreset, items: MapCustomer[]) {
   return { lines, paths };
 }
 
-function labelElement(text: string, theme: MapTheme): HTMLDivElement {
+function labelElement(text: string, theme: MapTheme, minor = false): HTMLDivElement {
   const el = document.createElement('div');
-  el.className = 'warroom-city-label';
+  el.className = minor ? 'warroom-city-label warroom-city-label--minor' : 'warroom-city-label';
   el.textContent = text;
   const c = MAP_THEME[theme];
   el.style.color = c.label;
@@ -221,8 +226,14 @@ function labelElement(text: string, theme: MapTheme): HTMLDivElement {
   return el;
 }
 
-/** 国家视图里用于定位的几个城市标签（含台北，明确台湾在视野内） */
-const COUNTRY_LABELS: Array<{ name: string; lng: number; lat: number }> = [
+/**
+ * 国家视图的定位标签。
+ *
+ * 用词按官方口径：台湾省 / 香港特别行政区 / 澳门特别行政区 / 海南省 / 南海诸岛，
+ * 不写「地区」「国家」这类模糊措辞。香港与澳门在国尺度上只差几像素，
+ * 用较小的字号 + 左右错位避免叠字（`minor`）。
+ */
+const COUNTRY_LABELS: Array<{ name: string; lng: number; lat: number; offset?: [number, number]; minor?: boolean }> = [
   { name: '北京', lng: 116.4074, lat: 39.9042 },
   { name: '上海', lng: 121.4737, lat: 31.2304 },
   { name: '广州', lng: 113.2644, lat: 23.1291 },
@@ -232,8 +243,11 @@ const COUNTRY_LABELS: Array<{ name: string; lng: number; lat: number }> = [
   { name: '沈阳', lng: 123.4315, lat: 41.8057 },
   { name: '乌鲁木齐', lng: 87.6168, lat: 43.8256 },
   { name: '拉萨', lng: 91.1409, lat: 29.6456 },
-  { name: '台北', lng: 121.5654, lat: 25.033 },
-  { name: '香港', lng: 114.1694, lat: 22.3193 },
+  { name: '台湾省', lng: 121.0, lat: 23.7, offset: [0, 2] },
+  { name: '香港特别行政区', lng: 114.1694, lat: 22.3193, offset: [46, -6], minor: true },
+  { name: '澳门特别行政区', lng: 113.5439, lat: 22.1987, offset: [-52, 10], minor: true },
+  { name: '海南省', lng: 109.8, lat: 19.2, offset: [0, 4] },
+  { name: '南海诸岛', lng: 112.0, lat: 7.6, minor: true },
 ];
 
 export function WarRoomMap({
@@ -250,6 +264,7 @@ export function WarRoomMap({
   reducedMotion,
   onReady,
   onError,
+  onTileFallback,
 }: WarRoomMapProps): React.ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -257,8 +272,8 @@ export function WarRoomMap({
   const storeMarkerRef = useRef<Marker | null>(null);
   const trailsRef = useRef<Array<{ points: number[][]; phase: number }>>([]);
   const styleReadyRef = useRef(false);
-  const callbacksRef = useRef({ onSelect, onError, onReady });
-  callbacksRef.current = { onSelect, onError, onReady };
+  const callbacksRef = useRef({ onSelect, onError, onReady, onTileFallback });
+  callbacksRef.current = { onSelect, onError, onReady, onTileFallback };
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const trailsItemsRef = useRef(trailItems);
@@ -295,7 +310,6 @@ export function WarRoomMap({
       return undefined;
     }
     mapRef.current = map;
-    if (import.meta.env.DEV) (window as unknown as { __warroomMap?: MapLibreMap }).__warroomMap = map;
     map.addControl(new NavigationControl({ showCompass: true, visualizePitch: true }), 'top-right');
     map.addControl(new AttributionControl({ compact: false }), 'bottom-right');
 
@@ -310,6 +324,11 @@ export function WarRoomMap({
 
     map.on('error', (event) => {
       const message = (event as unknown as { error?: { message?: string } }).error?.message;
+      // 城市底图请求失败（离网 / 内网 / 源不可达）：交给上层切本地示意底图，不留白屏
+      if (message && /Failed to fetch|NetworkError|Load failed|tiles\.openfreemap\.org/i.test(message)) {
+        callbacksRef.current.onTileFallback?.();
+        return;
+      }
       // 只上报第一条：底图源不可达时错误会连续刷屏，日志里第一条才有信息量
       if (message && !message.includes('tile')) callbacksRef.current.onError(message);
     });
@@ -376,6 +395,26 @@ export function WarRoomMap({
     }
   }, [provider, theme, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 城市底图看门狗：9 秒内 openmaptiles 源仍未就绪 → 判定不可达，切本地示意底图。
+  // 离网/内网部署时「一块白底 + 一堆标记悬空」比没有地图更糟，必须有可用降级。
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || provider.id !== 'openfreemap' || mode !== 'city') return undefined;
+    let settled = false;
+    const onSourceData = (event: { sourceId?: string; isSourceLoaded?: boolean }): void => {
+      if (event.sourceId === 'openmaptiles' && event.isSourceLoaded) settled = true;
+    };
+    map.on('sourcedata', onSourceData);
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      if (!map.isSourceLoaded('openmaptiles')) callbacksRef.current.onTileFallback?.();
+    }, 9000);
+    return () => {
+      window.clearTimeout(timer);
+      map.off('sourcedata', onSourceData);
+    };
+  }, [provider.id, mode, theme]);
+
   // 数据 / 选中 / 城市变化
   useEffect(() => {
     const map = mapRef.current;
@@ -390,7 +429,8 @@ export function WarRoomMap({
     const duration = view.animate && !reducedMotion ? 1100 : 0;
     if (view.bounds) {
       map.fitBounds(view.bounds, {
-        padding: { top: 56, bottom: 56, left: 56, right: 56 },
+        // 国尺度时留白就是浪费画布：padding 收小，中国全图在宽屏上才铺得开
+        padding: { top: 36, bottom: 28, left: 24, right: 24 },
         pitch: view.pitch,
         bearing: view.bearing,
         duration,
@@ -418,10 +458,11 @@ export function WarRoomMap({
     storeMarkerRef.current?.remove();
     storeMarkerRef.current = null;
 
-    const labels = city ? [{ name: city.name, lng: city.lng, lat: city.lat }] : COUNTRY_LABELS;
+    type MapLabel = { name: string; lng: number; lat: number; offset?: [number, number]; minor?: boolean };
+    const labels: MapLabel[] = city ? [{ name: city.name, lng: city.lng, lat: city.lat }] : COUNTRY_LABELS;
     for (const label of labels) {
-      const el = labelElement(label.name, theme);
-      const marker = new Marker({ element: el, anchor: 'center', offset: [0, -18] })
+      const el = labelElement(label.name, theme, label.minor);
+      const marker = new Marker({ element: el, anchor: 'center', offset: label.offset ?? [0, -18] })
         .setLngLat([label.lng, label.lat])
         .addTo(map);
       cityMarkersRef.current.push(marker);
@@ -487,6 +528,13 @@ export function WarRoomMap({
 /** 在样式就绪后装一次自建图层（幂等：已存在就跳过） */
 function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProviderMeta, mode: MapMode): void {
   const c = MAP_THEME[theme];
+  // 底图自带的国界与国家标签一律隐藏：中国国界口径由我们自己的图层负责，
+  // 不能让两套边界同时出现在视野里（城市视图虽然看不到国界，标签仍会在低缩放露头）
+  if (provider.id === 'openfreemap') {
+    for (const id of ['boundary_3', 'boundary_disputed', 'label_country_3', 'label_country_2', 'label_country_1']) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
+    }
+  }
   if (!map.getSource('warroom-china')) {
     map.addSource('warroom-china', { type: 'geojson', data: CHINA_OUTLINE_DATA as never });
     map.addLayer({

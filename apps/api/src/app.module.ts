@@ -34,8 +34,6 @@ import { DashboardModule } from './dashboard/dashboard.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 // 1.7.9：客户 / 房屋写入口（接单自动建档与手工建档共用同一份逻辑）
 import { CustomersModule } from './customers/customers.module.js';
-// 1.7.13：客户 / 房屋 WGS84 坐标与首页地图接口
-import { MapModule } from './map/map.module.js';
 import { AuditInterceptor } from './agent/audit.interceptor.js';
 import { securityHeaders } from './common/security-headers.js';
 @Module({
@@ -84,8 +82,6 @@ import { securityHeaders } from './common/security-headers.js';
     ProjectsModule,
     // 1.7.9：客户 / 房屋写入口（POST/PATCH），接单自动建档复用同一份服务
     CustomersModule,
-    // 1.7.13：客户地图（坐标写入 / 清空 / 列表 / 批量导入）
-    MapModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
