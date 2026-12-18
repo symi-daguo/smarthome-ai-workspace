@@ -348,11 +348,11 @@ export async function exportPlanPptx(plan: PlanForExport): Promise<{ blob: Blob;
       case 'cover': coverSlide(slide, p, plan, t, img(p)); break;
       case 'brand': brandSlide(slide, p, i, plan, t, img(p)); break;
       case 'layout': layoutSlide(slide, p, i, plan, t, img(p), floorplan); break;
-      case 'needs': needsSlide(slide, p, i, plan, t, img(p)); break;
+      case 'needs': needsSlide(slide, p, plan, t, img(p)); break;
       case 'ecosystem': ecosystemSlide(slide, p, i, plan, t, img(p)); break;
       case 'scene': sceneSlide(slide, p, i, plan, t, img(p)); break;
       case 'budget': budgetSlide(slide, p, i, plan, t, pptx, img(p)); break;
-      case 'delivery': deliverySlide(slide, p, i, plan, t, img(p), pptx); break;
+      case 'delivery': deliverySlide(slide, p, i, plan, t, img(p)); break;
       case 'floorplan': floorplanSlide(slide, p, i, plan, t, floorplan, leftImage, rightImage, listNo); break;
       case 'quote': quoteSlide(slide, p, i, plan, t, quoteNo, img(p)); break;
     }
@@ -558,7 +558,7 @@ function layoutSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanF
   footer(slide, plan, t, x, 6.92, w);
 }
 
-function needsSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanForExport, t: Theme, img: string): void {
+function needsSlide(slide: PptxGenJS.Slide, p: PlanPage, plan: PlanForExport, t: Theme, img: string): void {
   const bandH = 2.45;
   if (img) slide.addImage({ data: img, x: 0, y: 0, w: W, h: bandH });
   if (img) brighten(slide, 0, 0, W, bandH, 62);
@@ -991,7 +991,7 @@ function quoteSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
   footer(slide, plan, t, MX, 6.96, fullW);
 }
 
-function deliverySlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanForExport, t: Theme, img: string, pptx: PptxGenJS): void {
+function deliverySlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanForExport, t: Theme, img: string): void {
   const colW = W - MX * 2;
   const imgW = 2.6;
   const leftW = colW - imgW - 0.4;

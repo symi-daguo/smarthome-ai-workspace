@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # 构建上下文固定为仓库根目录：docker build -f apps/api/Dockerfile .
-FROM node:24.22.0-alpine
+FROM node:24.24.0-alpine
 
 # argon2 原生模块构建工具链 + 运行时 libstdc++
 RUN apk add --no-cache python3 make g++ libstdc++

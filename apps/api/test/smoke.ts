@@ -4479,12 +4479,12 @@ async function main(): Promise<void> {
     await prisma.product.deleteMany({ where: { id: { in: [pA.body.id, pB.body.id] } } });
   }
 
-  // viewer 角色不可访问接单（RBAC 隔离）
+  // viewer 角色可读不可管（1.7.8 起只读成员补了 order:read / quote:read）
   await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: viewerRole.id } });
   const viewerOrders = await request(base, '/api/orders', { headers: { Authorization: `Bearer ${relogin.body.token}` } });
-  check('viewer 访问接单被拒（403）', viewerOrders.status === 403);
+  check('viewer 可读接单列表（200，1.7.8 起补了 order:read）', viewerOrders.status === 200);
   const viewerQuotes = await request(base, '/api/quotes', { headers: { Authorization: `Bearer ${relogin.body.token}` } });
-  check('viewer 访问报价单被拒（403，只读成员没有 quote:read）', viewerQuotes.status === 403);
+  check('viewer 可读报价单列表（200，1.7.8 起补了 quote:read）', viewerQuotes.status === 200);
 
   // tenant_admin 默认可访问接单（order:write）
   await prisma.membership.update({ where: { id: memberA.id }, data: { roleId: (await prisma.role.findUniqueOrThrow({ where: { key: 'tenant_admin' } })).id } });
@@ -7920,11 +7920,17 @@ async function main(): Promise<void> {
       `status=${svcTasks.status}`,
     );
 
-    // 只读成员两项都没有：简表必须 403，不能变成「对谁都开放」
+    // 1.7.8 起 viewer 有了 order:read / content:read，简表门槛对它已成立；
+    // 「两项都没有仍然 403」这条改用一个只给 benchmark:read 的自定义岗位来证明
+    // （门槛降低不等于拆掉 —— 判据不能依赖 viewer 恰好没权限）。
+    const noBriefRole = await request<{ id: string }>(base, '/api/team/roles', {
+      method: 'POST', ...authA,
+      body: JSON.stringify({ name: `冒烟简表无权限岗-${randomPhone().slice(-6)}`, description: '冒烟：验证简表门槛', permissions: ['benchmark:read'] }),
+    });
     const roPhone = randomPhone();
     await request(base, '/api/team/members', {
       method: 'POST', ...authA,
-      body: JSON.stringify({ phone: roPhone, displayName: '简表只读验证', roleKey: 'viewer', password: 'Smoke12345' }),
+      body: JSON.stringify({ phone: roPhone, displayName: '简表只读验证', roleKey: noBriefRole.body.id, password: 'Smoke12345' }),
     });
     const roLogin2 = await request<{ token: string }>(base, '/api/auth/login', {
       method: 'POST', body: JSON.stringify({ phone: roPhone, password: 'Smoke12345' }),
@@ -7933,7 +7939,7 @@ async function main(): Promise<void> {
       headers: { Authorization: `Bearer ${roLogin2.body.token}` },
     });
     check(
-      '两项权限都没有的只读成员取简表仍是 403（门槛降低不等于拆掉）',
+      '既无 order:read 也无 content:read 的岗位取简表仍是 403（门槛降低不等于拆掉）',
       roBrief.status === 403,
       `status=${roBrief.status}`,
     );
@@ -8016,9 +8022,12 @@ async function main(): Promise<void> {
       method: 'PATCH', ...authA, body: JSON.stringify({ roleKey: 'viewer' }),
     });
     const ordersAfter = await request(base, '/api/orders', mAuth);
+    const teamAfter = await request(base, '/api/team/members', mAuth);
     check(
-      '降级为只读成员后立刻失去接单权限',
-      toViewer.status === 200 && toViewer.body.roleKey === 'viewer' && ordersAfter.status === 403,
+      '降级为只读成员后立刻失去管理权限（业务数据仍只读可见）',
+      toViewer.status === 200 && toViewer.body.roleKey === 'viewer'
+        && teamAfter.status === 403 && ordersAfter.status === 200,
+      `team=${teamAfter.status} orders=${ordersAfter.status}`,
     );
 
     // 最后一个管理员不能被降级/移除，否则这个租户就再也没人能管成员了
@@ -8226,9 +8235,18 @@ async function main(): Promise<void> {
       `按权限过滤后的清单不承诺调用者做不到的操作（越权 ${overPromised.length} 条）`,
       eff.status === 200 && overPromised.length === 0 && promised.length < allOps.length,
     );
+    // 1.7.8 起 viewer 有 content:read / order:read，清单里会带上「成员简表」
+    // （/api/team/members/brief 是任一项即可的低门槛端点）。判据要按**管理动作**看，
+    // 不能用 `/api/team/members` 的前缀匹配 —— 那会把 brief 误判成团队管理。
+    const teamManaged = promised.filter((k) => {
+      const path = k.split(' ')[1] ?? '';
+      return (path.startsWith('/api/team/') && !path.startsWith('/api/team/members/brief'))
+        || path.startsWith('/api/admin/backup');
+    });
     check(
-      '只读 Key 的清单里确实看不到团队管理与数据备份',
-      !promised.some((k) => k.includes('/api/team/members') || k.includes('/api/admin/backup')),
+      '只读 Key 的清单里确实看不到团队管理与数据备份（成员简表除外）',
+      teamManaged.length === 0,
+      teamManaged.slice(0, 3).join(' / '),
     );
     // 扣费类操作必须出现在声明表里，且需要权限 —— 曾经有一个扣费端点没挂守卫，
     // 等于连只读成员都能花租户额度
@@ -8239,10 +8257,11 @@ async function main(): Promise<void> {
     );
 
     // ④ 清单承诺与守卫实际行为一致：挑几条实际打一下，越权必须真的是 403
-    // 只读成员只有 knowledge:read 与 cs:write。抽查三条：有权限的能进、没权限的进不去。
+    // 只读成员有 knowledge:read / cs:write 与业务只读权限（order / quote / content）。
+    // 抽查三条：有权限的能进、没权限的进不去。
     const realChecks: [string, boolean][] = [
       ['GET /api/feedback (有 cs:write)', (await request(base, '/api/feedback', roAuth)).status === 200],
-      ['GET /api/products (无 quote:read)', (await request(base, '/api/products', roAuth)).status === 403],
+      ['GET /api/products (有 quote:read)', (await request(base, '/api/products', roAuth)).status === 200],
       ['GET /api/admin/backup (无 platform:billing:manage)', (await request(base, '/api/admin/backup', roAuth)).status === 403],
     ];
     check(
@@ -9120,11 +9139,17 @@ async function main(): Promise<void> {
       `status=${salesDash.status} activities=${JSON.stringify(salesDash.body.activities)}`,
     );
 
-    // 只读成员（viewer）：所有业务区块都是 null（无权限），但接口仍是 200
+    // 无业务权限的成员（只给 knowledge:read）：所有业务区块都是 null，但接口仍是 200。
+    // 1.7.8 起 viewer 已有客户 / 项目 / 报价 / 方案 / 产品的只读权限，概览会正常显示数字，
+    // 所以这条「无权 → null 而不是 0」的判据改挂在一个自定义的最小权限岗位上。
+    const noBizRole = await request<{ id: string }>(base, '/api/team/roles', {
+      ...authA, method: 'POST',
+      body: JSON.stringify({ name: `冒烟无业务权限岗-${randomPhone().slice(-6)}`, description: '冒烟：验证概览无权时为 null', permissions: ['knowledge:read'] }),
+    });
     const viewerPhone = randomPhone();
     await request(base, '/api/team/members', {
       ...authA, method: 'POST',
-      body: JSON.stringify({ phone: viewerPhone, displayName: '概览只读', roleKey: 'viewer', password: 'Smoke12345' }),
+      body: JSON.stringify({ phone: viewerPhone, displayName: '概览无业务权限', roleKey: noBizRole.body.id, password: 'Smoke12345' }),
     });
     const viewerLogin = await request<{ token: string }>(base, '/api/auth/login', {
       method: 'POST', body: JSON.stringify({ phone: viewerPhone, password: 'Smoke12345' }),
@@ -9139,7 +9164,7 @@ async function main(): Promise<void> {
       && viewerDash.body.activities === null
       && viewerDash.body.pending.leads === null;
     check(
-      '只读成员概览 200 且业务区块全为 null（不会 403，也不会把「无权」显示成 0）',
+      '无业务权限的成员概览 200 且业务区块全为 null（不会 403，也不会把「无权」显示成 0）',
       viewerDash.status === 200 && allNull,
       `status=${viewerDash.status} metrics=${JSON.stringify(viewerDash.body.metrics)}`,
     );
@@ -9664,7 +9689,10 @@ async function main(): Promise<void> {
     const crossForeign = await request(base, `/api/customers/${foreignCustomer.id}`, authA);
     check('拿别家客户的 id 直读 404（与不存在的 id 同结果）', crossForeign.status === 404);
 
-    // ⑦ 权限映射到现有 action：viewer 无 order:read → 403；只给 order:read 的岗读不了报价聚合
+    // ⑦ 权限映射到现有 action：1.7.8 起 viewer 有 order:read / quote:read / content:read，
+    // 客户 / 项目 / 项目报价 / 方案 / 产品都能读；团队 / 审计 / 模型配置仍然读不到。
+    // 路径用真实路由：审计是 /api/agent/audit、模型配置是 /api/admin/model-config
+    // （简写 /api/audit 与 /api/model-config 并不存在，打过去只会拿到 404，无法证明权限判定）。
     const viewerPhone = randomPhone();
     await request(base, '/api/team/members', {
       method: 'POST', ...authA,
@@ -9674,7 +9702,30 @@ async function main(): Promise<void> {
       method: 'POST', body: JSON.stringify({ phone: viewerPhone, password: 'Smoke12345' }),
     });
     const viewerAuth = { headers: { Authorization: `Bearer ${viewerLogin.body.token}` } };
-    check('没有 order:read 的只读成员访问客户目录被拒（403）', (await request(base, '/api/customers', viewerAuth)).status === 403);
+    const viewerReads = await Promise.all([
+      request(base, '/api/customers', viewerAuth),
+      request(base, `/api/projects/${gateProject.id}`, viewerAuth),
+      request(base, `/api/projects/${gateProject.id}/quotes`, viewerAuth),
+      request(base, '/api/plans', viewerAuth),
+      request(base, '/api/products', viewerAuth),
+    ]);
+    const viewerReadCodes = viewerReads.map((r) => r.status);
+    check(
+      '只读成员能读客户 / 项目 / 项目报价 / 方案 / 产品（5 条全 200）',
+      viewerReadCodes.every((s) => s === 200),
+      `codes=${viewerReadCodes.join(',')}`,
+    );
+    const viewerForbidden = await Promise.all([
+      request(base, '/api/team/members', viewerAuth),
+      request(base, '/api/agent/audit', viewerAuth),
+      request(base, '/api/admin/model-config', viewerAuth),
+    ]);
+    const viewerForbiddenCodes = viewerForbidden.map((r) => r.status);
+    check(
+      '只读成员读不到团队 / 审计 / 模型配置（3 条全 403）',
+      viewerForbiddenCodes.every((s) => s === 403),
+      `codes=${viewerForbiddenCodes.join(',')}`,
+    );
 
     const orderOnlyPhone = randomPhone();
     const orderOnlyRole = await request<{ id: string }>(base, '/api/team/roles', {
@@ -9944,10 +9995,10 @@ async function main(): Promise<void> {
       });
       check('跨租户创建采购行 404', crossCreate.status === 404, `status=${crossCreate.status}`);
 
-      // —— 权限：viewer 无 order:read；只有 order:read 的岗位能读不能写 ——
+      // —— 权限：viewer 有 order:read（1.7.8），能读不能写 ——
       check(
-        '没有 order:read 的只读成员读写交付记录都被拒（403）',
-        (await request(base, `${basePath}/coordination-points`, viewerAuth)).status === 403
+        '只读成员能读交付记录、写被拒（403）',
+        (await request(base, `${basePath}/coordination-points`, viewerAuth)).status === 200
         && (await request(base, `${basePath}/coordination-points`, {
           ...viewerAuth,
           method: 'POST',

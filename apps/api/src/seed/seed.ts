@@ -118,8 +118,24 @@ const ROLE_DEFS: { key: string; name: string; scope: 'PLATFORM' | 'TENANT'; perm
     permissions: ['order:read', 'order:write', 'quote:read', 'quote:write', 'content:read', 'content:generate', 'content:extract', 'knowledge:read', 'cs:write'],
     description: '接待、报价、发布三样都沾的混合岗；职责单时装销售顾问或市场运营，权限更窄更安全',
   },
-  // 只读成员也要能提反馈：遇到问题的人恰恰常常是权限最低的人，反馈入口不能因角色低而关闭
-  { key: 'viewer', name: '只读成员', scope: 'TENANT', permissions: ['knowledge:read', 'cs:write'], description: '只看不能改，但可以提反馈与查知识库' },
+  // 只读成员也要能提反馈：遇到问题的人恰恰常常是权限最低的人，反馈入口不能因角色低而关闭。
+  //
+  // 1.7.8：只读成员原本只有 knowledge:read + cs:write，登录后客户 / 项目 / 报价 / 方案 /
+  // 产品五个主板块全是 403 —— 「只读」变成了「什么都不能看」。补上三个业务只读权限
+  // （order:read / quote:read / content:read）之后，前端只读账号才真的能看到数据，
+  // 写操作仍然一律没有。
+  //
+  // 这里刻意不写 plan:read / product:read：两者都不是真实 action。方案路由用的是
+  // content:read（plans.controller.ts），产品库用的是 quote:read（layout.controller.ts），
+  // 而 seed 对未知 action 会 `.filter(Boolean)` 静默丢弃（见下方 createMany）——
+  // 写进去既不生效、也不会报错，等于没改。
+  {
+    key: 'viewer',
+    name: '只读成员',
+    scope: 'TENANT',
+    permissions: ['order:read', 'quote:read', 'content:read', 'knowledge:read', 'cs:write'],
+    description: '只读成员：可查看客户/项目/报价/方案/产品/知识库，不能新建或修改',
+  },
 ];
 
 

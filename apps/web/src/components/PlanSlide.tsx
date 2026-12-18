@@ -133,7 +133,7 @@ export function PlanSlide({ page: raw, index, plan, t, listNo = 0, quoteNo = 0 }
     case 'cover': return <CoverSlide page={page} plan={plan} t={t} />;
     case 'brand': return <BrandSlide page={page} index={index} plan={plan} t={t} />;
     case 'layout': return <LayoutSlide page={page} index={index} plan={plan} t={t} />;
-    case 'needs': return <NeedsSlide page={page} index={index} plan={plan} t={t} />;
+    case 'needs': return <NeedsSlide page={page} plan={plan} t={t} />;
     case 'ecosystem': return <EcosystemSlide page={page} index={index} plan={plan} t={t} />;
     case 'scene': return <SceneSlide page={page} index={index} plan={plan} t={t} />;
     case 'budget': return <BudgetSlide page={page} index={index} plan={plan} t={t} />;
@@ -251,7 +251,7 @@ function Claim({ page, t, size = 'clamp(9px,2.9cqw,22px)' }: { page: PlanPage; t
   );
 }
 
-function PointCard({ n, text, t, strong = true }: { n: number; text: string; t: PlanTheme; strong?: boolean }): ReactNode {
+function PointCard({ n, text, t }: { n: number; text: string; t: PlanTheme }): ReactNode {
   const [h, ...r] = text.split(/[：|｜]/);
   return (
     // flex:1 + minHeight:0 让要点卡在列内均分高度：条数越多卡越扁，但绝不溢出画布。
@@ -409,7 +409,7 @@ function LayoutSlide({ page, index, plan, t }: { page: PlanPage; index: number; 
 }
 
 /** 需求洞察：顶部沉浸图带 + 下方左文右卡 */
-function NeedsSlide({ page, index, plan, t }: { page: PlanPage; index: number; plan: SlidePlan; t: PlanTheme }): ReactNode {
+function NeedsSlide({ page, plan, t }: { page: PlanPage; plan: SlidePlan; t: PlanTheme }): ReactNode {
   return (
     <Frame t={t}>
       <div style={{ position: 'relative', height: '36%' }}>

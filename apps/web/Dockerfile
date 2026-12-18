@@ -2,7 +2,7 @@
 # 构建上下文固定为仓库根目录：docker build -f apps/web/Dockerfile .
 
 # ---- 构建阶段 ----
-FROM node:24.22.0-alpine AS builder
+FROM node:24.24.0-alpine AS builder
 
 WORKDIR /repo
 

@@ -2,6 +2,63 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.7.8] - 2026-12-18
+
+### 只读成员权限补齐
+
+- seed 里 viewer（只读成员）从 `knowledge:read` + `cs:write` 扩到
+  `order:read` / `quote:read` / `content:read` / `knowledge:read` / `cs:write`，
+  角色说明改为「只读成员：可查看客户/项目/报价/方案/产品/知识库，不能新建或修改」。
+  此前只读账号登录后客户、项目、报价、方案、产品五个主板块全是 403，
+  「只读」实际等于「什么都看不到」。
+- **为什么不是 `plan:read` / `product:read`**：这两个 action 在权限全集里不存在 ——
+  方案路由用 `content:read`（`plans.controller.ts`），产品库用 `quote:read`
+  （`layout.controller.ts`）。seed 对未登记的 action 走 `.filter(Boolean)` 静默丢弃，
+  写进去既不生效也不报错。要真的「能读方案 / 能读产品」，只能给这两个真实的读权限。
+- 仍不给 `team:*` / `audit:*` / `model:*` / `admin:*`：只读成员读不到
+  `/api/team/members`、`/api/agent/audit`、`/api/admin/model-config`；写操作仍全部 403。
+- 冒烟补两条断言：五条只读端点全 200（`/api/customers`、`/api/projects/:id`、
+  `/api/projects/:id/quotes`、`/api/plans`、`/api/products`），三条管理端点全 403。
+  原先依赖「viewer 没有 order:read」的 4 条断言（成员简表门槛、角色降级、MCP 清单抽查、
+  概览区块、交付记录）改成用最小权限自定义岗位或改判「能读不能写」——
+  门槛降低不等于拆掉，判据不能靠 viewer 恰好没权限。
+
+### 技术栈（补丁 / 次版本）
+
+- **已升**：Vite 8.4.2 → 8.4.4、react-router-dom 7.18.7 → 7.18.8、
+  `@nestjs/common|core|platform-express` 12.6.3 → 12.7.2；
+  部署镜像 `node:24.22.0-alpine` → `24.24.0-alpine`（24.x 最新补丁，官方镜像 tag 已核对）。
+  `pnpm-lock.yaml` 同步，`pnpm install --frozen-lockfile` 通过（含供应链策略校验）。
+- **未升（回退，附证据）**：Electron 45.8.1、lucide 1.94.0、TypeScript 7.1.2。
+  三者发布时间均未满仓库 `minimumReleaseAge: 1440`（24 小时）窗口：
+  Electron 45.8.1 为 2026-12-17T04:34Z、lucide 1.94.0 为 06:09Z、
+  TypeScript 7.1.2 为 21:07Z（cutoff 2026-12-17T01:28Z）。带着它们提交，
+  `pnpm install --frozen-lockfile` 直接 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`（24 条），
+  CI 门禁 job 第一步就红。TypeScript 7.1.2 的 `tsc --noEmit` 与 `vite build`
+  已实测通过，窗口过后（2026-12-18T21:07Z）可原样升级；
+  Electron / lucide 分别在 2026-12-18T04:34Z / 06:09Z 后可升。
+- **不动**：Prisma 8 RC、PostgreSQL 19、pnpm 12 —— 跨大版本升级需单独一轮验证。
+
+### 类型与清理
+
+- 清掉 5 处 TS6133（`noUnusedLocals`）：`PlanSlide.tsx` 的 `PointCard.strong` 与
+  `NeedsSlide.index`、`planPptx.ts` 的 `needsSlide.i` 与 `deliverySlide.pptx`、
+  `ImageCanvas.tsx` 的 `pollJob.turnId`。都是声明后从未使用的参数，连同调用点一起删；
+  没有新增 `any`，也没有加禁用注释。
+- **版本与文档**：VERSION 与四处 package.json = 1.7.8；`docs/README.md` 当前版本
+  1.7.6 → 1.7.8；《架构与实现说明》适用版本改为 1.7.8、更新日期 2026-12-18、
+  版本锁定表同步；README 能力数保持 220 条 / 21 组。
+- **内网示例脱敏**：`CHANGELOG.md` 与 `docs/history/迭代记录-1.0.4.md` 里的
+  `10.0.0.5:60988` 改为文档保留地址 `192.0.2.10:60988`（RFC 5737），
+  `work.example.com` 改为 RFC 2606 保留域名 `example.com`；只替换占位地址，历史结论与数字不动。
+  《桌面打包方案》里出现的是 `10.0.0.0/8` 私网网段（不是某个具体主机），保持不变。
+
+### 验证口径
+
+- 与 CI 同序跑完十道门禁：typecheck → check:docs → check:brand → check:templates
+  → check:pptx → check:plan-html → check:release-signing → build → smoke → check:backup。
+- 冒烟实测 **1149/1149**（本机 PostgreSQL + pgvector，Node 24.24.0）。
+
 ## [1.7.7] - 2026-12-18
 
 ### 交付链最小闭环（后端）
@@ -3806,7 +3863,7 @@ AI 跟进建议、生图、生视频、灯光建议、灯光场景视频、AI �
 这一版按**客户装完之后的真实用法**逐条走查，发现并修掉四个会导致智能体跑不通的问题：
 
 - **示例地址不再写死**。技能包里的接口地址按「你这次访问用的地址」算出来 ——
-  客户从 `https://work.example.com` 访问，示例就是这个地址；
+  客户从 `https://example.com` 访问，示例就是这个地址；
   桌面端的接口端口每次启动都随机（60988/60989…），写死的地址必然连不上。
 - **知识库端点写错了**。原先写 `POST /api/knowledge/search`，这个路由不存在
   （外部引擎是 `/api/knowledge/external/search`，本地资料库才是 `/api/knowledge/docs/search`）。
@@ -3980,7 +4037,7 @@ PostgreSQL，这步不过就不发跑不起来的包。Windows 产物名改 ASCI
   能力清单（19 组）→ 产品导入契约 → 导入 3 条自建产品 → 接单解析 → 接单建档 →
   生成方案 → 上传底图 → 布点 → 提交反馈
 - **技能包示例地址随访问地址推导**，四种场景实测正确：
-  `127.0.0.1:3080` / `work.example.com` / `10.0.0.5:60988`（桌面端随机端口）/
+  `127.0.0.1:3080` / `example.com` / `192.0.2.10:60988`（桌面端随机端口）/
   反向代理 `x-forwarded-proto: https`
 - **技能包里的 32 个端点全部与真实路由逐条比对通过**（新增 smoke 断言，
   从控制器源码反推路由再比对技能包文本 —— 这条当场就抓出了知识库端点写错）

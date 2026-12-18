@@ -192,7 +192,7 @@ export function ImageCanvas(): ReactNode {
   }, [byId, branchChoice]);
 
   // ---------- 出图（异步作业 + 轮询） ----------
-  const pollJob = useCallback((cid: string, jobId: string, turnId: string) => {
+  const pollJob = useCallback((cid: string, jobId: string) => {
     if (pollRef.current) window.clearTimeout(pollRef.current);
     const tick = async (): Promise<void> => {
       try {
@@ -241,7 +241,7 @@ export function ImageCanvas(): ReactNode {
       });
       setInput('');
       await loadTurns(cid);
-      pollJob(cid, r.jobId, r.turnId);
+      pollJob(cid, r.jobId);
     } catch (e) {
       message.error((e as Error).message || '发送失败');
     } finally {
@@ -267,7 +267,7 @@ export function ImageCanvas(): ReactNode {
         }),
       });
       await loadTurns(cid);
-      pollJob(cid, r.jobId, turn.id);
+      pollJob(cid, r.jobId);
     } catch (e) {
       message.error((e as Error).message || '重新生成失败');
     } finally {
@@ -303,7 +303,7 @@ export function ImageCanvas(): ReactNode {
       });
       setSelectFor('');
       await loadTurns(cid);
-      pollJob(cid, r.jobId, t.id);
+      pollJob(cid, r.jobId);
       message.info('已提交局部重绘，完成后作为新变体出现');
     } catch (e) {
       message.error((e as Error).message || '局部重绘提交失败');
