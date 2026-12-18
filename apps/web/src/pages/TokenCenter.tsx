@@ -72,12 +72,14 @@ const PLAN_META: Record<string, { label: string; color: string }> = {
   ENTERPRISE: { label: '团队档', color: 'purple' },
 };
 
-// 账本只有两种真实来源：注册/管理员发放（GRANT）与调用消耗（CONSUME）。
-// RECHARGE / REFUND 是建表时的枚举占位，后端从未写入过（发放统一走 GRANT），
-// 且「充值」一词与本项目免费商用、全员最高权限的定位冲突，故不再在前端映射。
+// 账本的真实来源：发放（GRANT）、调用消耗（CONSUME）、失败退款（REFUND，1.7.13 起）。
+// RECHARGE 仍是建表时的枚举占位，后端从未写入（发放统一走 GRANT），
+// 且「充值」一词与本项目免费商用、全员最高权限的定位冲突，故不映射。
 const REASON_META: Record<string, { label: string; color: string }> = {
   GRANT: { label: '额度发放', color: 'blue' },
   CONSUME: { label: '消耗', color: 'red' },
+  // 失败退款也是正向流水，但它是「退已用」，不是「新发放」——见下方 granted/consumed 的算法
+  REFUND: { label: '失败退款', color: 'green' },
 };
 
 interface StorageStat {
@@ -239,8 +241,23 @@ export function TokenCenter(): ReactNode {
     })();
   }, [canViewBilling]);
 
-  const consumed = Math.abs(ledger.filter((e) => e.delta < 0).reduce((sum, e) => sum + e.delta, 0));
-  const granted = ledger.filter((e) => e.delta > 0).reduce((sum, e) => sum + e.delta, 0);
+  /**
+   * 发放只统计 GRANT（1.7.13 修正）。
+   *
+   * REFUND 也是正数，但它退的是「已用」，算进发放会让总额度虚高：
+   * 实测发放 100000、净消耗 1023、余额 98977，页面却显示总额度 100066。
+   */
+  const granted = ledger.filter((e) => e.reason === 'GRANT').reduce((sum, e) => sum + e.delta, 0);
+  /**
+   * 已用 = 非 GRANT 流水合计取负（消耗与退款在同一口径里抵消）。
+   *
+   * 只把负数相加会漏掉退款：扣 1089 退 66 应显示 1023，而不是 1089。
+   * 这样算出的「已用」与余额差一致（发放 − 已用 = 余额），三处数字才对得上。
+   */
+  const consumed = Math.max(
+    0,
+    -ledger.filter((e) => e.reason !== 'GRANT').reduce((sum, e) => sum + e.delta, 0),
+  );
   /**
    * 总额度取「账本里所有发放之和」，而不是「余额 + 已用」。
    *

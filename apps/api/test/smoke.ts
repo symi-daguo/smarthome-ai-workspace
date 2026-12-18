@@ -8848,6 +8848,18 @@ async function main(): Promise<void> {
       !tokenSrc.includes('memberships.some(')
         && tokenSrc.includes("permSet.has('platform:billing:manage')"),
     );
+    /**
+     * 1.7.13：REFUND 是正向流水，但退的是「已用」，不是新发放。
+     * 用 `delta > 0` 求发放会把退款算进去（实测发放 100000 显示成 100066），
+     * 用 `delta < 0` 求已用又会漏掉退款（1089 显示成 1089 而不是 1023）。
+     */
+    check(
+      '额度中心的发放/已用按 reason 算：只有 GRANT 算发放，退款冲抵已用',
+      /filter\(\(e\) => e\.reason === 'GRANT'\)/.test(tokenSrc)
+        && /filter\(\(e\) => e\.reason !== 'GRANT'\)/.test(tokenSrc)
+        && !/e\.delta > 0/.test(tokenSrc)
+        && !/e\.delta < 0/.test(tokenSrc),
+    );
 
     const kbSrc = readSrc('../web/src/pages/KnowledgeBase.tsx');
     check(
