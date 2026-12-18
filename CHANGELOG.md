@@ -2,6 +2,93 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.7.13] - 2026-12-18
+
+### 新增：门店经营看板（首页）、3D 客户地图与 WGS84 坐标接口
+
+首页从「内容入口 + 最近列表」改为**经营概况**；地图用开源底图做到**不需要任何 Key** 即可用，
+全国视图按我国口径画（含台湾省、香港特别行政区、澳门特别行政区、海南省与南海诸岛十段线）。
+能力清单 **229 条 / 21 组**（+4 条：坐标写入 / 清空 / 地图列表 / 批量导入）。
+
+#### 首页经营看板
+
+- 版面：欢迎头 → 六张 KPI → 3D 客户地图（全宽）→ 8 段交付 pipeline → 近 7 / 30 天趋势 + 待办
+  → 最近动态；AI 助手收成右下角浮动入口，不再占主画面。
+- KPI：今日待办 / 在跟客户 / 待报价 / 本月签约 / 交付中 / 本月客资（附转化率）。
+  每个数字都带口径说明，点进去是同一口径的筛选列表。
+- 联动：点 KPI 或 pipeline 的某一段，同时筛 KPI、地图标记、阶段计数与客户列表，
+  地图与列表不是两套数据。
+- 数据源全部走真实接口（`/api/dashboard/summary`、`/api/map/customers`、`/api/customers`、
+  `/api/quotes`、`/api/orders`）；演示数据只在点「查看示例数据」时载入，界面显著标注。
+- 无权限 / 无数据：区块整块不渲染或显示「—」，不编数字；销售等没有审计权限的角色
+  看不到最近动态，也不会在首页收到 403。
+- 门店城市按租户持久化（`warroom.store-city.v1:<tenantId>`），未保存时给「建议门店城市」，
+  默认进入全国视图，不擅自跳到推断城市。
+- 动效自实现（品牌脉冲、待办飞线、昼夜换肤、复位），不引外部动画库；
+  自动旋转默认关，`prefers-reduced-motion` 下动效全部关闭。
+
+#### 3D 客户地图
+
+- MapLibre GL JS 6.22 + OpenFreeMap 矢量瓦片（免费、无需 Key）：城市视图用 `fill-extrusion`
+  出 3D 建筑，支持俯仰 / 旋转 / 拖拽 / 搜索定位；深色主题自补挤出层。
+- 全国视图**不使用境外底图的国界**：内置中国轮廓（Natural Earth 1:50m，台湾与大陆合为同一
+  个多边形）+ 南海诸岛十段线；地名统一为「台湾省 / 香港特别行政区 / 澳门特别行政区 /
+  海南省 / 南海诸岛」。
+- 城市视图对底图自带的 `boundary_3`、`boundary_disputed` 与国家标签统一 `visibility: none`，
+  不让两套国界同时出现。
+- 离线 / 内网降级：瓦片源不可达时自动切回内置示意底图，提示「城市底图源暂时连不上，
+  已切换为本地示意底图」，客户列表与筛选照常，不白屏。
+- 底图源抽象（`lib/mapProviders.ts`）：OpenFreeMap / 示意底图 / 天地图（WMTS，需 Key）/
+  高德 / 百度五档；换源只改 `VITE_MAP_PROVIDER` 与 `VITE_MAP_KEY`，地图组件不改，
+  缺 Key 或未实现时回退并说明原因。
+- 新增依赖 `maplibre-gl@6.22.0`（BSD-3-Clause），单独 chunk，地图组件按需加载。
+
+#### WGS84 坐标与地图接口（后端）
+
+- 迁移 `20261218140000_customer_house_location`：`CustomerHouse` 增 `longitude` / `latitude` /
+  `locationSource` / `locationUpdatedAt` 四列与 `(tenantId, latitude, longitude)` 复合索引。
+  **只加不改**，不回填、不清空既有数据。
+- `PUT /api/customers/{customerId}/houses/{houseId}/location`：`coordinateSystem` 支持
+  WGS84 / GCJ02 / BD09，服务端统一换算成 WGS84 再落库；经纬度越界返回 400，不静默落库。
+- `DELETE /api/customers/{customerId}/houses/{houseId}/location`：四个位置字段一起置空，
+  不留「有来源没坐标」的半截状态。
+- `GET /api/map/customers`：返回有坐标的房屋（客户 / 电话 / 小区 / 地址 / 坐标 / 项目 / 阶段 /
+  下一步）与 `located` / `unlocated` / `total`；`ownerId`、`stage` 两个筛选对计数与列表同时生效。
+- `POST /api/map/customers/import`：逐行校验，单行失败只进 `failed` 明细、不影响其他行，
+  单次上限 500 行。
+- 坐标换算是纯函数（`apps/api/src/map/coordinates.ts`）：GCJ-02 → WGS84 用迭代逼近
+  （30 轮、阈值 1e-12），往返误差 < 1e-9 度；境外不加偏。
+- 权限沿用 `order:read` / `order:write`，不新增 action；跨租户写 / 清一律 404，与「不存在」同结果。
+
+#### 数据来源与已知限制（使用前必读）
+
+- 全国轮廓来自 **Natural Earth 1:50m `admin-0 countries`（公有领域 / public domain）**；
+  十段线原始几何为 **OpenStreetMap relation 3939323（ODbL）**；城市瓦片数据
+  © OpenStreetMap 贡献者（ODbL），样式来自 OpenFreeMap 开源项目（BSD-3-Clause）。
+  署名已写入 [资产来源](docs/development/资产来源.md)、[NOTICE](NOTICE.md) 与
+  [COMPLIANCE](COMPLIANCE.md)。
+- **没有审图号，也不编造审图号**。全国视图是开源占位轮廓，不是标准地图，
+  不能作为行政边界依据；南海诸岛逐岛礁几何与标准地图附图均未内置。
+- **公开商用前必须换成持审图号的合规底图**（天地图 / 标准地图矢量）；
+  天地图的 WMTS 分支已在底图源抽象里实现，填 Key 即可切换。
+- 城市级 3D 建筑覆盖度取决于 OSM 数据（上海 / 深圳 / 成都较全，北京 / 杭州 / 武汉一般）；
+  要单体建筑需自托管 Protomaps z15+。
+- 内网部署需放行 `tiles.openfreemap.org`，否则走本地示意底图降级路径。
+
+#### 文档与门禁
+
+- 能力数字对齐实现：README 与《Agent 接入指南》改为 **21 组 / 229 条 / 28 个破坏性操作**
+  （由 smoke 的「文档数字与能力清单对账」断言逐条校验）。
+- 能力清单「客户与项目」组补上 4 条新接口，`OP_PERMISSIONS` 同步登记
+  （漂移门禁按真实路由逐条比对）。
+- `check:brand` 白名单新增底图与数据署名所需域名：`openfreemap.org`、`tiles.openfreemap.org`、
+  `openstreetmap.org`、`www.openstreetmap.org`、`t0.tianditu.gov.cn`；
+  其余未登记域名仍按「改文档 / 改代码」处理，不加白名单。
+- 同步文档：使用指南（看板与地图）、架构与实现说明（地图后端）、运维手册（升级前备份提醒 +
+  地图数据源）、资产来源、NOTICE、COMPLIANCE。
+- 冒烟新增 9 处断言：坐标写入、坐标系换算、越界 400、只读与跨租户、批量导入部分成功、
+  导入落库来源、清空后不再出现在地图。
+
 ## [1.7.12] - 2026-12-18
 
 ### 收口：脱敏、文案自有化与门禁补强

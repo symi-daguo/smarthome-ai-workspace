@@ -12,6 +12,11 @@ const APP_VERSION: string = JSON.parse(
 export default defineConfig({
   define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(APP_VERSION) },
   plugins: [react()],
+  /**
+   * maplibre-gl 自带 Worker（v6 为独立 .mjs）：交给依赖预构建会被重写成失真的 URL，
+   * 运行时报「Worker failed to load」。显式排除，让它按包内原始入口加载。
+   */
+  optimizeDeps: { exclude: ['maplibre-gl'] },
   resolve: {
     alias: {
       // react-syntax-highlighter@16 误引用 highlight.js 11 才有的 sql_more（其依赖声明为 10.x）
@@ -36,6 +41,7 @@ export default defineConfig({
         // 框架与组件库分包，优化首屏与缓存命中
         manualChunks(id: string) {
           if (!id.includes('node_modules')) return undefined;
+          if (id.includes('maplibre')) return 'maplibre';
           if (id.includes('@ant-design/x')) return 'x';
           if (id.includes('/antd/') || id.includes('@ant-design/icons') || id.includes('/rc-')) return 'antd';
           if (id.includes('/react') || id.includes('/scheduler/')) return 'react';

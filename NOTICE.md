@@ -46,17 +46,34 @@
 ## 第三方依赖
 
 本项目自身采用 GNU AGPL-3.0，**不改变第三方依赖的授权**：
-各依赖仍适用其原始许可，授权来自其各自权利人。直接依赖（生产 34 个 + 构建期）许可全部为宽松许可：
+各依赖仍适用其原始许可，授权来自其各自权利人。直接依赖（生产 35 个 + 构建期）许可全部为宽松许可：
 
 | 许可 | 主要依赖 |
 |---|---|
 | MIT | NestJS、React、Ant Design、Vite（构建期）、zod、pg、argon2、exceljs、pptxgenjs、dayjs、react-router-dom |
 | Apache-2.0 | pdfjs-dist、Prisma Client、Prisma CLI、reflect-metadata、rxjs、@mozilla/readability |
 | BSD-2-Clause | mammoth |
+| BSD-3-Clause | maplibre-gl（客户地图渲染） |
 | ISC | lucide |
 | MIT 或 GPL-3.0-or-later（双许可，本项目取 MIT 一支） | jszip |
 
 无 GPL / AGPL / SSPL 依赖被实际采用。Apache-2.0 组件的 NOTICE 与许可声明随包保留。
+
+### 地图数据与底图的来源署名
+
+客户地图（1.7.13）用到三类外部数据，许可与署名如下（逐项来源见
+[资产来源清单](./docs/development/资产来源.md) 第八节）：
+
+| 数据 | 来源 | 许可 | 署名 |
+|---|---|---|---|
+| 中国轮廓（含台湾省、港澳、海南省） | Natural Earth 1:50m `admin-0 countries` | 公有领域（public domain） | Natural Earth |
+| 南海诸岛十段线 | OpenStreetMap relation 3939323 | ODbL 1.0 | © OpenStreetMap 贡献者 |
+| 城市底图瓦片（运行时加载，不随包分发） | OpenStreetMap 数据 + OpenFreeMap 开源样式 | 数据 ODbL 1.0；样式 BSD-3-Clause | © OpenFreeMap · © OpenStreetMap 贡献者 |
+
+- **没有审图号**：随包的中国轮廓是开源占位数据，不是标准地图，不能作为行政边界依据；
+  公开商用前必须换成持审图号的合规底图（天地图等），详见资产来源清单。
+- ODbL 要求「署名 + 衍生数据同许可」：本项目的十段线数据文件按 ODbL 提供，
+  与主程序的 AGPL-3.0 并存，互不改变对方许可。
 
 桌面安装包与容器镜像同时随附：
 
