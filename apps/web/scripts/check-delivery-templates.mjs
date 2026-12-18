@@ -53,6 +53,9 @@ const {
 const { FLOORPLAN_TEMPLATES, MARKER_TEMPLATES, floorplanTemplate, markerTemplate, floorplanImages, floorplanPageCopy, COMPARE_LEFT_LABEL } =
   await import('../src/data/planTemplates.ts');
 const { customerPage } = await import('../src/lib/planSanitize.ts');
+const { buildPlanHtml } = await import('../src/lib/planHtml.ts');
+/** 1×1 透明 PNG：门禁只验结构，不需要真图 */
+const TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 let pass = 0;
 let fail = 0;
@@ -728,13 +731,13 @@ check('PPTX compare 分支在缺效果图时也画两张（右栏回落原图）
   /if \(tpl === 'compare' && leftImage\)/.test(pptxSrc) && pptxSrc.includes('place(rightImage ?? leftImage'));
 const copyCmpNoRender = floorplanPageCopy('compare', false);
 check('没有效果图时文案不再承诺「右边是效果」', !copyCmpNoRender.body.includes('右边是同一套户型的智能精装效果参考'), copyCmpNoRender.body);
-check('没有效果图时文案说明「效果图待补充」', copyCmpNoRender.subtitle.includes('待补充'), copyCmpNoRender.subtitle);
+check('没有效果图时文案说明「效果图另行单独出图」', copyCmpNoRender.subtitle.includes('另行'), copyCmpNoRender.subtitle);
 check('有效果图时文案照旧（hasRender 默认 true）', floorplanPageCopy('compare').body.includes('右边是同一套户型的智能精装效果参考'));
 const cmpNoRenderPages = deliverPages({
   pages: [layoutPage], floorplanUrl: '/fp.png', layoutPoints: pts3, floorplanTemplate: 'compare',
 }).pages;
-check('compare + 无渲染图 → 插页文案即为「待补充」版',
-  cmpNoRenderPages.some((p) => p.type === 'floorplan' && String(p.subtitle).includes('待补充')),
+check('compare + 无渲染图 → 插页文案即为「另行出图」版',
+  cmpNoRenderPages.some((p) => p.type === 'floorplan' && String(p.subtitle).includes('另行单独出图')),
   cmpNoRenderPages.map((p) => p.type).join(','));
 const cmpRenderPages = deliverPages({
   pages: [layoutPage], floorplanUrl: '/fp.png', renderedFloorplanUrl: '/r.png', layoutPoints: pts3, floorplanTemplate: 'compare',
@@ -794,6 +797,48 @@ check('已有 1 张 + 非报价页夹在中间时仍补插 1 张（计数不翻�
   (qres.pages.filter((p) => p.type === 'quote').length === 2), String(qres.pages.filter((p) => p.type === 'quote').length));
 check('再喂回来不重复插页（幂等）',
   withQuotePages(qres.pages, qSummary).insertedAt.length === 0);
+
+// —— 22. 四端客户可见文本都不含内部话术（1.7.15 补） ——
+// 判据落在「交付页序的文本」上：工作台预览 / 分享页 / 离线 HTML / PPTX 都从
+// deliverPages 取页，所以在源头断一次，四端一起干净。
+// 事故现场：离线 HTML 与 PPTX 直接渲染 page.body/subtitle/quote 原文，
+// 「待客户确认：…」「内部：…」「草稿：…」照样进了客户拿到的文件。
+const INTERNAL_MARKERS = ['待客户确认', '待确认', '待补充资料', '待办', '草稿', '内部：', '内部备注', '内部核对', 'TBD', 'TODO'];
+const dirtyPages = [
+  {
+    type: 'cover',
+    heading: '全屋智能方案',
+    subtitle: '待客户确认：入户门锁型号',
+    body: '已确认：客厅双控保留\n待确认：弱电箱容量\n柜体内部照明按现场尺寸配',
+    quote: '内部：报价待核准',
+    bullets: ['保留双控', '待办：补充点位照片', '草稿：这段还要再改'],
+    narration: '',
+  },
+  { type: 'needs', heading: '需求梳理', subtitle: '', body: '草稿：这段还要再改', quote: '', bullets: [], narration: '' },
+];
+const delivered = deliverPages({ pages: dirtyPages, floorplanUrl: '/fp.png', markerTemplate: 'numbered' }).pages;
+const collected = delivered.flatMap((p) => [p.heading, p.subtitle, p.body, p.quote ?? '', ...p.bullets]);
+const hits = collected.filter((t) => INTERNAL_MARKERS.some((k) => (t || '').includes(k)));
+check('交付页序（工作台/分享页/PPTX 同源）不含内部话术', hits.length === 0, hits.join(' | '));
+check('净化不误伤正当措辞（柜体内部照明 / 已确认结论）',
+  collected.some((t) => (t || '').includes('柜体内部照明')) && collected.some((t) => (t || '').includes('已确认：客厅双控保留')));
+check('标题全是待办时仍回落原文（标题不凭空消失）',
+  customerPage({ ...dirtyPages[1], heading: '待确认' }).heading === '待确认');
+
+// 离线 HTML：直接喂脏页也要干净（离线件是单独发给客户的文件，不能靠调用方自觉）
+const dirtyHtml = buildPlanHtml({
+  title: '内部校验',
+  pages: dirtyPages,
+  floorplan: { mainDataUrl: TINY_PNG, mainLabel: '客户户型图', points: [], numbered: false },
+}).html;
+const htmlHits = INTERNAL_MARKERS.filter((k) => dirtyHtml.includes(k));
+check('离线 HTML 客户可见文本不含内部话术', htmlHits.length === 0, htmlHits.join(' | '));
+
+// PPTX：页来自 deliverPages（净化已在上游完成），这里钉住这条调用关系
+check('PPTX 的页取自 deliverPages（不另起一份原始页序）',
+  /const finalPages = deliverPages\(plan\)\.pages/.test(pptxSrc), 'planPptx.ts');
+check('讲稿入口同样取自 deliverPages',
+  /deliverPages\(plan\)\.pages\.forEach/.test(pptxSrc), 'planPptx.ts:1081');
 
 console.log(`\n小计: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

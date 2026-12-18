@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 20deceb..15258a8 100644
+index 20deceb..f2e4811 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -2,6 +2,76 @@
+@@ -2,6 +2,83 @@
  
  本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
  
@@ -52,6 +52,12 @@ index 20deceb..15258a8 100644
 +  各写一遍，窄屏那版只净 `heading` / `body` —— 实测「待客户确认：…」在手机上照常显示，
 +  桌面分享页却已剔除。现在两边同调一个函数，五个可见字段一起净化；
 +  另外「整句都是待办」时副标题 / 正文 / 引言不再回落成原文（只有标题回落，避免标题消失）。
++- **净化前移到页序源头**（`planPages.deliverPages`）：工作台预览、分享页、离线 HTML、
++  PPTX 都从这一处取页，所以在源头净化一次四端同时干净。此前离线 HTML 与 PPTX 直接渲染
++  `page.body/subtitle/quote` 原文，「待客户确认：…」「内部：…」「草稿：…」会进入客户拿到的文件。
++  净化器的内部话术口径扩到「草稿」「待办」「内部：/内部备注/内部核对」，
++  但**不误删**「柜体内部照明」这类正当措辞；插入的户型页 / 报价页是我们自己的固定文案，
++  不参与净化。`compare` 无效果图时的副标题改为「精装效果图另行单独出图」，避免被净化规则误删。
 +- **客户侧点位热区 + 浮层**：户型页（annotated + 编号模版）在合成图上叠透明热区，
 +  点中弹出名称 / 房间 / 品类。坐标按**实测**图片矩形（contain）换算，
 +  不直接用百分比铺容器 —— 否则 `object-fit` 一裁，点位就会偏离实际位置。
@@ -73,8 +79,9 @@ index 20deceb..15258a8 100644
 +### 门禁
 +
 +`check:plan-html` 47 条（新增户型合成图、编号清单、报价表、11 套主题导出色、缺图说明），
-+`check:templates` 187 条（slidePlan 字段、窄屏卡片、放映入口、点位热区、compare 文案两版、
-+`fit:'shrink'`、打印字体、客户版净化共用一份、报价页计数不翻倍）。命令与 CI 一致，未新增依赖。
++`check:templates` 193 条（slidePlan 字段、窄屏卡片、放映入口、点位热区、compare 文案两版、
++`fit:'shrink'`、打印字体、客户版净化共用一份、报价页计数不翻倍、四端文本无内部话术）。
++命令与 CI 一致，未新增依赖。
 +
  ## [1.7.14] - 2026-12-18
  
@@ -136,10 +143,10 @@ index 33dcd92..e5abb87 100644
    "private": true,
    "type": "module",
 diff --git a/apps/web/scripts/check-delivery-templates.mjs b/apps/web/scripts/check-delivery-templates.mjs
-index c78d79c..8e675f1 100644
+index c78d79c..0043f43 100644
 --- a/apps/web/scripts/check-delivery-templates.mjs
 +++ b/apps/web/scripts/check-delivery-templates.mjs
-@@ -47,9 +47,12 @@ const {
+@@ -47,9 +47,15 @@ const {
    floorplanListPageNo,
    deliverPages,
    deliverPointCount,
@@ -149,10 +156,13 @@ index c78d79c..8e675f1 100644
  const { FLOORPLAN_TEMPLATES, MARKER_TEMPLATES, floorplanTemplate, markerTemplate, floorplanImages, floorplanPageCopy, COMPARE_LEFT_LABEL } =
    await import('../src/data/planTemplates.ts');
 +const { customerPage } = await import('../src/lib/planSanitize.ts');
++const { buildPlanHtml } = await import('../src/lib/planHtml.ts');
++/** 1×1 透明 PNG：门禁只验结构，不需要真图 */
++const TINY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
  
  let pass = 0;
  let fail = 0;
-@@ -652,5 +655,145 @@ check(
+@@ -652,5 +658,187 @@ check(
    printSrc.includes('PRINT_IMAGE_TIMEOUT_MS') && printSrc.includes('Promise.race'),
  );
  
@@ -229,13 +239,13 @@ index c78d79c..8e675f1 100644
 +  /if \(tpl === 'compare' && leftImage\)/.test(pptxSrc) && pptxSrc.includes('place(rightImage ?? leftImage'));
 +const copyCmpNoRender = floorplanPageCopy('compare', false);
 +check('没有效果图时文案不再承诺「右边是效果」', !copyCmpNoRender.body.includes('右边是同一套户型的智能精装效果参考'), copyCmpNoRender.body);
-+check('没有效果图时文案说明「效果图待补充」', copyCmpNoRender.subtitle.includes('待补充'), copyCmpNoRender.subtitle);
++check('没有效果图时文案说明「效果图另行单独出图」', copyCmpNoRender.subtitle.includes('另行'), copyCmpNoRender.subtitle);
 +check('有效果图时文案照旧（hasRender 默认 true）', floorplanPageCopy('compare').body.includes('右边是同一套户型的智能精装效果参考'));
 +const cmpNoRenderPages = deliverPages({
 +  pages: [layoutPage], floorplanUrl: '/fp.png', layoutPoints: pts3, floorplanTemplate: 'compare',
 +}).pages;
-+check('compare + 无渲染图 → 插页文案即为「待补充」版',
-+  cmpNoRenderPages.some((p) => p.type === 'floorplan' && String(p.subtitle).includes('待补充')),
++check('compare + 无渲染图 → 插页文案即为「另行出图」版',
++  cmpNoRenderPages.some((p) => p.type === 'floorplan' && String(p.subtitle).includes('另行单独出图')),
 +  cmpNoRenderPages.map((p) => p.type).join(','));
 +const cmpRenderPages = deliverPages({
 +  pages: [layoutPage], floorplanUrl: '/fp.png', renderedFloorplanUrl: '/r.png', layoutPoints: pts3, floorplanTemplate: 'compare',
@@ -295,6 +305,48 @@ index c78d79c..8e675f1 100644
 +  (qres.pages.filter((p) => p.type === 'quote').length === 2), String(qres.pages.filter((p) => p.type === 'quote').length));
 +check('再喂回来不重复插页（幂等）',
 +  withQuotePages(qres.pages, qSummary).insertedAt.length === 0);
++
++// —— 22. 四端客户可见文本都不含内部话术（1.7.15 补） ——
++// 判据落在「交付页序的文本」上：工作台预览 / 分享页 / 离线 HTML / PPTX 都从
++// deliverPages 取页，所以在源头断一次，四端一起干净。
++// 事故现场：离线 HTML 与 PPTX 直接渲染 page.body/subtitle/quote 原文，
++// 「待客户确认：…」「内部：…」「草稿：…」照样进了客户拿到的文件。
++const INTERNAL_MARKERS = ['待客户确认', '待确认', '待补充资料', '待办', '草稿', '内部：', '内部备注', '内部核对', 'TBD', 'TODO'];
++const dirtyPages = [
++  {
++    type: 'cover',
++    heading: '全屋智能方案',
++    subtitle: '待客户确认：入户门锁型号',
++    body: '已确认：客厅双控保留\n待确认：弱电箱容量\n柜体内部照明按现场尺寸配',
++    quote: '内部：报价待核准',
++    bullets: ['保留双控', '待办：补充点位照片', '草稿：这段还要再改'],
++    narration: '',
++  },
++  { type: 'needs', heading: '需求梳理', subtitle: '', body: '草稿：这段还要再改', quote: '', bullets: [], narration: '' },
++];
++const delivered = deliverPages({ pages: dirtyPages, floorplanUrl: '/fp.png', markerTemplate: 'numbered' }).pages;
++const collected = delivered.flatMap((p) => [p.heading, p.subtitle, p.body, p.quote ?? '', ...p.bullets]);
++const hits = collected.filter((t) => INTERNAL_MARKERS.some((k) => (t || '').includes(k)));
++check('交付页序（工作台/分享页/PPTX 同源）不含内部话术', hits.length === 0, hits.join(' | '));
++check('净化不误伤正当措辞（柜体内部照明 / 已确认结论）',
++  collected.some((t) => (t || '').includes('柜体内部照明')) && collected.some((t) => (t || '').includes('已确认：客厅双控保留')));
++check('标题全是待办时仍回落原文（标题不凭空消失）',
++  customerPage({ ...dirtyPages[1], heading: '待确认' }).heading === '待确认');
++
++// 离线 HTML：直接喂脏页也要干净（离线件是单独发给客户的文件，不能靠调用方自觉）
++const dirtyHtml = buildPlanHtml({
++  title: '内部校验',
++  pages: dirtyPages,
++  floorplan: { mainDataUrl: TINY_PNG, mainLabel: '客户户型图', points: [], numbered: false },
++}).html;
++const htmlHits = INTERNAL_MARKERS.filter((k) => dirtyHtml.includes(k));
++check('离线 HTML 客户可见文本不含内部话术', htmlHits.length === 0, htmlHits.join(' | '));
++
++// PPTX：页来自 deliverPages（净化已在上游完成），这里钉住这条调用关系
++check('PPTX 的页取自 deliverPages（不另起一份原始页序）',
++  /const finalPages = deliverPages\(plan\)\.pages/.test(pptxSrc), 'planPptx.ts');
++check('讲稿入口同样取自 deliverPages',
++  /deliverPages\(plan\)\.pages\.forEach/.test(pptxSrc), 'planPptx.ts:1081');
 +
  console.log(`\n小计: ${pass} PASS / ${fail} FAIL`);
  process.exit(fail === 0 ? 0 : 1);
@@ -874,7 +926,7 @@ index 0000000..547da9e
 +  );
 +}
 diff --git a/apps/web/src/data/planTemplates.ts b/apps/web/src/data/planTemplates.ts
-index c180573..803bd12 100644
+index c180573..e25d5ab 100644
 --- a/apps/web/src/data/planTemplates.ts
 +++ b/apps/web/src/data/planTemplates.ts
 @@ -140,6 +140,11 @@ export const COMPARE_LEFT_LABEL = '原始户型（客户户型图）';
@@ -900,7 +952,7 @@ index c180573..803bd12 100644
 +      return {
 +        typeLabel: '户型改造前后对照',
 +        heading: '户型改造前后对照',
-+        subtitle: '先看您家现状，智能精装修效果图待补充',
++        subtitle: '先看您家现状，精装效果图另行单独出图',
 +        body: '左边是您上传的真实户型平面图；智能精装修效果图还没生成，所以右侧暂时沿用原图，不作效果承诺。每一台设备具体装在哪、装多少台，设备清单里逐条列明。',
 +        quote: '先把现状看清，再谈效果',
 +        narration: '这一页放的是您家的户型原图。智能精装修的效果图我们还没出，先不做效果承诺；这一轮先把户型、点位与设备清单对清楚，效果图出来后再补上看。',
@@ -910,18 +962,21 @@ index c180573..803bd12 100644
        typeLabel: '户型改造前后对照',
        heading: '户型改造前后对照',
 diff --git a/apps/web/src/lib/planHtml.ts b/apps/web/src/lib/planHtml.ts
-index e9f0166..fdec1f8 100644
+index e9f0166..e9e2512 100644
 --- a/apps/web/src/lib/planHtml.ts
 +++ b/apps/web/src/lib/planHtml.ts
-@@ -1,4 +1,6 @@
+@@ -1,6 +1,9 @@
 -import { PAGE_TYPE_LABEL, resolvePageImage, type PlanPage } from '../data/planThemes';
 +import { PAGE_TYPE_LABEL, planTheme, resolvePageImage, type PlanPage, type PlanTheme } from '../data/planThemes';
 +import { COMPARE_LEFT_LABEL } from '../data/planTemplates';
 +import { POINT_ROWS_PER_PAGE, QUOTE_ROWS_PER_PAGE, floorplanListPageNo, quoteListPageNo, type QuoteSummary } from './planPages';
  import { demoLightingFilter, demoStageIndex, type PlanDemoLighting } from './planDemo';
  import { escapeHtml } from './htmlEscape';
++import { customerPage } from './planSanitize';
  
-@@ -57,10 +59,48 @@ export interface PlanHtmlInput {
+ // 转义实现放在 lib/htmlEscape.ts（与 Word 导出共用一份），
+ // 这里保留同名导出：check-plan-html 的回归脚本直接从 planHtml 取用。
+@@ -57,10 +60,48 @@ export interface PlanHtmlInput {
    images?: Record<string, string>;
    demo?: PlanHtmlDemo | null;
    videos?: PlanHtmlVideo[];
@@ -970,7 +1025,7 @@ index e9f0166..fdec1f8 100644
  export interface PlanHtmlResult {
    html: string;
    bytes: number;
-@@ -152,6 +192,134 @@ function demoSlideHtml(demo: PlanHtmlDemo, indexNo: number, allow: Set<string>):
+@@ -152,6 +193,134 @@ function demoSlideHtml(demo: PlanHtmlDemo, indexNo: number, allow: Set<string>):
    return { html, used };
  }
  
@@ -1105,7 +1160,7 @@ index e9f0166..fdec1f8 100644
  /** 单页 HTML：文字全部转义，配图只在有 data URL 时出现 */
  function pageSlideHtml(page: PlanPage, indexNo: number, img: string | null): string {
    const bullets = page.bullets
-@@ -177,7 +345,11 @@ function pageSlideHtml(page: PlanPage, indexNo: number, img: string | null): str
+@@ -177,7 +346,11 @@ function pageSlideHtml(page: PlanPage, indexNo: number, img: string | null): str
  const STYLE = `
  :root{color-scheme:light}
  *{box-sizing:border-box}
@@ -1118,7 +1173,7 @@ index e9f0166..fdec1f8 100644
  /* 演示台与在线分享页同一套比例规则（1.5.4）：
     宽度先由「可用高度 × 16:9」反推、再与可用宽度取小，宽屏随之放大；
     原来固定 max-width:1120，2560 上只占 44%，两边全是黑边。
-@@ -185,45 +357,91 @@ body{margin:0;background:#0b0c0e;color:#1f1f1f;font-family:-apple-system,BlinkMa
+@@ -185,45 +358,91 @@ body{margin:0;background:#0b0c0e;color:#1f1f1f;font-family:-apple-system,BlinkMa
     字号跟着画布走（cqw = 画布宽度的百分比）：只放大画布不放大字号，
     2560 上就是「一张大海报配 15px 小字」，和分享页（PlanSlide 用 cqw）对不上。 */
  .deck{container-type:inline-size;width:calc(100% - 32px);width:min(calc(100% - 32px),calc((100dvh - 96px) * 16 / 9));margin:0 auto;padding:20px 0 96px}
@@ -1226,13 +1281,14 @@ index e9f0166..fdec1f8 100644
  /**
   * 演示层与页面层拼装前的「图片预算」：按优先级保留。
   *
-@@ -233,14 +451,39 @@ footer{margin-top:18px;color:#8A786A;font-size:clamp(11px,.9cqw,18px)}
+@@ -233,14 +452,43 @@ footer{margin-top:18px;color:#8A786A;font-size:clamp(11px,.9cqw,18px)}
  function buildOnce(input: PlanHtmlInput, allow: Set<string>, notices: string[]): { html: string; imageCount: number } {
    const pages = input.pages;
    const demoIndex = input.demo ? demoStageIndex(pages) : -1;
 +  const catLabel = input.categoryLabel ?? ((k: string) => k);
    const slides: string[] = [];
    let imageCount = 0;
+-  pages.forEach((page, i) => {
 +  /**
 +   * 户型页的两张图（compare）与主图各自独立预算：
 +   * 图被丢掉时不画图，但页与清单一条不少 —— 与页面配图的降级口径一致。
@@ -1243,7 +1299,11 @@ index e9f0166..fdec1f8 100644
 +    imageCount += 1;
 +    return data;
 +  };
-   pages.forEach((page, i) => {
++  pages.forEach((rawPage, i) => {
++    // 客户可见出口净化：离线件是**单独发给客户**的文件，比页面更要紧。
++    // 页序来自 deliverPages 时这里已是净化后的值（幂等），直接调 buildPlanHtml
++    // 的调用方（门禁 / 单页调试）也不会把「待客户确认」带出去。
++    const page = customerPage(rawPage);
      if (i === demoIndex && input.demo) {
        const d = demoSlideHtml(input.demo, i, allow);
        imageCount += d.used.length;
@@ -1266,7 +1326,7 @@ index e9f0166..fdec1f8 100644
      const raw = pageImageUrl(page);
      const data = raw ? safeDataUrl(input.images?.[raw]) : null;
      const keep = data && allow.has(`page-${i}`);
-@@ -289,7 +532,8 @@ function buildOnce(input: PlanHtmlInput, allow: Set<string>, notices: string[]):
+@@ -289,7 +537,8 @@ function buildOnce(input: PlanHtmlInput, allow: Set<string>, notices: string[]):
      '<meta name="viewport" content="width=device-width,initial-scale=1">',
      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: blob:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'">',
      `<title>${escapeHtml(title)} · 离线方案</title>`,
@@ -1276,7 +1336,7 @@ index e9f0166..fdec1f8 100644
      '</head>',
      '<body>',
      '<div class="deck">',
-@@ -450,11 +694,22 @@ export function buildPlanHtml(input: PlanHtmlInput): PlanHtmlResult {
+@@ -450,11 +699,22 @@ export function buildPlanHtml(input: PlanHtmlInput): PlanHtmlResult {
    let videoCoverCount = 0;
  
    input.pages.forEach((page, i) => {
@@ -1299,7 +1359,7 @@ index e9f0166..fdec1f8 100644
    input.demo?.zones.forEach((z, zi) => {
      z.modes.forEach((m, mi) => {
        if (safeDataUrl(m.imageDataUrl)) allow.add(`${zi}-${mi}`);
-@@ -466,7 +721,8 @@ export function buildPlanHtml(input: PlanHtmlInput): PlanHtmlResult {
+@@ -466,7 +726,8 @@ export function buildPlanHtml(input: PlanHtmlInput): PlanHtmlResult {
    let result = buildOnce(input, allow, notices);
    let bytes = byteLen(result.html);
  
@@ -1309,7 +1369,7 @@ index e9f0166..fdec1f8 100644
    const dropQueue: { key: string; label: string }[] = [];
    for (let vi = videoCoverCount - 1; vi >= 0; vi -= 1) dropQueue.push({ key: `video-${vi}`, label: '视频封面' });
    for (let zi = (input.demo?.zones.length ?? 0) - 1; zi >= 0; zi -= 1) {
-@@ -474,6 +730,9 @@ export function buildPlanHtml(input: PlanHtmlInput): PlanHtmlResult {
+@@ -474,6 +735,9 @@ export function buildPlanHtml(input: PlanHtmlInput): PlanHtmlResult {
      for (let mi = (zone?.modes.length ?? 0) - 1; mi >= 0; mi -= 1) dropQueue.push({ key: `${zi}-${mi}`, label: `「${zone?.name ?? ''}」的模式图` });
    }
    for (let pi = input.pages.length - 1; pi >= 0; pi -= 1) dropQueue.push({ key: `page-${pi}`, label: `第 ${pi + 1} 页配图` });
@@ -1413,10 +1473,18 @@ index a122427..ef98b84 100644
    downloadBlob(new Blob([result.html], { type: 'text/html;charset=utf-8' }), opts.fileName);
    return { bytes: result.bytes, notices: result.notices };
 diff --git a/apps/web/src/lib/planPages.ts b/apps/web/src/lib/planPages.ts
-index 1468003..56899c9 100644
+index 1468003..deb3770 100644
 --- a/apps/web/src/lib/planPages.ts
 +++ b/apps/web/src/lib/planPages.ts
-@@ -27,6 +27,7 @@ export function withFloorplanPage(
+@@ -13,6 +13,7 @@
+  */
+ import type { PlanPage } from '../data/planThemes';
+ import { floorplanTemplate, markerTemplate, floorplanPageCopy, type FloorplanTemplate } from '../data/planTemplates';
++import { customerPage } from './planSanitize';
+ 
+ /**
+  * 有户型图才插页：没上传素材却多一页空白，客户只会当成没做完。
+@@ -27,6 +28,7 @@ export function withFloorplanPage(
    pages: PlanPage[],
    hasFloorplan: boolean,
    tpl: FloorplanTemplate = 'annotated',
@@ -1424,7 +1492,7 @@ index 1468003..56899c9 100644
  ): { pages: PlanPage[]; syntheticAt: number; virtualAt: number[] } {
    const ok = hasFloorplan && !pages.some((p) => p.type === 'floorplan');
    if (!ok) return { pages, syntheticAt: -1, virtualAt: [] };
-@@ -36,7 +37,7 @@ export function withFloorplanPage(
+@@ -36,7 +38,7 @@ export function withFloorplanPage(
    // syntheticAt 却是 3 —— 索引与实际位置对不上。
    const idx = at < 0 ? Math.min(3, pages.length) : at + 1;
    const next = [...pages];
@@ -1433,7 +1501,7 @@ index 1468003..56899c9 100644
    return { pages: next, syntheticAt: idx, virtualAt: [idx] };
  }
  
-@@ -193,10 +194,11 @@ export function withQuotePages(
+@@ -193,10 +195,11 @@ export function withQuotePages(
    const need = quotePageCount(summary?.items.length ?? 0);
    if (!need) return { pages, insertedAt: [] };
    // 已有报价页够数就不再插 —— 否则把已算好的页序再喂回来会多出报价页。
@@ -1449,8 +1517,25 @@ index 1468003..56899c9 100644
    if (have >= need) return { pages, insertedAt: [] };
    // 插在预算页之前；没有预算页（少见）就放末尾
    const budgetAt = pages.findIndex((p) => p.type === 'budget');
-@@ -273,6 +275,8 @@ export function deliverPages(plan: DeliveryPlanLike): { pages: PlanPage[]; virtu
-     plan.pages,
+@@ -269,10 +272,24 @@ export function deliverPointCount(plan: PointCountLike): number {
+  * 前端编辑时要用它把视图下标映射回真实页下标。
+  */
+ export function deliverPages(plan: DeliveryPlanLike): { pages: PlanPage[]; virtualAt: number[] } {
++  /**
++   * 客户版净化在**页序源头**做一次，四端一起干净。
++   *
++   * 为什么放在这里而不是各出口各调：工作台预览、分享页、离线 HTML、PPTX
++   * 都从 `deliverPages` 拿页；只在渲染组件里净化，就会漏掉不走组件的出口 ——
++   * 1.7.15 实测离线 HTML 与 PPTX 仍在直接渲染 `page.body/subtitle/quote` 原文
++   * （「待客户确认：…」照样进了客户拿到的文件）。
++   * 这里净化的是**模型产出的真实页**；后面插入的户型页 / 报价页是我们自己的
++   * 固定文案，不参与净化（否则「待补充」这类正当措辞会被误删）。
++   * 渲染组件仍保留一次 `customerPage`，对非本函数来源的页（如单页调试）兜底。
++   */
++  const sourcePages = (plan.pages ?? []).map((p) => customerPage(p));
+   const fp = withFloorplanPage(
+-    plan.pages,
++    sourcePages,
      Boolean(plan.floorplanUrl || plan.renderedFloorplanUrl),
      floorplanTemplate(plan.floorplanTemplate),
 +    // 有没有 AI 精装修效果图决定 compare 的文案口径（有渲染图才敢说「右边是效果参考」）
@@ -1659,7 +1744,7 @@ index 54c6d95..74ca003 100644
    const stages = parseStages(p.bullets);
    if (stages) {
 diff --git a/apps/web/src/lib/planSanitize.ts b/apps/web/src/lib/planSanitize.ts
-index 4e4a45f..da1b151 100644
+index 4e4a45f..caabdc7 100644
 --- a/apps/web/src/lib/planSanitize.ts
 +++ b/apps/web/src/lib/planSanitize.ts
 @@ -15,6 +15,8 @@
@@ -1671,7 +1756,21 @@ index 4e4a45f..da1b151 100644
  /** 行级待办语句 */
  const CUSTOMER_PENDING = new RegExp(
    // 「待确认」「待客户补充」「待现场核实」等
-@@ -101,3 +103,30 @@ export function sanitizeForCustomer(value: unknown, keepStructural = false): San
+@@ -36,8 +38,12 @@ const CUSTOMER_PENDING = new RegExp(
+   // 「本页无待办事项，全部内容已确认」是结论，不是待办。
+   // 否定保护只看紧邻一个字符，所以「无 / 没有 / 不含」要各写一次；
+   // 与 apps/api/src/plans/plan-preflight.service.ts 的 PENDING 判据保持同一口径。
+-  + '|(?<!无)(?<!没有)(?<!不含)(?:资料缺口|待办事项)'
++  + '|(?<!无)(?<!没有)(?<!不含)(?:资料缺口|待办)'
+   + '|(?<!无)(?<!没有)TBD'
++  // 内部工作标记：1.7.15 补。裸「内部」不能一律删 ——
++  // 「柜体内部照明」「室内部分」都是正当的智能家居措辞；只认内部**标记**（带冒号或以备注/核对开头）。
++  + '|内部(?:备注|核对|说明|沟通|记录)|^内部[:：]'
++  + '|草稿'
+   + '|TODO|XXX',
+   'i',
+ );
+@@ -101,3 +107,30 @@ export function sanitizeForCustomer(value: unknown, keepStructural = false): San
  export function customerText(value: unknown): string {
    return sanitizeForCustomer(value).text;
  }
@@ -1955,7 +2054,7 @@ index 34d14f4..a5ddf28 100644
  | 交付件可复现 | 干净克隆 `pnpm install --frozen-lockfile` 成功，十条闸门全绿 |
  | 桌面端自证 | 打包产物能起库、迁移、种子、登录（`verify:runtime`） |
 diff --git "a/docs/usage/\344\275\277\347\224\250\346\214\207\345\215\227.md" "b/docs/usage/\344\275\277\347\224\250\346\214\207\345\215\227.md"
-index 7e41d93..3e43f72 100644
+index 7e41d93..5f022a4 100644
 --- "a/docs/usage/\344\275\277\347\224\250\346\214\207\345\215\227.md"
 +++ "b/docs/usage/\344\275\277\347\224\250\346\214\207\345\215\227.md"
 @@ -1,11 +1,12 @@
@@ -1972,7 +2071,7 @@ index 7e41d93..3e43f72 100644
  接口与数据模型见 [架构与实现说明](../development/架构与实现说明.md)，
  版本变更见 [CHANGELOG](../../CHANGELOG.md)。
  
-@@ -286,3 +287,38 @@ UPLOADS_DIR=/srv/smarthome/uploads pnpm ops:backup
+@@ -286,3 +287,42 @@ UPLOADS_DIR=/srv/smarthome/uploads pnpm ops:backup
  - **桌面端**：当前**没有 OTA 自动更新**（`electron-updater` 未接入）。升级方式是下载新版安装包
    覆盖安装；数据在用户数据目录（`userData`）里，覆盖安装不影响。
  - 升级前先跑一次 `pnpm ops:backup`，并保留上一版安装包 / 镜像 ID 作为回退点。
@@ -2006,6 +2105,10 @@ index 7e41d93..3e43f72 100644
 +**设备名称 / 房间 / 品类**浮层，再点一次收起。热区位置按图片实际矩形换算，与徽章严格对齐。
 +
 +### 11.4 离线 HTML 与 PDF
++
++- 客户可见文案在**页序源头**（`deliverPages`）统一净化一次：工作台预览、分享页、
++  离线 HTML、PPTX 四处都不会出现「待客户确认 / 内部：/ 草稿 / 待办」这类内部话术；
++  被剔除的句子门店在逐页审稿里仍看得到，交付件里不会带出去。
 +
 +- 离线件跟随方案主题（11 套主题导出色互不相同），含户型合成图、编号清单、报价明细表；
 +  超出 8MB 预算时按优先级丢图并在文件顶部写「交付说明」，**页数一条不少**。

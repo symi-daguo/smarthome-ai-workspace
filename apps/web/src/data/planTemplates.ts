@@ -162,7 +162,7 @@ export function floorplanPageCopy(tpl: FloorplanTemplate, hasRender = true): Flo
       return {
         typeLabel: '户型改造前后对照',
         heading: '户型改造前后对照',
-        subtitle: '先看您家现状，智能精装修效果图待补充',
+        subtitle: '先看您家现状，精装效果图另行单独出图',
         body: '左边是您上传的真实户型平面图；智能精装修效果图还没生成，所以右侧暂时沿用原图，不作效果承诺。每一台设备具体装在哪、装多少台，设备清单里逐条列明。',
         quote: '先把现状看清，再谈效果',
         narration: '这一页放的是您家的户型原图。智能精装修的效果图我们还没出，先不做效果承诺；这一轮先把户型、点位与设备清单对清楚，效果图出来后再补上看。',

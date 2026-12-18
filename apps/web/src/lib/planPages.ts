@@ -13,6 +13,7 @@
  */
 import type { PlanPage } from '../data/planThemes';
 import { floorplanTemplate, markerTemplate, floorplanPageCopy, type FloorplanTemplate } from '../data/planTemplates';
+import { customerPage } from './planSanitize';
 
 /**
  * 有户型图才插页：没上传素材却多一页空白，客户只会当成没做完。
@@ -271,8 +272,20 @@ export function deliverPointCount(plan: PointCountLike): number {
  * 前端编辑时要用它把视图下标映射回真实页下标。
  */
 export function deliverPages(plan: DeliveryPlanLike): { pages: PlanPage[]; virtualAt: number[] } {
+  /**
+   * 客户版净化在**页序源头**做一次，四端一起干净。
+   *
+   * 为什么放在这里而不是各出口各调：工作台预览、分享页、离线 HTML、PPTX
+   * 都从 `deliverPages` 拿页；只在渲染组件里净化，就会漏掉不走组件的出口 ——
+   * 1.7.15 实测离线 HTML 与 PPTX 仍在直接渲染 `page.body/subtitle/quote` 原文
+   * （「待客户确认：…」照样进了客户拿到的文件）。
+   * 这里净化的是**模型产出的真实页**；后面插入的户型页 / 报价页是我们自己的
+   * 固定文案，不参与净化（否则「待补充」这类正当措辞会被误删）。
+   * 渲染组件仍保留一次 `customerPage`，对非本函数来源的页（如单页调试）兜底。
+   */
+  const sourcePages = (plan.pages ?? []).map((p) => customerPage(p));
   const fp = withFloorplanPage(
-    plan.pages,
+    sourcePages,
     Boolean(plan.floorplanUrl || plan.renderedFloorplanUrl),
     floorplanTemplate(plan.floorplanTemplate),
     // 有没有 AI 精装修效果图决定 compare 的文案口径（有渲染图才敢说「右边是效果参考」）

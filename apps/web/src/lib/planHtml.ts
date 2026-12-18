@@ -3,6 +3,7 @@ import { COMPARE_LEFT_LABEL } from '../data/planTemplates';
 import { POINT_ROWS_PER_PAGE, QUOTE_ROWS_PER_PAGE, floorplanListPageNo, quoteListPageNo, type QuoteSummary } from './planPages';
 import { demoLightingFilter, demoStageIndex, type PlanDemoLighting } from './planDemo';
 import { escapeHtml } from './htmlEscape';
+import { customerPage } from './planSanitize';
 
 // 转义实现放在 lib/htmlEscape.ts（与 Word 导出共用一份），
 // 这里保留同名导出：check-plan-html 的回归脚本直接从 planHtml 取用。
@@ -464,7 +465,11 @@ function buildOnce(input: PlanHtmlInput, allow: Set<string>, notices: string[]):
     imageCount += 1;
     return data;
   };
-  pages.forEach((page, i) => {
+  pages.forEach((rawPage, i) => {
+    // 客户可见出口净化：离线件是**单独发给客户**的文件，比页面更要紧。
+    // 页序来自 deliverPages 时这里已是净化后的值（幂等），直接调 buildPlanHtml
+    // 的调用方（门禁 / 单页调试）也不会把「待客户确认」带出去。
+    const page = customerPage(rawPage);
     if (i === demoIndex && input.demo) {
       const d = demoSlideHtml(input.demo, i, allow);
       imageCount += d.used.length;
