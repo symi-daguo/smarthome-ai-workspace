@@ -1,2 +1,3 @@
 -- Enable pgvector extension for future knowledge base (S4)
-CREATE EXTENSION IF NOT EXISTS vector;
+-- 本地联调临时注释：内嵌 PG 无 pgvector 扩展（联调后还原，勿提交）
+-- CREATE EXTENSION IF NOT EXISTS vector;

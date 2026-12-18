@@ -25,6 +25,7 @@ import { manifestRouteKeys, destructiveOps, MANIFEST, OP_PERMISSIONS, OP_ANY_PER
 import { pickImageSize } from '../src/plans/plans.service.js';
 import { probeImageSize } from '../src/common/image-size.js';
 import { buildSkeleton } from '../src/plans/plans.service.js';
+import { wgs84ToGcj02 } from '../src/map/coordinates.js';
 import { PERMISSIONS, WRITE_IMPLIES_READ } from '../src/rbac/permissions.js';
 import { migrateUploadPrefix } from '../src/media/migrate-upload-prefix.js';
 import {
@@ -9966,6 +9967,121 @@ async function main(): Promise<void> {
         (await request(base, '/api/customers', viewerAuth)).status === 200 && viewerWrites.every((r) => r.status === 403),
         `writeCodes=${viewerWrites.map((r) => r.status).join(',')}`,
       );
+
+      // —— 客户地图坐标（1.7.13）：写入 / 坐标系换算 / 越界 / 权限 / 跨租户 / 批量导入 / 计数 ——
+      {
+        const WGS_LNG = 121.4737;
+        const WGS_LAT = 31.2304;
+        const locationPath = `/api/customers/${gateCustomer.id}/houses/${gateHouse.id}/location`;
+
+        const putOk = await request<{ houseId: string; longitude: number; latitude: number; locationSource: string; locationUpdatedAt: string }>(
+          base, locationPath, { ...authA, method: 'PUT', body: JSON.stringify({ longitude: WGS_LNG, latitude: WGS_LAT }) },
+        );
+        check(
+          '写房屋坐标 200，返回落库后的 WGS84 与更新时间',
+          putOk.status === 200 && putOk.body.houseId === gateHouse.id
+          && Math.abs(putOk.body.longitude - WGS_LNG) < 1e-9 && Math.abs(putOk.body.latitude - WGS_LAT) < 1e-9
+          && putOk.body.locationSource === 'manual' && Boolean(putOk.body.locationUpdatedAt),
+          `status=${putOk.status} body=${JSON.stringify(putOk.body).slice(0, 200)}`,
+        );
+
+        const mapList = await request<{
+          items: { houseId: string; customerId: string; longitude: number; latitude: number; projectId: string | null }[];
+          located: number; unlocated: number; total: number;
+        }>(base, '/api/map/customers', authA);
+        const mapped = mapList.body.items?.find((i) => i.houseId === gateHouse.id);
+        check(
+          '地图列表返回有坐标的房屋；located === items.length 且 total = located + unlocated',
+          mapList.status === 200 && Boolean(mapped) && mapped?.customerId === gateCustomer.id
+          && mapped?.projectId === gateProject.id
+          && mapList.body.located === mapList.body.items.length
+          && mapList.body.total === mapList.body.located + mapList.body.unlocated,
+          `status=${mapList.status} located=${mapList.body?.located} unlocated=${mapList.body?.unlocated} items=${mapList.body?.items?.length}`,
+        );
+
+        const badCoord = await request(base, locationPath, {
+          ...authA, method: 'PUT', body: JSON.stringify({ longitude: 200, latitude: 31 }),
+        });
+        check('经纬度越界 400（不静默落库）', badCoord.status === 400, `status=${badCoord.status}`);
+
+        const viewerMap = await request(base, '/api/map/customers', viewerAuth);
+        const viewerPut = await request(base, locationPath, {
+          ...viewerAuth, method: 'PUT', body: JSON.stringify({ longitude: WGS_LNG, latitude: WGS_LAT }),
+        });
+        check(
+          '只读成员能看地图（200）但不能写坐标（403）',
+          viewerMap.status === 200 && viewerPut.status === 403,
+          `map=${viewerMap.status} put=${viewerPut.status}`,
+        );
+
+        const crossPut = await request(base, locationPath, {
+          ...authB, method: 'PUT', body: JSON.stringify({ longitude: WGS_LNG, latitude: WGS_LAT }),
+        });
+        const crossDel = await request(base, locationPath, { ...authB, method: 'DELETE' });
+        check(
+          '跨租户写 / 清坐标一律 404（与不存在同结果）',
+          crossPut.status === 404 && crossDel.status === 404,
+          `put=${crossPut.status} delete=${crossDel.status}`,
+        );
+
+        // 用生产换算函数把 WGS84 转成 GCJ02 再写回：往返误差必须 < 1e-5 度（约 1 米）
+        const gcj = wgs84ToGcj02(WGS_LNG, WGS_LAT);
+        const putGcj = await request<{ longitude: number; latitude: number }>(base, locationPath, {
+          ...authA, method: 'PUT', body: JSON.stringify({ longitude: gcj.longitude, latitude: gcj.latitude, coordinateSystem: 'GCJ02' }),
+        });
+        check(
+          'GCJ02 输入换算回 WGS84（往返误差 < 1e-5 度）',
+          putGcj.status === 200
+          && Math.abs(putGcj.body.longitude - WGS_LNG) < 1e-5 && Math.abs(putGcj.body.latitude - WGS_LAT) < 1e-5,
+          `status=${putGcj.status} lng=${putGcj.body?.longitude} lat=${putGcj.body?.latitude}`,
+        );
+
+        // 批量导入：2 行有效 + 1 行越界 + 1 行房屋不存在 → 部分成功，失败行不影响成功行
+        const importedGcj = wgs84ToGcj02(121.5, 31.2);
+        const imported = await request<{
+          total: number; successCount: number; failedCount: number;
+          success: { houseId: string; longitude: number }[];
+          failed: { houseId: string | null; message: string }[];
+        }>(base, '/api/map/customers/import', {
+          ...authA,
+          method: 'POST',
+          body: JSON.stringify({
+            rows: [
+              { houseId: house2.body.id, longitude: 121.5, latitude: 31.2, coordinateSystem: 'WGS84' },
+              { houseId: gateHouse.id, longitude: importedGcj.longitude, latitude: importedGcj.latitude, coordinateSystem: 'GCJ02' },
+              { houseId: house2.body.id, longitude: 999, latitude: 31.2 },
+              { houseId: '00000000-0000-0000-0000-000000000000', longitude: 121.5, latitude: 31.2 },
+            ],
+          }),
+        });
+        check(
+          '批量导入部分成功：2 行写入、2 行进 failed 明细（单行失败不影响其他行）',
+          imported.status === 201 && imported.body.total === 4
+          && imported.body.successCount === 2 && imported.body.failedCount === 2
+          && imported.body.success.length === 2 && imported.body.failed.length === 2
+          && imported.body.failed.some((f) => f.houseId === '00000000-0000-0000-0000-000000000000'),
+          `status=${imported.status} success=${imported.body?.successCount} failed=${imported.body?.failedCount} detail=${JSON.stringify(imported.body?.failed ?? []).slice(0, 200)}`,
+        );
+        const importedHouse = await prisma.customerHouse.findUnique({
+          where: { id: house2.body.id },
+          select: { longitude: true, latitude: true, locationSource: true },
+        });
+        check(
+          '导入落库统一为 WGS84，来源标 import',
+          importedHouse?.locationSource === 'import'
+          && Math.abs((importedHouse?.longitude ?? 0) - 121.5) < 1e-9
+          && Math.abs((importedHouse?.latitude ?? 0) - 31.2) < 1e-9,
+          JSON.stringify(importedHouse),
+        );
+
+        const delLoc = await request(base, locationPath, { ...authA, method: 'DELETE' });
+        const afterDel = await request<{ items: { houseId: string }[] }>(base, '/api/map/customers', authA);
+        check(
+          '清空坐标后地图列表不再包含该房屋',
+          delLoc.status === 200 && !afterDel.body.items.some((i) => i.houseId === gateHouse.id),
+          `status=${delLoc.status} remain=${afterDel.body?.items?.length}`,
+        );
+      }
     }
 
 

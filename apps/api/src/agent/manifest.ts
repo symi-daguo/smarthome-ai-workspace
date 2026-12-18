@@ -172,6 +172,12 @@ export const OP_PERMISSIONS: Record<string, string[]> = {
   'PATCH /api/customers/{id}': ['order:write'],
   'POST /api/customers/{id}/houses': ['order:write'],
   'PATCH /api/customers/{id}/houses/{houseId}': ['order:write'],
+  // 客户地图（1.7.13）：坐标写入 / 清空 / 批量导入是写，地图列表是读。
+  // 路径参数名与控制器一致（customerId / houseId），漂移门禁按 normalize 后的路径逐条比对。
+  'PUT /api/customers/{customerId}/houses/{houseId}/location': ['order:write'],
+  'DELETE /api/customers/{customerId}/houses/{houseId}/location': ['order:write'],
+  'GET /api/map/customers': ['order:read'],
+  'POST /api/map/customers/import': ['order:write'],
   'POST /api/projects': ['order:write'],
 
   'GET /api/plans': ['content:read'],
@@ -534,6 +540,7 @@ export const MANIFEST: ManifestGroup[] = [
     name: '客户与项目',
     about: '客户档案 → 房屋 → 项目的目录、11 节点阶段准入，以及交付链记录（水电点位 / 采购 / 安装调试 / 验收 / 售后）。'
       + '客户 / 房屋 / 项目可直接建档（1.7.9，手机号在本租户内唯一，重复 409）；接单带手机号时自动建档并复用同一客户与项目。'
+      + '房屋可写入 WGS84 坐标并批量导入，地图列表按坐标取数（1.7.13）。'
       + '阶段由记录实时算出，不靠人工标记；交付记录只增改、不物理删除。',
     ops: [
       { m: 'GET', p: '/api/customers', d: '客户目录（分页 + 关键字）：带房屋与项目摘要，关键字同时匹配姓名/手机号/小区', risk: R, q: { q: '关键字', limit: '1-100，默认 20', offset: '从 0 开始' } },
@@ -542,6 +549,10 @@ export const MANIFEST: ManifestGroup[] = [
       { m: 'PATCH', p: '/api/customers/{id}', d: '改客户档案（姓名 / 手机 / 小区 / 地址 / 城市 / 备注）；改成已存在的手机号同样 409，不静默覆盖另一位客户', risk: W },
       { m: 'POST', p: '/api/customers/{id}/houses', d: '给客户加一套房屋（小区 / 楼栋房号 / 面积 / 户型 / 备注）', risk: W, q: { community: '小区', address: '地址', area: '面积（自由文本）', houseType: '户型', layout: '{ bedrooms, livingRooms, bathrooms… }' } },
       { m: 'PATCH', p: '/api/customers/{id}/houses/{houseId}', d: '改房屋信息；房屋必须属于该客户，否则 404 CUSTOMER_HOUSE_NOT_FOUND', risk: W },
+      { m: 'PUT', p: '/api/customers/{customerId}/houses/{houseId}/location', d: '★ 写入房屋 WGS84 坐标；coordinateSystem 支持 WGS84/GCJ02/BD09，服务端统一换算成 WGS84 落库；经纬度越界 400', risk: W, q: { longitude: '-180 ~ 180', latitude: '-90 ~ 90', coordinateSystem: 'WGS84|GCJ02|BD09，默认 WGS84' } },
+      { m: 'DELETE', p: '/api/customers/{customerId}/houses/{houseId}/location', d: '清空房屋坐标（经纬度与来源一起置空）', risk: D },
+      { m: 'GET', p: '/api/map/customers', d: '★ 客户地图列表：有坐标的房屋（客户 / 电话 / 小区 / 地址 / 坐标 / 项目 / 阶段 / 下一步）与 located、unlocated 计数；可按 ownerId、stage 筛选', risk: R, q: { ownerId: '选填，项目交付负责人', stage: '选填：intake|invite|visit|design|deal|engineering|acceptance|aftercare' } },
+      { m: 'POST', p: '/api/map/customers/import', d: '批量导入坐标：rows[] 逐行校验，单行失败只进 failed 明细、不影响其他行；返回 success / failed 与计数', risk: W, q: { rows: '[{ houseId, longitude, latitude, coordinateSystem? }]，单次最多 500 行' } },
       { m: 'POST', p: '/api/projects', d: '★ 给客户（可选再指定一套房屋）建项目。同一客户 + 同一房屋下重名返回 409 PROJECT_NAME_EXISTS；返回整行', risk: W, q: { customerId: '必填，本租户客户 id', customerHouseId: '选填，必须属于该客户', name: '必填，项目名称', type: '选填，住宅 / 别墅 / 商业…', remark: '选填' } },
       { m: 'GET', p: '/api/projects/{id}', d: '项目详情：客户 / 房屋 / 阶段 / 下一步（阶段由数据算出，不是人工标记）', risk: R },
       { m: 'GET', p: '/api/projects/{id}/completion-status', d: '★ 11 个节点的准入结果（valid + 人话 reason）：档案/方案/邀约/成交/交付准备/水电交底/采购/安装/调试/验收/售后', risk: R },
