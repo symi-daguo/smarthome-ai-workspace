@@ -3,7 +3,7 @@ import { catMeta } from '../lib/pointOverlay';
 import { PAGE_TYPE_LABEL, imgFilter, imgPosition, resolvePageImage, type PlanPage, type PlanTheme } from '../data/planThemes';
 import { floorplanImages, floorplanPageCopy, floorplanTemplate, COMPARE_LEFT_LABEL } from '../data/planTemplates';
 import { POINT_ROWS_PER_PAGE, QUOTE_ROWS_PER_PAGE, deliverPointCount } from '../lib/planPages';
-import { customerText } from '../lib/planSanitize';
+import { customerPage } from '../lib/planSanitize';
 import { useFloorplanVisual, type SlidePlan } from './PlanSlide';
 
 /**
@@ -36,12 +36,10 @@ export function PlanSlideStack({
   listNo?: number;
   quoteNo?: number;
 }): ReactNode {
-  // 与 PlanSlide 同一处净化：客户可见出口只在这里过一次
-  const page = useMemo<PlanPage>(() => ({
-    ...raw,
-    heading: customerText(raw.heading) || raw.heading,
-    body: customerText(raw.body) || raw.body,
-  }), [raw]);
+  // 与 16:9 版本**同一个函数**（lib/planSanitize.customerPage）：五个可见字段一起净化。
+  // 此前这里只净了 heading / body，subtitle / quote / bullets 里的
+  // 「待客户确认：…」会照样显示在客户手机上 —— 同一页在两个出口两份口径。
+  const page = useMemo<PlanPage>(() => customerPage(raw), [raw]);
 
   const images = floorplanImages(plan);
   const visual = useFloorplanVisual(plan);

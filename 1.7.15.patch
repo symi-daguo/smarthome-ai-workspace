@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 20deceb..384647e 100644
+index 20deceb..15258a8 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -2,6 +2,67 @@
+@@ -2,6 +2,76 @@
  
  本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
  
@@ -38,6 +38,8 @@ index 20deceb..384647e 100644
 +  与整包合计，分页规则同 `QUOTE_ROWS_PER_PAGE`。此前离线件的报价页只有标题和一张餐桌照。
 +- 户型图 / 对照图 / 页面配图都进体积预算的丢弃队列（户型图排在最后，最不该丢），
 +  丢图时写入「交付说明」，页数一条不少。
++- 报价页计数修正：`withQuotePages` 的「已有几页」原写成 `n + (p.type === 'quote' ? 1 : n)`，
++  非报价页会把 `n` 翻倍（1→2、2→4），一旦报价页超过一页就会误判「已经够了」而少插续页。
 +
 +#### 客户侧：手机能读、点位能点、静态页能放映
 +
@@ -46,6 +48,10 @@ index 20deceb..384647e 100644
 +- **390 竖屏改纵向卡片**（新 `components/PlanSlideStack.tsx`）：16:9 画布在 390 上只有
 +  358×201、标题被 `clamp` 压到 8px。窄屏（<576）改为「图在上、文在下」的长卡片，
 +  正文 15px、标题 21px、要点 14px；分享页与放映器共用同一份。
++- **客户版净化收成一份**（`lib/planSanitize.customerPage`）：16:9 画布与窄屏卡片原来
++  各写一遍，窄屏那版只净 `heading` / `body` —— 实测「待客户确认：…」在手机上照常显示，
++  桌面分享页却已剔除。现在两边同调一个函数，五个可见字段一起净化；
++  另外「整句都是待办」时副标题 / 正文 / 引言不再回落成原文（只有标题回落，避免标题消失）。
 +- **客户侧点位热区 + 浮层**：户型页（annotated + 编号模版）在合成图上叠透明热区，
 +  点中弹出名称 / 房间 / 品类。坐标按**实测**图片矩形（contain）换算，
 +  不直接用百分比铺容器 —— 否则 `object-fit` 一裁，点位就会偏离实际位置。
@@ -56,6 +62,9 @@ index 20deceb..384647e 100644
 +  正文却仍称「右边是效果参考」；现在右栏回落客户原图并带「暂无」标签，与分享页一致。
 +  `floorplanPageCopy(tpl, hasRender)` 新增无效果图版文案（「效果图待补充，不作效果承诺」），
 +  由 `deliverPages` 按 `renderedFloorplanUrl` 自动选择。
++- **取图不再因 mimeType 为空丢图**：`imgData` 的格式判定顺序改为「响应头 → 文件头
++  （PNG/JPEG/GIF/WebP 魔数）→ 扩展名」。素材库里有 mimeType 为空的老数据，
++  原先 `blob.type` 一旦不是 `image/*` 就整张丢掉，客户拿到的 PPTX 少一张图且只有一行日志。
 +- **长文案自适应**：PPTX 正文文本框统一 `fit: 'shrink'`（11 处）。此前 188 字正文排到
 +  约 1.9in，越出 1.35in 文本框，靠下方留白兜住 —— 客户改一个字触发重排就会压到卡片。
 +- **PDF 中文字体与提示**：打印视图显式点名 `Noto Sans SC` / 思源黑体 / 苹方 / 雅黑，
@@ -63,9 +72,9 @@ index 20deceb..384647e 100644
 +
 +### 门禁
 +
-+`check:plan-html` 从 47 条扩到 63 条（户型合成图、编号清单、报价表、11 套主题导出色），
-+`check:templates` 从 156 条扩到 176 条（slidePlan 字段、窄屏卡片、放映入口、点位热区、
-+compare 文案两版、`fit:'shrink'`、打印字体）。命令与 CI 一致，未新增依赖。
++`check:plan-html` 47 条（新增户型合成图、编号清单、报价表、11 套主题导出色、缺图说明），
++`check:templates` 187 条（slidePlan 字段、窄屏卡片、放映入口、点位热区、compare 文案两版、
++`fit:'shrink'`、打印字体、客户版净化共用一份、报价页计数不翻倍）。命令与 CI 一致，未新增依赖。
 +
  ## [1.7.14] - 2026-12-18
  
@@ -127,10 +136,23 @@ index 33dcd92..e5abb87 100644
    "private": true,
    "type": "module",
 diff --git a/apps/web/scripts/check-delivery-templates.mjs b/apps/web/scripts/check-delivery-templates.mjs
-index c78d79c..339bb3c 100644
+index c78d79c..8e675f1 100644
 --- a/apps/web/scripts/check-delivery-templates.mjs
 +++ b/apps/web/scripts/check-delivery-templates.mjs
-@@ -652,5 +652,100 @@ check(
+@@ -47,9 +47,12 @@ const {
+   floorplanListPageNo,
+   deliverPages,
+   deliverPointCount,
++  withQuotePages,
++  quotePageCount,
+ } = await import('../src/lib/planPages.ts');
+ const { FLOORPLAN_TEMPLATES, MARKER_TEMPLATES, floorplanTemplate, markerTemplate, floorplanImages, floorplanPageCopy, COMPARE_LEFT_LABEL } =
+   await import('../src/data/planTemplates.ts');
++const { customerPage } = await import('../src/lib/planSanitize.ts');
+ 
+ let pass = 0;
+ let fail = 0;
+@@ -652,5 +655,145 @@ check(
    printSrc.includes('PRINT_IMAGE_TIMEOUT_MS') && printSrc.includes('Promise.race'),
  );
  
@@ -228,6 +250,51 @@ index c78d79c..339bb3c 100644
 +check('打印视图点名中文字体（PDF 少出兼容字形）', /\.plan-print-root[\s\S]{0,400}Noto Sans SC/.test(cssSrc));
 +const printHintSrc = readFileSync(join(WEB_SRC, 'pages/PlanPrintView.tsx'), 'utf8');
 +check('PDF 提示不再承诺「一定可搜索」', !printHintSrc.includes('文字可搜索可复制') && printHintSrc.includes('兼容字形'));
++
++// —— 20. 客户版净化：两个渲染出口共用一份（1.7.15 补） ——
++// 事故现场：PlanSlideStack 自己写了一遍净化且只净 heading / body，
++// 实测「待客户确认：…」在 390 卡片上照常显示，而桌面分享页已经剔掉了 ——
++// 同一页在两个屏幕上两份口径。现在两边都只调 lib/planSanitize.customerPage。
++const sanitizeSrc = readFileSync(join(WEB_SRC, 'lib/planSanitize.ts'), 'utf8');
++check('净化入口 customerPage 只有一份实现', sanitizeSrc.includes('export function customerPage'));
++for (const rel of ['components/PlanSlide.tsx', 'components/PlanSlideStack.tsx']) {
++  const src = readFileSync(join(WEB_SRC, rel), 'utf8');
++  check(`${rel} 走 customerPage(raw)，不自己拼净化`, src.includes('customerPage(raw)') && !src.includes('customerText('), rel);
++}
++const dirtyPage = {
++  type: 'needs',
++  heading: '需求梳理',
++  subtitle: '待客户确认：暗装底盒位置',
++  body: '待确认：弱电箱容量\n已确认：客厅双控保留',
++  quote: '待补充资料：户型复核',
++  bullets: ['保留孩子房双控', '需现场核实墙体材质'],
++  narration: '',
++};
++const cleanPage = customerPage(dirtyPage);
++check('净化覆盖副标题（390 卡片漏的就是这一处）', !cleanPage.subtitle.includes('待客户确认'), cleanPage.subtitle);
++check('净化覆盖引言', cleanPage.quote !== dirtyPage.quote, String(cleanPage.quote));
++check('净化覆盖要点（留结论、剔待办）', cleanPage.bullets.length === 1 && cleanPage.bullets[0] === '保留孩子房双控', JSON.stringify(cleanPage.bullets));
++check('正文只剔待办行、不整段删', cleanPage.body.includes('已确认：客厅双控保留') && !cleanPage.body.includes('弱电箱'), cleanPage.body);
++check('净化后为空时退回原文（标题不凭空消失）', customerPage({ ...dirtyPage, heading: '待确认' }).heading === '待确认');
++
++// —— 21. 报价页计数不翻倍（1.7.15 补） ——
++// 原式 `n + (p.type === 'quote' ? 1 : n)` 在「非报价页」上把 n 翻倍（1→2、2→4），
++// 于是「已有报价页够数」的护栏会误判，少插续页。用例：1 张报价页 + 1 张别的页，需要 2 张。
++const qSummary = {
++  items: Array.from({ length: 14 * 2 }, (_, i) => ({ name: `设备${i + 1}`, category: 'light', qty: 1, unitPrice: 100, subtotal: 100 })),
++  total: 2800, deviceCount: 28, kindCount: 28, installRate: 20, installFee: 560, grandTotal: 3360,
++};
++check('需要 2 张报价页', quotePageCount(qSummary.items.length) === 2);
++const oneQuote = [
++  { type: 'cover', heading: '封面', subtitle: '', body: '', bullets: [], narration: '' },
++  { type: 'quote', heading: '设备清单与报价', subtitle: '', body: '', bullets: [], narration: '' },
++  { type: 'needs', heading: '需求', subtitle: '', body: '', bullets: [], narration: '' },
++];
++const qres = withQuotePages(oneQuote, qSummary);
++check('已有 1 张 + 非报价页夹在中间时仍补插 1 张（计数不翻倍）',
++  (qres.pages.filter((p) => p.type === 'quote').length === 2), String(qres.pages.filter((p) => p.type === 'quote').length));
++check('再喂回来不重复插页（幂等）',
++  withQuotePages(qres.pages, qSummary).insertedAt.length === 0);
 +
  console.log(`\n小计: ${pass} PASS / ${fail} FAIL`);
  process.exit(fail === 0 ? 0 : 1);
@@ -438,7 +505,7 @@ index 13d42a0..b598393 100644
        </div>
      </div>
 diff --git a/apps/web/src/components/PlanSlide.tsx b/apps/web/src/components/PlanSlide.tsx
-index ed5bba5..d7aebda 100644
+index ed5bba5..aa8e93a 100644
 --- a/apps/web/src/components/PlanSlide.tsx
 +++ b/apps/web/src/components/PlanSlide.tsx
 @@ -1,14 +1,14 @@
@@ -448,7 +515,8 @@ index ed5bba5..d7aebda 100644
 -import { useEffect, useMemo, useState } from 'react';
 +import { useEffect, useMemo, useRef, useState } from 'react';
  import { compositePoints, COMPOSITE_WIDTH, type PointLike } from '../lib/pointOverlay';
- import { customerText } from '../lib/planSanitize';
+-import { customerText } from '../lib/planSanitize';
++import { customerPage } from '../lib/planSanitize';
  import { floorplanTemplate, markerTemplate, floorplanImages, floorplanPageCopy, COMPARE_LEFT_LABEL } from '../data/planTemplates';
  import { POINT_ROWS_PER_PAGE, QUOTE_ROWS_PER_PAGE, deliverPointCount, type QuoteSummary } from '../lib/planPages';
  import { parseBudget, parseStages, fmt } from '../lib/planText';
@@ -467,7 +535,26 @@ index ed5bba5..d7aebda 100644
    /**
     * 底图是**客户原图**。
     *
-@@ -287,6 +287,118 @@ function ImagePanel({ src, t, caption, style, label, overlay, fit }: { src: stri
+@@ -118,17 +118,7 @@ export function PlanSlide({ page: raw, index, plan, t, listNo = 0, quoteNo = 0 }
+   // 分享页（PlanShareView）三处复用，逐个调用点净化必然漏一处，而漏掉的那处
+   // 就是客户直接看到的页面。改名成 page 后，下面所有子组件拿到的都是净化后的值，
+   // 无需改动它们内部任何一行。
+-  const page = useMemo<PlanPage>(() => ({
+-    ...raw,
+-    // 净化后为空则退回原文：宁可多显示一句，也不要标题凭空消失
+-    heading: customerText(raw.heading) || raw.heading,
+-    // 正文与副标题同样要净化：模型最常把「待确认」「暂无资料」写进正文，
+-    // 只净 heading/bullets 的话，客户在分享页照样看得见待办语句。
+-    body: customerText(raw.body) || raw.body,
+-    subtitle: customerText(raw.subtitle) || raw.subtitle,
+-    quote: customerText(raw.quote) || raw.quote,
+-    bullets: raw.bullets.map(customerText).filter(Boolean),
+-  }), [raw]);
++  const page = useMemo<PlanPage>(() => customerPage(raw), [raw]);
+   switch (page.type) {
+     case 'cover': return <CoverSlide page={page} plan={plan} t={t} />;
+     case 'brand': return <BrandSlide page={page} index={index} plan={plan} t={t} />;
+@@ -287,6 +277,118 @@ function ImagePanel({ src, t, caption, style, label, overlay, fit }: { src: stri
    );
  }
  
@@ -586,7 +673,7 @@ index ed5bba5..d7aebda 100644
  function QuoteBar({ quote, t }: { quote?: string; t: PlanTheme }): ReactNode {
    if (!quote) return null;
    return (
-@@ -783,13 +895,17 @@ function FloorplanSlide({ page, index, plan, t, listNo = 0 }: { page: PlanPage;
+@@ -783,13 +885,17 @@ function FloorplanSlide({ page, index, plan, t, listNo = 0 }: { page: PlanPage;
                />
              </>
            ) : (
@@ -613,16 +700,16 @@ index ed5bba5..d7aebda 100644
              <Folio page={page} index={index} t={t} label={floorplanPageCopy(fpTpl).typeLabel} />
 diff --git a/apps/web/src/components/PlanSlideStack.tsx b/apps/web/src/components/PlanSlideStack.tsx
 new file mode 100644
-index 0000000..27aee33
+index 0000000..547da9e
 --- /dev/null
 +++ b/apps/web/src/components/PlanSlideStack.tsx
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,169 @@
 +import { useMemo, type ReactNode } from 'react';
 +import { catMeta } from '../lib/pointOverlay';
 +import { PAGE_TYPE_LABEL, imgFilter, imgPosition, resolvePageImage, type PlanPage, type PlanTheme } from '../data/planThemes';
 +import { floorplanImages, floorplanPageCopy, floorplanTemplate, COMPARE_LEFT_LABEL } from '../data/planTemplates';
 +import { POINT_ROWS_PER_PAGE, QUOTE_ROWS_PER_PAGE, deliverPointCount } from '../lib/planPages';
-+import { customerText } from '../lib/planSanitize';
++import { customerPage } from '../lib/planSanitize';
 +import { useFloorplanVisual, type SlidePlan } from './PlanSlide';
 +
 +/**
@@ -655,12 +742,10 @@ index 0000000..27aee33
 +  listNo?: number;
 +  quoteNo?: number;
 +}): ReactNode {
-+  // 与 PlanSlide 同一处净化：客户可见出口只在这里过一次
-+  const page = useMemo<PlanPage>(() => ({
-+    ...raw,
-+    heading: customerText(raw.heading) || raw.heading,
-+    body: customerText(raw.body) || raw.body,
-+  }), [raw]);
++  // 与 16:9 版本**同一个函数**（lib/planSanitize.customerPage）：五个可见字段一起净化。
++  // 此前这里只净了 heading / body，subtitle / quote / bullets 里的
++  // 「待客户确认：…」会照样显示在客户手机上 —— 同一页在两个出口两份口径。
++  const page = useMemo<PlanPage>(() => customerPage(raw), [raw]);
 +
 +  const images = floorplanImages(plan);
 +  const visual = useFloorplanVisual(plan);
@@ -1328,7 +1413,7 @@ index a122427..ef98b84 100644
    downloadBlob(new Blob([result.html], { type: 'text/html;charset=utf-8' }), opts.fileName);
    return { bytes: result.bytes, notices: result.notices };
 diff --git a/apps/web/src/lib/planPages.ts b/apps/web/src/lib/planPages.ts
-index 1468003..700f7c2 100644
+index 1468003..56899c9 100644
 --- a/apps/web/src/lib/planPages.ts
 +++ b/apps/web/src/lib/planPages.ts
 @@ -27,6 +27,7 @@ export function withFloorplanPage(
@@ -1348,7 +1433,23 @@ index 1468003..700f7c2 100644
    return { pages: next, syntheticAt: idx, virtualAt: [idx] };
  }
  
-@@ -273,6 +274,8 @@ export function deliverPages(plan: DeliveryPlanLike): { pages: PlanPage[]; virtu
+@@ -193,10 +194,11 @@ export function withQuotePages(
+   const need = quotePageCount(summary?.items.length ?? 0);
+   if (!need) return { pages, insertedAt: [] };
+   // 已有报价页够数就不再插 —— 否则把已算好的页序再喂回来会多出报价页。
+-  // 计数写法与 withPointListPages 保持一致：`n + (p.type === 'quote' ? 1 : n)`。
+-  // 写成 `n + p.type === 'quote'` 是数字加字符串，恒不等于 'quote'，
+-  // 计数永远为 0 —— 这条护栏等于没有，页数就会多插一张。
+-  const have = pages.reduce((n, p) => (n + (p.type === 'quote' ? 1 : n)), 0);
++  // 计数必须写成 `n + (p.type === 'quote' ? 1 : 0)`：写成 `n + (… ? 1 : n)`
++  // 会把 n 翻倍（0→0、1→2、2→4），当前调用点上报价页最多 1 张所以看不出来，
++  // 一旦出现续页就会误判「已经够了」而少插页；写成 `n + p.type === 'quote'`
++  // 则是数字加字符串，恒不等于 'quote'，计数永远为 0，护栏等于没有。
++  const have = pages.reduce((n, p) => (n + (p.type === 'quote' ? 1 : 0)), 0);
+   if (have >= need) return { pages, insertedAt: [] };
+   // 插在预算页之前；没有预算页（少见）就放末尾
+   const budgetAt = pages.findIndex((p) => p.type === 'budget');
+@@ -273,6 +275,8 @@ export function deliverPages(plan: DeliveryPlanLike): { pages: PlanPage[]; virtu
      plan.pages,
      Boolean(plan.floorplanUrl || plan.renderedFloorplanUrl),
      floorplanTemplate(plan.floorplanTemplate),
@@ -1358,7 +1459,7 @@ index 1468003..700f7c2 100644
    const fpIndex = fp.pages.findIndex((p) => p.type === 'floorplan');
    if (fpIndex < 0) return { pages: fp.pages, virtualAt: [] };
 diff --git a/apps/web/src/lib/planPptx.ts b/apps/web/src/lib/planPptx.ts
-index 54c6d95..ea8191f 100644
+index 54c6d95..74ca003 100644
 --- a/apps/web/src/lib/planPptx.ts
 +++ b/apps/web/src/lib/planPptx.ts
 @@ -74,6 +74,16 @@ import { FONT_PPTX } from '../theme/fonts';
@@ -1378,7 +1479,66 @@ index 54c6d95..ea8191f 100644
  /**
   * 取图片的 dataURL。
   *
-@@ -508,7 +518,7 @@ function brandSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
+@@ -83,6 +93,29 @@ const FONT = FONT_PPTX;
+  * 2. fetch 不设超时 —— 一张图请求挂住，整个 Promise.all 永远不返回
+  * 3. 失败静默吞掉 —— 排查时完全看不出是哪张图挂了
+  */
++/**
++ * 按文件头判定图片格式。
++ *
++ * 为什么不能只看 `blob.type`：素材库里有 mimeType 为空的老数据，
++ * 静态托管也可能回 `application/octet-stream` —— 1.7.14 实测这种情况下
++ * 图片会被整张丢掉，客户拿到的 PPTX 少一张图，日志里只有一句「响应不是图片」。
++ * 文件头是唯一可信的判据（PNG / JPEG / GIF / WebP 四种本项目实际会出现的格式）。
++ */
++function sniffImageMime(head: Uint8Array): string | null {
++  const b = head;
++  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
++  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
++  if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return 'image/gif';
++  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46
++    && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
++  return null;
++}
++
++/** 扩展名兜底（文件头拿不到时用，比如被代理截断的空响应） */
++const MIME_BY_EXT: Record<string, string> = {
++  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
++};
++
+ async function imgData(path: string): Promise<string> {
+   const ctl = new AbortController();
+   const timer = setTimeout(() => ctl.abort(), 15000);
+@@ -93,15 +126,25 @@ async function imgData(path: string): Promise<string> {
+       return '';
+     }
+     const blob = await res.blob();
+-    if (!blob.type.startsWith('image/')) {
+-      console.warn('[pptx] 响应不是图片', blob.type, path);
++    // mime 顺序：响应头 → 文件头 → 扩展名。前两个是内容判据，扩展名只是最后的退路。
++    const header = (blob.type || '').toLowerCase().startsWith('image/') ? blob.type : '';
++    const bytes = header ? null : new Uint8Array(await blob.slice(0, 16).arrayBuffer());
++    const ext = (path.split('?')[0].match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase();
++    const type = header
++      || (bytes ? sniffImageMime(bytes) : null)
++      || MIME_BY_EXT[ext]
++      || '';
++    if (!type) {
++      // 真的不是图片（比如回了一份 HTML 错误页）才丢弃，并留下可查的日志
++      console.warn('[pptx] 响应既不是图片也没有可识别的扩展名', blob.type, path);
+       return '';
+     }
++    const typed = blob.type === type ? blob : new Blob([await blob.arrayBuffer()], { type });
+     return await new Promise<string>((resolve, reject) => {
+       const reader = new FileReader();
+       reader.onload = () => resolve(String(reader.result));
+       reader.onerror = () => reject(new Error('FileReader 失败'));
+-      reader.readAsDataURL(blob);
++      reader.readAsDataURL(typed);
+     });
+   } catch (e) {
+     console.warn('[pptx] 图片加载失败', (e as Error).message, path);
+@@ -508,7 +551,7 @@ function brandSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
    const leftW = colW - imgW - 0.4;
    folio(slide, p, i, t, MX, 0.5, leftW);
    claim(slide, p, t, MX, 1.12, leftW, 0.9, 21);
@@ -1387,7 +1547,7 @@ index 54c6d95..ea8191f 100644
    // 2×2 数据卡
    const cards = p.bullets.slice(0, 4);
    const cw = (leftW - 0.24) / 2;
-@@ -518,7 +528,7 @@ function brandSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
+@@ -518,7 +561,7 @@ function brandSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
      slide.addShape('roundRect', { x, y, w: cw, h: 1.28, fill: { color: hex(t.surface) }, line: { color: lighten(t.accent, 0.85), width: 0.5 }, rectRadius: 0.08, shadow: cardShadow() });
      const [head, ...rest] = b.split(/[：|｜]/);
      slide.addText(head, { x: x + 0.16, y: y + 0.12, w: cw - 0.32, h: 0.32, fontSize: 12, bold: true, color: hex(t.accent), fontFace: FONT, margin: 0, wrap: false });
@@ -1396,7 +1556,7 @@ index 54c6d95..ea8191f 100644
    });
    quoteBar(slide, p, t, MX, 6.42, leftW);
    // 页脚落在 H-0.3 = 7.2 之内（此前 6.98 + 0.24 = 7.22，超出安全边距 0.02）
-@@ -550,7 +560,7 @@ function layoutSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanF
+@@ -550,7 +593,7 @@ function layoutSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanF
    const w = W - MX - x;
    folio(slide, p, i, t, x, 0.5, w);
    claim(slide, p, t, x, 1.12, w, 0.62, 20);
@@ -1405,7 +1565,7 @@ index 54c6d95..ea8191f 100644
    const bullets = p.bullets.slice(0, 6);
    const ch = Math.min(0.62, 3.0 / Math.max(bullets.length, 1));
    bullets.forEach((b, bi) => pointCard(slide, b, bi + 1, x, 2.9 + bi * (ch + 0.1), w, ch, t));
-@@ -571,7 +581,7 @@ function needsSlide(slide: PptxGenJS.Slide, p: PlanPage, plan: PlanForExport, t:
+@@ -571,7 +614,7 @@ function needsSlide(slide: PptxGenJS.Slide, p: PlanPage, plan: PlanForExport, t:
    );
    const y0 = bandH + 0.35;
    const leftW = 3.6;
@@ -1414,7 +1574,7 @@ index 54c6d95..ea8191f 100644
    quoteBar(slide, p, t, MX, 5.75, leftW);
    footer(slide, plan, t, MX, 6.9, leftW);
    const x = MX + leftW + 0.4;
-@@ -587,7 +597,7 @@ function ecosystemSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: Pl
+@@ -587,7 +630,7 @@ function ecosystemSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: Pl
    const leftW = colW - imgW - 0.4;
    folio(slide, p, i, t, MX, 0.5, leftW);
    claim(slide, p, t, MX, 1.12, leftW, 0.62, 20);
@@ -1423,7 +1583,7 @@ index 54c6d95..ea8191f 100644
    imagePanel(slide, img, W - MX - imgW, 0.5, imgW, 2.9, t, '智能中枢实景');
    // 底部生态卡横排
    const cards = p.bullets.slice(0, 5);
-@@ -616,7 +626,7 @@ function sceneSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
+@@ -616,7 +659,7 @@ function sceneSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
    const x = imgW + 0.45;
    const w = W - x - MX;
    folio(slide, p, i, t, x, 0.5, w);
@@ -1432,7 +1592,7 @@ index 54c6d95..ea8191f 100644
    const bullets = p.bullets.slice(0, 5);
    const ch = Math.min(0.66, 3.3 / Math.max(bullets.length, 1));
    bullets.forEach((b, bi) => pointCard(slide, b, bi + 1, x, 2.3 + bi * (ch + 0.12), w, ch, t));
-@@ -670,7 +680,7 @@ function floorplanSlide(
+@@ -670,7 +713,7 @@ function floorplanSlide(
    const rowGap = 0.05;
    folio(slide, p, i, t, x, 0.5, rightW, false, copy.typeLabel);
    claim(slide, p, t, x, 1.05, rightW, 0.9, 19);
@@ -1441,7 +1601,7 @@ index 54c6d95..ea8191f 100644
  
    if (numbered) {
      // —— 编号点位清单：编号与图上徽章严格一致（都是 idx+1）——
-@@ -749,7 +759,7 @@ function floorplanSlide(
+@@ -749,7 +792,7 @@ function floorplanSlide(
    // 左侧图区
    const boxW = x - 0.4;
    const boxH = H - 0.9;
@@ -1450,7 +1610,7 @@ index 54c6d95..ea8191f 100644
      /**
       * 原图对照：左客户原图、右 AI 精装修效果图，中间留缝。
       * 两张都**不叠点位**（AI 图是模型重画的，叠上去必然错位），
-@@ -757,6 +767,11 @@ function floorplanSlide(
+@@ -757,6 +800,11 @@ function floorplanSlide(
       *
       * 每张图按**自己的原比例 contain** 摆放：不拉伸变形，也不裁掉
       * 客户户型图两侧的墙体 —— 那正是「这是您家户型」的关键信息。
@@ -1462,7 +1622,7 @@ index 54c6d95..ea8191f 100644
       */
      const halfW = (boxW - 0.12) / 2;
      const place = (pic: { data: string; ratio: number }, x0: number): void => {
-@@ -767,7 +782,7 @@ function floorplanSlide(
+@@ -767,7 +815,7 @@ function floorplanSlide(
        slide.addImage({ data: pic.data, x: x0 + (halfW - dw) / 2, y: 0.45 + (boxH - dh) / 2, w: dw, h: dh });
      };
      place(leftImage, 0);
@@ -1471,7 +1631,7 @@ index 54c6d95..ea8191f 100644
      slide.addText(COMPARE_LEFT_LABEL, { x: 0.1, y: H - 0.75, w: halfW - 0.2, h: 0.32, fontSize: 9, bold: true, color: 'FFFFFF', fill: { color: '0F0A05', transparency: 40 }, fontFace: FONT, valign: 'middle', margin: 0 });
      slide.addText(images.compareRightLabel, { x: halfW + 0.22, y: H - 0.75, w: halfW - 0.2, h: 0.32, fontSize: 9, bold: true, color: 'FFFFFF', fill: { color: '0F0A05', transparency: 40 }, fontFace: FONT, valign: 'middle', margin: 0 });
      return;
-@@ -807,7 +822,7 @@ function budgetSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanF
+@@ -807,7 +855,7 @@ function budgetSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanF
    bannerPanel(slide, img, BANNER_X, BANNER_Y, BANNER_W, BANNER_H, t, '门店实景');
    folio(slide, p, i, t, MX, CONTENT_TOP, leftW);
    claim(slide, p, t, MX, CONTENT_TOP + 0.54, leftW, 0.82, 20);
@@ -1480,7 +1640,7 @@ index 54c6d95..ea8191f 100644
    quoteBar(slide, p, t, MX, 5.6, leftW);
    footer(slide, plan, t, MX, 6.85, leftW);
    // 右：阴影面板 + 原生可编辑条形图
-@@ -881,7 +896,7 @@ function quoteSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
+@@ -881,7 +929,7 @@ function quoteSlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: PlanFo
    bannerPanel(slide, img, BANNER_X, BANNER_Y, BANNER_W, BANNER_H, t, '门店实景');
    folio(slide, p, i, t, MX, CONTENT_TOP, fullW);
    claim(slide, p, t, MX, CONTENT_TOP + 0.52, 8.2, 0.5, 20);
@@ -1489,7 +1649,7 @@ index 54c6d95..ea8191f 100644
  
    // 右上合计卡：整页的锚点数字
    const cardX = MX + 8.62;
-@@ -997,7 +1012,7 @@ function deliverySlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: Pla
+@@ -997,7 +1045,7 @@ function deliverySlide(slide: PptxGenJS.Slide, p: PlanPage, i: number, plan: Pla
    const leftW = colW - imgW - 0.4;
    folio(slide, p, i, t, MX, 0.5, leftW);
    claim(slide, p, t, MX, 1.12, leftW, 0.62, 20);
@@ -1498,6 +1658,50 @@ index 54c6d95..ea8191f 100644
    imagePanel(slide, img, W - MX - imgW, 0.5, imgW, 2.45, t);
    const stages = parseStages(p.bullets);
    if (stages) {
+diff --git a/apps/web/src/lib/planSanitize.ts b/apps/web/src/lib/planSanitize.ts
+index 4e4a45f..da1b151 100644
+--- a/apps/web/src/lib/planSanitize.ts
++++ b/apps/web/src/lib/planSanitize.ts
+@@ -15,6 +15,8 @@
+  * 设计依据：replica/audit-2026-10-13.md §7.20（记录了对照实现与两处刻意改进）
+  */
+ 
++import type { PlanPage } from '../data/planThemes';
++
+ /** 行级待办语句 */
+ const CUSTOMER_PENDING = new RegExp(
+   // 「待确认」「待客户补充」「待现场核实」等
+@@ -101,3 +103,30 @@ export function sanitizeForCustomer(value: unknown, keepStructural = false): San
+ export function customerText(value: unknown): string {
+   return sanitizeForCustomer(value).text;
+ }
++
++/**
++ * 一整页的客户版净化：五个可见字段走同一套规则。
++ *
++ * 为什么收成一个函数：16:9 画布（PlanSlide）与手机纵向卡片（PlanSlideStack）
++ * 是两个渲染出口，净化各写一遍就必然漏 —— 1.7.15 实测 390 竖屏卡片漏了
++ * subtitle / quote / bullets，「待客户确认：…」照样显示在客户手机上，
++ * 而同一页在桌面分享页里已经被剔掉了。**同一个页面在不同屏幕上手写两遍净化，
++ * 就等于两份口径**；现在两个出口都只调这一个函数。
++ *
++ * 净化后为空时的处理要分字段：
++ * - **标题**退回原文 —— 宁可多显示一句，也不要标题凭空消失；
++ * - **副标题 / 正文 / 引言**保持空（页面就不显示这一块）——
++ *   这里原来也写成「空则退回原文」，结果一整句都是待办时（实测副标题就是
++ *   「待客户确认：暗装底盒位置」）净化等于没做：剔光了又原样塞回去。
++ *   这两类字段对客户是可选的，空着比露出内部语句好。
++ */
++export function customerPage(raw: PlanPage): PlanPage {
++  return {
++    ...raw,
++    heading: customerText(raw.heading) || raw.heading,
++    subtitle: customerText(raw.subtitle),
++    body: customerText(raw.body),
++    quote: customerText(raw.quote),
++    bullets: raw.bullets.map((b) => customerText(b)).filter(Boolean),
++  };
++}
 diff --git a/apps/web/src/pages/PlanPrintView.tsx b/apps/web/src/pages/PlanPrintView.tsx
 index 8a85a6b..46a74d5 100644
 --- a/apps/web/src/pages/PlanPrintView.tsx

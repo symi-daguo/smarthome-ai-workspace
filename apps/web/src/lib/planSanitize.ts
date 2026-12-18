@@ -15,6 +15,8 @@
  * 设计依据：replica/audit-2026-10-13.md §7.20（记录了对照实现与两处刻意改进）
  */
 
+import type { PlanPage } from '../data/planThemes';
+
 /** 行级待办语句 */
 const CUSTOMER_PENDING = new RegExp(
   // 「待确认」「待客户补充」「待现场核实」等
@@ -100,4 +102,31 @@ export function sanitizeForCustomer(value: unknown, keepStructural = false): San
 /** 只要客户可见正文时的便捷封装 */
 export function customerText(value: unknown): string {
   return sanitizeForCustomer(value).text;
+}
+
+/**
+ * 一整页的客户版净化：五个可见字段走同一套规则。
+ *
+ * 为什么收成一个函数：16:9 画布（PlanSlide）与手机纵向卡片（PlanSlideStack）
+ * 是两个渲染出口，净化各写一遍就必然漏 —— 1.7.15 实测 390 竖屏卡片漏了
+ * subtitle / quote / bullets，「待客户确认：…」照样显示在客户手机上，
+ * 而同一页在桌面分享页里已经被剔掉了。**同一个页面在不同屏幕上手写两遍净化，
+ * 就等于两份口径**；现在两个出口都只调这一个函数。
+ *
+ * 净化后为空时的处理要分字段：
+ * - **标题**退回原文 —— 宁可多显示一句，也不要标题凭空消失；
+ * - **副标题 / 正文 / 引言**保持空（页面就不显示这一块）——
+ *   这里原来也写成「空则退回原文」，结果一整句都是待办时（实测副标题就是
+ *   「待客户确认：暗装底盒位置」）净化等于没做：剔光了又原样塞回去。
+ *   这两类字段对客户是可选的，空着比露出内部语句好。
+ */
+export function customerPage(raw: PlanPage): PlanPage {
+  return {
+    ...raw,
+    heading: customerText(raw.heading) || raw.heading,
+    subtitle: customerText(raw.subtitle),
+    body: customerText(raw.body),
+    quote: customerText(raw.quote),
+    bullets: raw.bullets.map((b) => customerText(b)).filter(Boolean),
+  };
 }

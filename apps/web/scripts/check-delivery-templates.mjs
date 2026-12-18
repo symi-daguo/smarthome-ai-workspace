@@ -47,9 +47,12 @@ const {
   floorplanListPageNo,
   deliverPages,
   deliverPointCount,
+  withQuotePages,
+  quotePageCount,
 } = await import('../src/lib/planPages.ts');
 const { FLOORPLAN_TEMPLATES, MARKER_TEMPLATES, floorplanTemplate, markerTemplate, floorplanImages, floorplanPageCopy, COMPARE_LEFT_LABEL } =
   await import('../src/data/planTemplates.ts');
+const { customerPage } = await import('../src/lib/planSanitize.ts');
 
 let pass = 0;
 let fail = 0;
@@ -746,6 +749,51 @@ const cssSrc = readFileSync(join(WEB_SRC, 'styles.css'), 'utf8');
 check('打印视图点名中文字体（PDF 少出兼容字形）', /\.plan-print-root[\s\S]{0,400}Noto Sans SC/.test(cssSrc));
 const printHintSrc = readFileSync(join(WEB_SRC, 'pages/PlanPrintView.tsx'), 'utf8');
 check('PDF 提示不再承诺「一定可搜索」', !printHintSrc.includes('文字可搜索可复制') && printHintSrc.includes('兼容字形'));
+
+// —— 20. 客户版净化：两个渲染出口共用一份（1.7.15 补） ——
+// 事故现场：PlanSlideStack 自己写了一遍净化且只净 heading / body，
+// 实测「待客户确认：…」在 390 卡片上照常显示，而桌面分享页已经剔掉了 ——
+// 同一页在两个屏幕上两份口径。现在两边都只调 lib/planSanitize.customerPage。
+const sanitizeSrc = readFileSync(join(WEB_SRC, 'lib/planSanitize.ts'), 'utf8');
+check('净化入口 customerPage 只有一份实现', sanitizeSrc.includes('export function customerPage'));
+for (const rel of ['components/PlanSlide.tsx', 'components/PlanSlideStack.tsx']) {
+  const src = readFileSync(join(WEB_SRC, rel), 'utf8');
+  check(`${rel} 走 customerPage(raw)，不自己拼净化`, src.includes('customerPage(raw)') && !src.includes('customerText('), rel);
+}
+const dirtyPage = {
+  type: 'needs',
+  heading: '需求梳理',
+  subtitle: '待客户确认：暗装底盒位置',
+  body: '待确认：弱电箱容量\n已确认：客厅双控保留',
+  quote: '待补充资料：户型复核',
+  bullets: ['保留孩子房双控', '需现场核实墙体材质'],
+  narration: '',
+};
+const cleanPage = customerPage(dirtyPage);
+check('净化覆盖副标题（390 卡片漏的就是这一处）', !cleanPage.subtitle.includes('待客户确认'), cleanPage.subtitle);
+check('净化覆盖引言', cleanPage.quote !== dirtyPage.quote, String(cleanPage.quote));
+check('净化覆盖要点（留结论、剔待办）', cleanPage.bullets.length === 1 && cleanPage.bullets[0] === '保留孩子房双控', JSON.stringify(cleanPage.bullets));
+check('正文只剔待办行、不整段删', cleanPage.body.includes('已确认：客厅双控保留') && !cleanPage.body.includes('弱电箱'), cleanPage.body);
+check('净化后为空时退回原文（标题不凭空消失）', customerPage({ ...dirtyPage, heading: '待确认' }).heading === '待确认');
+
+// —— 21. 报价页计数不翻倍（1.7.15 补） ——
+// 原式 `n + (p.type === 'quote' ? 1 : n)` 在「非报价页」上把 n 翻倍（1→2、2→4），
+// 于是「已有报价页够数」的护栏会误判，少插续页。用例：1 张报价页 + 1 张别的页，需要 2 张。
+const qSummary = {
+  items: Array.from({ length: 14 * 2 }, (_, i) => ({ name: `设备${i + 1}`, category: 'light', qty: 1, unitPrice: 100, subtotal: 100 })),
+  total: 2800, deviceCount: 28, kindCount: 28, installRate: 20, installFee: 560, grandTotal: 3360,
+};
+check('需要 2 张报价页', quotePageCount(qSummary.items.length) === 2);
+const oneQuote = [
+  { type: 'cover', heading: '封面', subtitle: '', body: '', bullets: [], narration: '' },
+  { type: 'quote', heading: '设备清单与报价', subtitle: '', body: '', bullets: [], narration: '' },
+  { type: 'needs', heading: '需求', subtitle: '', body: '', bullets: [], narration: '' },
+];
+const qres = withQuotePages(oneQuote, qSummary);
+check('已有 1 张 + 非报价页夹在中间时仍补插 1 张（计数不翻倍）',
+  (qres.pages.filter((p) => p.type === 'quote').length === 2), String(qres.pages.filter((p) => p.type === 'quote').length));
+check('再喂回来不重复插页（幂等）',
+  withQuotePages(qres.pages, qSummary).insertedAt.length === 0);
 
 console.log(`\n小计: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

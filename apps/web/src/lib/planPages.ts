@@ -194,10 +194,11 @@ export function withQuotePages(
   const need = quotePageCount(summary?.items.length ?? 0);
   if (!need) return { pages, insertedAt: [] };
   // 已有报价页够数就不再插 —— 否则把已算好的页序再喂回来会多出报价页。
-  // 计数写法与 withPointListPages 保持一致：`n + (p.type === 'quote' ? 1 : n)`。
-  // 写成 `n + p.type === 'quote'` 是数字加字符串，恒不等于 'quote'，
-  // 计数永远为 0 —— 这条护栏等于没有，页数就会多插一张。
-  const have = pages.reduce((n, p) => (n + (p.type === 'quote' ? 1 : n)), 0);
+  // 计数必须写成 `n + (p.type === 'quote' ? 1 : 0)`：写成 `n + (… ? 1 : n)`
+  // 会把 n 翻倍（0→0、1→2、2→4），当前调用点上报价页最多 1 张所以看不出来，
+  // 一旦出现续页就会误判「已经够了」而少插页；写成 `n + p.type === 'quote'`
+  // 则是数字加字符串，恒不等于 'quote'，计数永远为 0，护栏等于没有。
+  const have = pages.reduce((n, p) => (n + (p.type === 'quote' ? 1 : 0)), 0);
   if (have >= need) return { pages, insertedAt: [] };
   // 插在预算页之前；没有预算页（少见）就放末尾
   const budgetAt = pages.findIndex((p) => p.type === 'budget');

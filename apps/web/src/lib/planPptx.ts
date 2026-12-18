@@ -93,6 +93,29 @@ const FONT = FONT_PPTX;
  * 2. fetch 不设超时 —— 一张图请求挂住，整个 Promise.all 永远不返回
  * 3. 失败静默吞掉 —— 排查时完全看不出是哪张图挂了
  */
+/**
+ * 按文件头判定图片格式。
+ *
+ * 为什么不能只看 `blob.type`：素材库里有 mimeType 为空的老数据，
+ * 静态托管也可能回 `application/octet-stream` —— 1.7.14 实测这种情况下
+ * 图片会被整张丢掉，客户拿到的 PPTX 少一张图，日志里只有一句「响应不是图片」。
+ * 文件头是唯一可信的判据（PNG / JPEG / GIF / WebP 四种本项目实际会出现的格式）。
+ */
+function sniffImageMime(head: Uint8Array): string | null {
+  const b = head;
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return 'image/gif';
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46
+    && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+  return null;
+}
+
+/** 扩展名兜底（文件头拿不到时用，比如被代理截断的空响应） */
+const MIME_BY_EXT: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
+};
+
 async function imgData(path: string): Promise<string> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 15000);
@@ -103,15 +126,25 @@ async function imgData(path: string): Promise<string> {
       return '';
     }
     const blob = await res.blob();
-    if (!blob.type.startsWith('image/')) {
-      console.warn('[pptx] 响应不是图片', blob.type, path);
+    // mime 顺序：响应头 → 文件头 → 扩展名。前两个是内容判据，扩展名只是最后的退路。
+    const header = (blob.type || '').toLowerCase().startsWith('image/') ? blob.type : '';
+    const bytes = header ? null : new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+    const ext = (path.split('?')[0].match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase();
+    const type = header
+      || (bytes ? sniffImageMime(bytes) : null)
+      || MIME_BY_EXT[ext]
+      || '';
+    if (!type) {
+      // 真的不是图片（比如回了一份 HTML 错误页）才丢弃，并留下可查的日志
+      console.warn('[pptx] 响应既不是图片也没有可识别的扩展名', blob.type, path);
       return '';
     }
+    const typed = blob.type === type ? blob : new Blob([await blob.arrayBuffer()], { type });
     return await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
       reader.onerror = () => reject(new Error('FileReader 失败'));
-      reader.readAsDataURL(blob);
+      reader.readAsDataURL(typed);
     });
   } catch (e) {
     console.warn('[pptx] 图片加载失败', (e as Error).message, path);
