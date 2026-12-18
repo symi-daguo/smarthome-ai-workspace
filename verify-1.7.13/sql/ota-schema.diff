@@ -1,0 +1,16 @@
+335c335,339
+<     "updatedAt" timestamp(3) without time zone NOT NULL
+---
+>     "updatedAt" timestamp(3) without time zone NOT NULL,
+>     longitude double precision,
+>     latitude double precision,
+>     "locationSource" text,
+>     "locationUpdatedAt" timestamp(3) without time zone
+1651a1656,1662
+> 
+> 
+> --
+> -- Name: CustomerHouse_tenantId_latitude_longitude_idx; Type: INDEX; Schema: public; Owner: -
+> --
+> 
+> CREATE INDEX "CustomerHouse_tenantId_latitude_longitude_idx" ON public."CustomerHouse" USING btree ("tenantId", latitude, longitude);

@@ -1,0 +1,19 @@
+{
+  "createdAt": "2026-12-18T12:59:30.832Z",
+  "pieces": {
+    "db": {
+      "file": "db.dump",
+      "bytes": 256642,
+      "sha256": "9e1297c98cc5ec4db921340b975bffadaa03dc5060bc2572af334bf8cd560e4e"
+    },
+    "uploads": {
+      "file": "uploads.tar.gz",
+      "bytes": 368,
+      "sha256": "12d761848a82fb8a8de7791b90e7dd8f1eaf1f8ee76d2da5c63ece162b7bc887"
+    }
+  },
+  "excluded": [
+    "uploads/backups/（应用内 JSON 库快照，内容由 db.dump 覆盖）"
+  ],
+  "note": "恢复用 bash scripts/restore-full.sh <备份目录>"
+}
