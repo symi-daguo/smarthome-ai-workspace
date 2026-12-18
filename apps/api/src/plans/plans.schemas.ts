@@ -44,6 +44,11 @@ export const createPlanSchema = z.object({
   pageCount: z.number().int().min(9).max(16).default(9),
   /** 提交幂等键：方案按页数扣费且要先调 LLM，重放的代价最高，必须防重复提交 */
   clientRequestId: z.string().max(64).optional(),
+  /**
+   * 关联项目（1.7.9）：从项目工作区发起生成时带上，项目详情就能列出「这个项目出过哪些方案」。
+   * 选填；归属在这里不校验（schema 只做形状），服务层在调模型**之前**按租户校验。
+   */
+  projectId: z.string().uuid().optional(),
   // 户型平面图（MediaAsset id）与设备点位（来自点位布局编辑器，空间动线页配图用）
   floorplanAssetId: z.string().uuid().optional().nullable(),
   // 第 2、3 张户型图：创建方案时一并提交

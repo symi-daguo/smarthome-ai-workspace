@@ -32,6 +32,8 @@ import { DesktopModule } from './desktop/desktop.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 // 1.7.4：客户 / 房屋 / 项目主数据 + 阶段准入；1.7.7 起含交付链记录（水电 / 采购 / 安装调试 / 验收 / 售后）
 import { ProjectsModule } from './projects/projects.module.js';
+// 1.7.9：客户 / 房屋写入口（接单自动建档与手工建档共用同一份逻辑）
+import { CustomersModule } from './customers/customers.module.js';
 import { AuditInterceptor } from './agent/audit.interceptor.js';
 import { securityHeaders } from './common/security-headers.js';
 @Module({
@@ -78,6 +80,8 @@ import { securityHeaders } from './common/security-headers.js';
     DashboardModule,
     // 1.7.4：客户目录 / 项目详情 / 阶段准入 / 项目报价聚合（全部只读）
     ProjectsModule,
+    // 1.7.9：客户 / 房屋写入口（POST/PATCH），接单自动建档复用同一份服务
+    CustomersModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

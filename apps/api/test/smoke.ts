@@ -9727,6 +9727,239 @@ async function main(): Promise<void> {
       `codes=${viewerForbiddenCodes.join(',')}`,
     );
 
+    // ⑦c 客户 / 房屋 / 项目写入口 + 接单自动建档（1.7.9）
+    // 这一组专治「客户页只能看不能建」：建档 → 加房屋 → 建项目 → 接单复用/建档，
+    // 以及重号 409、重名 409、跨租户 404、只读成员写 403 四条边界。
+    {
+      const newPhone = randomPhone();
+      const cust = await request<{ id: string; name: string; phone: string; revision: number; houses: { id: string; community: string }[] }>(
+        base,
+        '/api/customers',
+        {
+          ...authA,
+          method: 'POST',
+          body: JSON.stringify({
+            name: `冒烟新建客户-${suffix}`,
+            phone: newPhone,
+            community: `冒烟新花园-${suffix}`,
+            address: '1 号楼 101',
+            remark: '客户页建的档',
+            house: { name: '自住', community: `冒烟新花园-${suffix}`, area: '98', houseType: '三室两厅', layout: { bedrooms: 3, livingRooms: 2 } },
+          }),
+        },
+      );
+      check(
+        '新建客户返回整行，且可选房屋同事务建出（姓名 / 手机 / 房屋都在响应里）',
+        cust.status === 201 && cust.body.phone === newPhone && cust.body.houses?.length === 1
+        && cust.body.houses[0]?.community === `冒烟新花园-${suffix}`,
+        `status=${cust.status} body=${JSON.stringify(cust.body).slice(0, 200)}`,
+      );
+
+      const dupPhone = await request<{ message?: string }>(base, '/api/customers', {
+        ...authA, method: 'POST', body: JSON.stringify({ name: '撞号客户', phone: newPhone }),
+      });
+      check(
+        '同租户重复手机号 409 CUSTOMER_PHONE_EXISTS（不静默覆盖）',
+        dupPhone.status === 409 && dupPhone.body.message === 'CUSTOMER_PHONE_EXISTS',
+        `status=${dupPhone.status} message=${dupPhone.body?.message}`,
+      );
+      const keptName = await prisma.customer.findUnique({ where: { id: cust.body.id }, select: { name: true } });
+      check(
+        '撞号请求没有改掉已有客户的姓名（冲突时保留原值）',
+        keptName?.name === `冒烟新建客户-${suffix}`,
+        `name=${keptName?.name}`,
+      );
+
+      const patched = await request<{ name: string; revision: number }>(base, `/api/customers/${cust.body.id}`, {
+        ...authA, method: 'PATCH', body: JSON.stringify({ name: `冒烟改名客户-${suffix}`, remark: '改过档案' }),
+      });
+      check(
+        '改客户档案返回整行且 revision +1（乐观锁列真的动了）',
+        patched.status === 200 && patched.body.name === `冒烟改名客户-${suffix}` && patched.body.revision === 1,
+        `status=${patched.status} revision=${patched.body?.revision}`,
+      );
+      const patchDupPhone = await request<{ message?: string }>(base, `/api/customers/${cust.body.id}`, {
+        ...authA, method: 'PATCH', body: JSON.stringify({ phone: gateCustomer.phone }),
+      });
+      check(
+        '把手机号改成另一位客户的号码同样 409',
+        patchDupPhone.status === 409 && patchDupPhone.body.message === 'CUSTOMER_PHONE_EXISTS',
+        `status=${patchDupPhone.status} message=${patchDupPhone.body?.message}`,
+      );
+      check(
+        '改档案时姓名不能改成空串（400，不静默忽略）',
+        (await request(base, `/api/customers/${cust.body.id}`, { ...authA, method: 'PATCH', body: JSON.stringify({ name: '' }) })).status === 400,
+      );
+
+      const house2 = await request<{ id: string; customerId: string; community: string }>(base, `/api/customers/${cust.body.id}/houses`, {
+        ...authA,
+        method: 'POST',
+        body: JSON.stringify({ name: '父母的房子', community: `冒烟老宅-${suffix}`, area: '120', houseType: '四室两厅' }),
+      });
+      check(
+        '给同一位客户加第二套房屋',
+        house2.status === 201 && house2.body.customerId === cust.body.id && house2.body.community === `冒烟老宅-${suffix}`,
+        `status=${house2.status} body=${JSON.stringify(house2.body).slice(0, 160)}`,
+      );
+      const housePatched = await request<{ area: string }>(base, `/api/customers/${cust.body.id}/houses/${house2.body.id}`, {
+        ...authA, method: 'PATCH', body: JSON.stringify({ area: '128' }),
+      });
+      check('改房屋信息（面积 120 → 128）', housePatched.status === 200 && housePatched.body.area === '128', `status=${housePatched.status} area=${housePatched.body?.area}`);
+
+      const proj = await request<{ id: string; customerId: string; customerHouseId: string; type: string }>(base, '/api/projects', {
+        ...authA,
+        method: 'POST',
+        body: JSON.stringify({ customerId: cust.body.id, customerHouseId: house2.body.id, name: `冒烟新建项目-${suffix}`, type: '住宅', remark: '手工建的项目' }),
+      });
+      check(
+        '给客户 + 房屋建项目并返回整行（含项目类型）',
+        proj.status === 201 && proj.body.customerId === cust.body.id
+        && proj.body.customerHouseId === house2.body.id && proj.body.type === '住宅',
+        `status=${proj.status} body=${JSON.stringify(proj.body).slice(0, 200)}`,
+      );
+      const projDup = await request<{ message?: string }>(base, '/api/projects', {
+        ...authA, method: 'POST', body: JSON.stringify({ customerId: cust.body.id, customerHouseId: house2.body.id, name: `冒烟新建项目-${suffix}` }),
+      });
+      check(
+        '同一客户 + 同一房屋下重名项目 409 PROJECT_NAME_EXISTS（不静默建重复）',
+        projDup.status === 409 && projDup.body.message === 'PROJECT_NAME_EXISTS',
+        `status=${projDup.status} message=${projDup.body?.message}`,
+      );
+      const projForeignHouse = await request<{ message?: string }>(base, '/api/projects', {
+        ...authA, method: 'POST', body: JSON.stringify({ customerId: cust.body.id, customerHouseId: gateHouse.id, name: `冒烟串房屋项目-${suffix}` }),
+      });
+      check(
+        '房屋不属于该客户时 404 CUSTOMER_HOUSE_NOT_FOUND（不把别人家的房挂过来）',
+        projForeignHouse.status === 404 && projForeignHouse.body.message === 'CUSTOMER_HOUSE_NOT_FOUND',
+        `status=${projForeignHouse.status} message=${projForeignHouse.body?.message}`,
+      );
+
+      // —— 接单联动：带手机号自动建档，同号再下一单全部复用 ——
+      const linkPhone = randomPhone();
+      const order1 = await request<{ id: string; customerId: string | null; projectId: string | null }>(base, '/api/orders', {
+        ...authA,
+        method: 'POST',
+        body: JSON.stringify({ customer: `接单客户-${suffix}`, phone: linkPhone, community: `接单小区-${suffix}`, area: '110', layout: '三室两厅', needs: '全屋灯光' }),
+      });
+      check(
+        '接单带手机号自动建档：响应里给出 customerId 与 projectId',
+        order1.status === 201 && Boolean(order1.body.customerId) && Boolean(order1.body.projectId),
+        `status=${order1.status} body=${JSON.stringify(order1.body).slice(0, 220)}`,
+      );
+      const linkedCustomer = await prisma.customer.findUnique({ where: { id: order1.body.customerId as string } });
+      const linkedProject = await prisma.project.findUnique({ where: { id: order1.body.projectId as string } });
+      check(
+        '自动建的客户姓名 / 手机号与接单一致，项目挂到同一客户、房屋与这张单上',
+        linkedCustomer?.name === `接单客户-${suffix}` && linkedCustomer?.phone === linkPhone
+        && linkedProject?.customerId === order1.body.customerId
+        && Boolean(linkedProject?.customerHouseId) && linkedProject?.orderId === order1.body.id,
+        `customer=${linkedCustomer?.name}/${linkedCustomer?.phone} project=${JSON.stringify(linkedProject ?? null).slice(0, 200)}`,
+      );
+
+      const order2 = await request<{ customerId: string | null; projectId: string | null }>(base, '/api/orders', {
+        ...authA,
+        method: 'POST',
+        body: JSON.stringify({ customer: `接单客户改名-${suffix}`, phone: linkPhone, community: `接单小区-${suffix}`, area: '110', layout: '三室两厅' }),
+      });
+      const reuseCustomer = await prisma.customer.findUnique({ where: { id: order2.body.customerId as string }, select: { name: true } });
+      check(
+        '同手机号再下一单：复用同一客户与同一项目，且不覆盖已有档案姓名',
+        order2.status === 201 && order2.body.customerId === order1.body.customerId
+        && order2.body.projectId === order1.body.projectId && reuseCustomer?.name === `接单客户-${suffix}`,
+        `customerId=${order2.body.customerId} projectId=${order2.body.projectId} name=${reuseCustomer?.name}`,
+      );
+
+      // 报价按接单挂到同一项目：订单 → 项目 → 报价要在同一条链上
+      const linkedQuote = await request<{ id: string; projectId: string | null }>(base, '/api/quotes', {
+        ...authA, method: 'POST', body: JSON.stringify({ orderId: order1.body.id, title: `接单报价-${suffix}` }),
+      });
+      check(
+        '按接单建报价时自动挂到同一项目（Quote.projectId）',
+        linkedQuote.status === 201 && linkedQuote.body.projectId === order1.body.projectId,
+        `status=${linkedQuote.status} projectId=${linkedQuote.body?.projectId} expect=${order1.body.projectId}`,
+      );
+
+      // 方案挂接：订单推进到「方案匹配」时，方案同步挂到该单的项目上
+      const linkPlan = await prisma.planProject.create({
+        data: { tenantId: tenantA, userId: me.body.id, title: `接单方案-${suffix}`, pageCount: 1, versionNo: 1, pages: [] },
+      });
+      await request(base, `/api/orders/${order1.body.id}/status`, { ...authA, method: 'PATCH', body: JSON.stringify({ status: 'qualified' }) });
+      const proposed = await request(base, `/api/orders/${order1.body.id}/status`, {
+        ...authA, method: 'PATCH', body: JSON.stringify({ status: 'proposed', planId: linkPlan.id }),
+      });
+      const linkedPlan = await prisma.planProject.findUnique({ where: { id: linkPlan.id }, select: { projectId: true } });
+      check(
+        '方案随接单推进挂到同一项目（PlanProject.projectId）',
+        proposed.status === 200 && linkedPlan?.projectId === order1.body.projectId,
+        `status=${proposed.status} projectId=${linkedPlan?.projectId}`,
+      );
+
+      // 点位图：显式传 projectId，归属按租户校验
+      const layoutAsset = await prisma.mediaAsset.create({
+        data: { tenantId: tenantA, userId: me.body.id, kind: 'image', title: `接单户型图-${suffix}` },
+      });
+      const linkedLayout = await request<{ id: string; projectId: string | null }>(base, '/api/layouts', {
+        ...authA,
+        method: 'POST',
+        body: JSON.stringify({ title: `接单点位图-${suffix}`, mediaAssetId: layoutAsset.id, points: [], projectId: order1.body.projectId }),
+      });
+      check(
+        '点位图可挂到项目（FloorplanLayout.projectId）',
+        linkedLayout.status === 201 && linkedLayout.body.projectId === order1.body.projectId,
+        `status=${linkedLayout.status} projectId=${linkedLayout.body?.projectId}`,
+      );
+      check(
+        '点位图挂别的租户的项目 404（归属按租户校验）',
+        (await request(base, '/api/layouts', {
+          ...authB, method: 'POST', body: JSON.stringify({ title: '越权点位图', mediaAssetId: layoutAsset.id, points: [], projectId: gateProject.id }),
+        })).status === 404,
+      );
+
+      // 项目工作区读得到新客户 / 方案 / 报价 / 点位图
+      const workspace = await request<{
+        customer: { id: string } | null;
+        plans: { id: string }[];
+        quotes: { id: string }[];
+        layouts: { id: string }[];
+      }>(base, `/api/projects/${order1.body.projectId}`, authA);
+      check(
+        '项目工作区能读到接单自动建的客户、方案、报价与点位图',
+        workspace.status === 200 && workspace.body.customer?.id === order1.body.customerId
+        && workspace.body.plans.some((p) => p.id === linkPlan.id)
+        && workspace.body.quotes.some((q) => q.id === linkedQuote.body.id)
+        && workspace.body.layouts.some((l) => l.id === linkedLayout.body.id),
+        `status=${workspace.status} plans=${workspace.body?.plans?.length} quotes=${workspace.body?.quotes?.length} layouts=${workspace.body?.layouts?.length}`,
+      );
+
+      // —— 边界：跨租户 404、只读成员写 403 ——
+      const crossPatch = await request(base, `/api/customers/${cust.body.id}`, {
+        ...authB, method: 'PATCH', body: JSON.stringify({ remark: '越权改' }),
+      });
+      const crossHouse = await request(base, `/api/customers/${cust.body.id}/houses`, {
+        ...authB, method: 'POST', body: JSON.stringify({ community: '越权加房' }),
+      });
+      const crossProjectCreate = await request(base, '/api/projects', {
+        ...authB, method: 'POST', body: JSON.stringify({ customerId: cust.body.id, name: `越权项目-${suffix}` }),
+      });
+      check(
+        '跨租户改客户 / 加房屋 / 建项目一律 404（与不存在同结果）',
+        [crossPatch.status, crossHouse.status, crossProjectCreate.status].every((s) => s === 404),
+        `codes=${[crossPatch.status, crossHouse.status, crossProjectCreate.status].join(',')}`,
+      );
+      const viewerWrites = await Promise.all([
+        request(base, '/api/customers', { ...viewerAuth, method: 'POST', body: JSON.stringify({ name: '只读建客户', phone: randomPhone() }) }),
+        request(base, `/api/customers/${cust.body.id}`, { ...viewerAuth, method: 'PATCH', body: JSON.stringify({ remark: '只读改档' }) }),
+        request(base, `/api/customers/${cust.body.id}/houses`, { ...viewerAuth, method: 'POST', body: JSON.stringify({ community: '只读加房' }) }),
+        request(base, '/api/projects', { ...viewerAuth, method: 'POST', body: JSON.stringify({ customerId: cust.body.id, name: '只读建项目' }) }),
+      ]);
+      check(
+        '只读成员能读客户（200）但四个写入口全 403',
+        (await request(base, '/api/customers', viewerAuth)).status === 200 && viewerWrites.every((r) => r.status === 403),
+        `writeCodes=${viewerWrites.map((r) => r.status).join(',')}`,
+      );
+    }
+
+
     const orderOnlyPhone = randomPhone();
     const orderOnlyRole = await request<{ id: string }>(base, '/api/team/roles', {
       method: 'POST', ...authA,

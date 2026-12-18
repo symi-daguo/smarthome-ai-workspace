@@ -1300,7 +1300,16 @@ model Customer {
 
   @@index([tenantId, updatedAt])
   @@index([tenantId, name])
-  @@index([tenantId, phone])
+  /**
+   * 手机号在**同一租户内唯一**（1.7.9）。
+   *
+   * 原来是普通索引：同一手机号能静默建出两位「同一个客户」，而接单按手机号
+   * 自动建档时只会随机命中一位，档案与历史就对不上了。改成唯一索引后，
+   * 重复手机号由数据库原子拒绝（写接口转成 409 CUSTOMER_PHONE_EXISTS），
+   * 「先查后插」在并发下双双查空的问题也一并消失（AGENTS 第 33 条）。
+   * 这组列的唯一索引同时承担「按手机号找客户」的查询，所以不再单独建普通索引。
+   */
+  @@unique([tenantId, phone])
 }
 
 /** 客户名下的一套房子：同一位客户可能有多套房，项目挂在房子上 */
@@ -1346,6 +1355,11 @@ model Project {
   // 来源接单（可空）：阶段准入里的「邀约」节点读它的 journeyStage
   orderId  String?
   name     String @default("")
+  /**
+   * 项目类型（1.7.9）：住宅 / 别墅 / 商业… 由业务侧自由填写，空串表示未填。
+   * 独立成列而不是塞进 remark：类型要参与列表展示与筛选，写进备注就等于查不了。
+   */
+  type     String @default("")
   // 下一步动作与日期（人与 Agent 都能读的短句）
   nextAction String @default("")
   nextDate   DateTime?

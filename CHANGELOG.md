@@ -2,6 +2,50 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.7.9] - 2026-12-18
+
+### 客户 / 房屋 / 项目写入口与接单自动建档
+
+1.7.4 只做了读模型：`/customers` 页**能看不能建**，`POST /api/orders` 也只落一张孤立的线索单。
+这一版把「客户 → 房屋 → 项目」的写入路径补齐，并把接单与项目链在同一条数据链上。
+
+- **新增 5 个写接口**（均要 `order:write`，读仍 `order:read`，跨租户 404、viewer 写 403）：
+  - `POST /api/customers`：姓名 + 手机号必填，可选 `house` 同事务建一套房屋；返回整行（含房屋）
+  - `PATCH /api/customers/{id}`：姓名 / 手机 / 小区 / 地址 / 城市 / 备注，`revision` +1
+  - `POST /api/customers/{id}/houses`、`PATCH /api/customers/{id}/houses/{houseId}`
+  - `POST /api/projects`：客户必填、房屋可选、`type` 自由文本（住宅 / 别墅 / 商业…），返回整行
+- **手机号在本租户内唯一**：`Customer` 加 `@@unique([tenantId, phone])`（迁移
+  `20261218120000_customer_project_write`，同组列的普通索引同时删掉——唯一索引已覆盖该查询）。
+  重复返回 **409 `CUSTOMER_PHONE_EXISTS`**，不静默覆盖已有档案。预查只为更早的 409，
+  真正的并发兜底是唯一索引（先查后插在并发下会双双查空，AGENTS 第 33 条）。
+- **项目重名**：同一客户 + 同一房屋下重名返回 **409 `PROJECT_NAME_EXISTS`**。
+  这一档是应用层判重：房屋为空时 `customerHouseId IS NULL`，而 Postgres 唯一约束认为两个
+  NULL 互不相等，数据库拦不住这一格；并发下同名请求仍可能各建一条（内容完全相同）。
+- **接单联动**（`POST /api/orders`）：带手机号时按 `tenantId + phone` 找客户，没有就建、有就复用；
+  再复用/新建房屋与项目，把 `OrderRequest.customerId` 写回，并在响应里给出 **`projectId`**（新增字段，只加不改）。
+  已存在的客户**一个字段都不改**（姓名 / 地址以档案为准，订单自己保留快照）。
+  同一客户为同一套房重复接单，进的是同一个「由接单建出来的」项目（`Project.orderId` 非空），
+  手工建的项目不会被接单接管。客户建档放在订单事务**之外**：唯一冲突会让整条 Postgres 事务
+  进入 aborted 状态，在事务里撞了再查只会继续报错。
+- **下游一并挂到同一项目**：`Quote.projectId`（建报价带 `orderId` 时推导，或显式传 `projectId`，
+  显式优先）、`PlanProject.projectId`（接单推进到「方案匹配」带 `planId` 时补挂；建方案也可显式传）、
+  `FloorplanLayout.projectId`（点位图建 / 改时显式传，归属按租户校验）。四处都是新增可选字段。
+- **审计**：不手写 —— 写接口走现有 `AuditInterceptor` 全量审计（POST/PATCH 自动记录）。
+- **能力清单**：新增 5 条，220 条 / 21 组 → **225 条 / 21 组**，破坏性操作仍 27 个；
+  README 与《Agent 接入指南》的条数同步。
+
+### 验证口径
+
+- 冒烟新增 21 条断言：建客户（含房屋）→ 加房屋 → 改房屋 → 建项目 → 重号 409 → 重名 409 →
+  串房屋 404 → 接单自动建档 → 同号复用（不覆盖档案）→ 报价 / 方案 / 点位图挂同一项目 →
+  项目工作区读到新客户与产物 → 跨租户 404 → viewer 读 200 / 写 403。实测 **1170/1170**。
+- 迁移在**空库**上 `migrate deploy` 一次跑通（冒烟内已有该断言），并核对
+  `migrate diff` 只有本批两处结构变化（`Project.type` 列、手机号唯一索引）；
+  仓库里另有两条历史漂移（`OrderRequest_tenantId_journeyStage_idx`、幂等表索引名），
+  本批**刻意不带**，见任务报告。
+
+---
+
 ## [1.7.8] - 2026-12-18
 
 ### 只读成员权限补齐

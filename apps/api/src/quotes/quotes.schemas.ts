@@ -29,8 +29,13 @@ const cents = z.number().int().min(0).max(QUOTE_MAX_CENTS);
 const basisPoints = z.number().int().min(0).max(10_000);
 
 export const quoteCreateSchema = z.object({
-  /** 选填：关联接单。只带它时从订单带出客户名与电话 */
+  /** 选填：关联接单。只带它时从订单带出客户名与电话，并自动挂到该单对应的项目上 */
   orderId: z.string().uuid().optional(),
+  /**
+   * 选填：直接指定项目（1.7.9）。从项目工作区发起报价时用它；
+   * 与 `orderId` 同时给时以这里为准（显式指定优先于推导）。
+   */
+  projectId: z.string().uuid().optional(),
   title: z.string().max(120).optional(),
   customerName: z.string().max(64).optional(),
   customerPhone: z.string().max(32).optional(),

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { IdempotencyService } from '../common/idempotency.service.js';
 import { PrismaService } from '../prisma/prisma.module.js';
+import { CustomersService } from '../customers/customers.service.js';
 import { LlmService } from '../llm/llm.service.js';
 import { DEFAULT_CHAT_MODEL } from '../llm/llm.constants.js';
 import { TokenService } from '../billing/token.service.js';
@@ -51,6 +52,7 @@ export class OrdersService {
     private readonly llm: LlmService,
     private readonly tokens: TokenService,
     private readonly idem: IdempotencyService,
+    private readonly customers: CustomersService,
   ) {}
 
   private async mustGet(tenantId: string, id: string) {
@@ -141,10 +143,47 @@ export class OrdersService {
     return this.mustGet(tenantId, id);
   }
 
-  create(tenantId: string, userId: string, dto: CreateOrderDto) {
-    return this.prisma.orderRequest.create({
-      data: { ...this.toRow(dto), tenantId, userId, customer: dto.customer.trim() },
+  /**
+   * 新建接单（1.7.9 起带自动建档）。
+   *
+   * 带手机号时按 `tenantId + phone` 找客户：没有就建，有就复用（**不改已有档案**），
+   * 再复用/新建房屋与项目，把 `customerId` / `projectId` 写回这张单并一并返回。
+   * 没带手机号就只落单 —— 没有手机号就没有「同一位客户」的判据，猜一个等于建错人。
+   *
+   * 客户建档刻意在订单事务**之外**：手机号唯一索引一旦冲突，整条 Postgres 事务会进入
+   * aborted 状态，在事务里再查一次只会继续报错。客户建档本身幂等，先做不影响一致性。
+   */
+  async create(tenantId: string, userId: string, dto: CreateOrderDto) {
+    const snapshot = {
+      customer: dto.customer.trim(),
+      phone: (dto.phone ?? '').trim(),
+      community: (dto.community ?? '').trim(),
+      address: (dto.address ?? '').trim(),
+      area: (dto.area ?? '').trim(),
+      layout: (dto.layout ?? '').trim(),
+      city: (dto.city ?? '').trim(),
+    };
+    const customer = snapshot.phone
+      ? await this.customers.ensureCustomerByPhone(tenantId, userId, snapshot)
+      : null;
+
+    const { order, projectId } = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.orderRequest.create({
+        data: {
+          ...this.toRow(dto),
+          tenantId,
+          userId,
+          customer: snapshot.customer,
+          customerId: customer?.id ?? null,
+        },
+      });
+      if (!customer) return { order: created, projectId: null as string | null };
+      const link = await this.customers.ensureProjectForOrder(tx, tenantId, userId, created, customer.id);
+      return { order: created, projectId: link.projectId };
     });
+
+    // projectId 是新增字段（只加不改）：前端建完单可以直接跳到项目工作区
+    return { ...order, projectId };
   }
 
   /**
@@ -218,6 +257,19 @@ export class OrdersService {
         select: { id: true },
       });
       if (!plan) throw new NotFoundException('PLAN_NOT_FOUND');
+      // 1.7.9：方案同时挂到这单对应的项目上（项目详情据此列出「这个项目出过哪些方案」）。
+      // 只在方案还没有项目时补挂：已经属于某个项目的方案不因换一次接单而被搬走。
+      const project = await this.prisma.project.findFirst({
+        where: { tenantId, orderId: id },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: { id: true },
+      });
+      if (project) {
+        await this.prisma.planProject.updateMany({
+          where: { id: opts.planId, tenantId, projectId: null },
+          data: { projectId: project.id },
+        });
+      }
     }
     return this.prisma.orderRequest.update({
       where: { id },

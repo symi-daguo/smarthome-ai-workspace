@@ -16,6 +16,7 @@ import {
   createCoordinationPointSchema,
   createExecutionTaskSchema,
   createPurchaseLineSchema,
+  createProjectSchema,
   customerListQuerySchema,
   executionTaskListQuerySchema,
   purchaseLineListQuerySchema,
@@ -32,6 +33,7 @@ import {
   type CreateCoordinationPointDto,
   type CreateExecutionTaskDto,
   type CreatePurchaseLineDto,
+  type CreateProjectDto,
   type CustomerListQueryDto,
   type ExecutionTaskListQueryDto,
   type PurchaseLineListQueryDto,
@@ -80,6 +82,21 @@ export class ProjectsController {
   @Get('projects/:id')
   projectDetail(@CurrentUser() user: AuthProfile & { activeTenantId?: string }, @Param('id') id: string) {
     return this.projects.projectDetail(user.activeTenantId as string, id);
+  }
+
+  /**
+   * 新建项目（1.7.9）：给客户（可选再指定一套房屋）建一个交付项目。
+   *
+   * 写操作挂 `order:write`：项目属于接单主数据，viewer 能看不能建。
+   * 同一客户 + 同一房屋下重名返回 409 PROJECT_NAME_EXISTS（不静默建重复）。
+   */
+  @RequirePermissions('order:write')
+  @Post('projects')
+  createProject(
+    @CurrentUser() user: AuthProfile & { activeTenantId?: string },
+    @Body(new ZodValidationPipe(createProjectSchema)) dto: CreateProjectDto,
+  ) {
+    return this.projects.createProject(user.activeTenantId as string, user.id, dto);
   }
 
   /**

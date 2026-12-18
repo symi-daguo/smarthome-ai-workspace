@@ -15,6 +15,21 @@ export const customerListQuerySchema = z.object({
 
 export type CustomerListQueryDto = z.infer<typeof customerListQuerySchema>;
 
+/**
+ * 新建项目（1.7.9）：给某位客户（可选再指定一套房屋）建一个交付项目。
+ *
+ * `type` 是自由文本（住宅 / 别墅 / 商业…），后端不枚举 —— 门店的说法各地不一样，
+ * 硬编码一份枚举等于让「联排」「大平层」这类正常叫法被拒。
+ */
+export const createProjectSchema = z.object({
+  customerId: z.string().uuid('客户 id 不合法'),
+  customerHouseId: z.string().uuid('房屋 id 不合法').optional(),
+  name: z.string().trim().min(1, '项目名称不能为空').max(80, '项目名称最多 80 字'),
+  type: z.string().trim().max(40, '项目类型最多 40 字').optional(),
+  remark: z.string().trim().max(500, '备注最多 500 字').optional(),
+});
+export type CreateProjectDto = z.infer<typeof createProjectSchema>;
+
 // ---------- 交付链（1.7.7） ----------
 
 /**

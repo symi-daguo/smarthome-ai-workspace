@@ -153,6 +153,11 @@ export type BrandFetchDto = z.infer<typeof brandFetchSchema>;
 export const createLayoutSchema = z.object({
   title: z.string().min(1, '请输入图纸名称').max(100),
   mediaAssetId: z.string().uuid('缺少户型底图'),
+  /**
+   * 关联项目（1.7.9，可空）：点位图是「交付准备」节点的判据之一，
+   * 从项目工作区保存时带上它，项目详情才列得出这张图。归属由服务层按租户校验。
+   */
+  projectId: z.string().uuid('项目 id 不合法').nullable().optional(),
   points: z
     .array(
       z.object({
@@ -183,5 +188,7 @@ export type FloorplanDetectDto = z.infer<typeof floorplanDetectSchema>;
 export const updateLayoutSchema = z.object({
   title: z.string().min(1).max(100).optional(),
   points: createLayoutSchema.shape.points.optional(),
+  /** 挂接/摘除项目：传 uuid 挂到该项目，传 null 摘除，不传则为「不改」 */
+  projectId: z.string().uuid('项目 id 不合法').nullable().optional(),
 });
 export type UpdateLayoutDto = z.infer<typeof updateLayoutSchema>;

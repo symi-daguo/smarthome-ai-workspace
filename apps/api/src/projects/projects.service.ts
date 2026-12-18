@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.module.js';
 import {
@@ -17,6 +17,7 @@ import type {
   CreateCoordinationPointDto,
   CreateExecutionTaskDto,
   CreatePurchaseLineDto,
+  CreateProjectDto,
   CustomerListQueryDto,
   ExecutionTaskListQueryDto,
   PurchaseLineListQueryDto,
@@ -211,6 +212,53 @@ export class ProjectsService {
   }
 
   /**
+   * 新建项目（1.7.9）：客户必填，房屋可选；同一客户 + 同一房屋下项目名重复返回 409。
+   *
+   * 重名判据用「客户 + 房屋 + 名称」而不是全局唯一：不同客户家同名项目很常见
+   * （每家都叫「全屋智能」），跨客户不许重名等于把正常业务堵死。
+   * 房屋为空时按 `customerHouseId IS NULL` 比较 —— 这一档靠应用层判重，
+   * 数据库唯一约束对 NULL 不生效（Postgres 认为两个 NULL 互不相等），
+   * 所以并发下仍可能各建一条；它们内容完全相同，重跑一次即可发现（见 CHANGELOG 1.7.9）。
+   */
+  async createProject(tenantId: string, userId: string, dto: CreateProjectDto) {
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: dto.customerId, tenantId },
+      select: { id: true },
+    });
+    if (!customer) throw new NotFoundException('CUSTOMER_NOT_FOUND');
+    if (dto.customerHouseId) {
+      const house = await this.prisma.customerHouse.findFirst({
+        where: { id: dto.customerHouseId, tenantId, customerId: dto.customerId },
+        select: { id: true },
+      });
+      // 房屋不属于这位客户（或不属于本租户）与不存在给同一个 404
+      if (!house) throw new NotFoundException('CUSTOMER_HOUSE_NOT_FOUND');
+    }
+    const duplicated = await this.prisma.project.findFirst({
+      where: {
+        tenantId,
+        customerId: dto.customerId,
+        customerHouseId: dto.customerHouseId ?? null,
+        name: dto.name,
+      },
+      select: { id: true },
+    });
+    if (duplicated) throw new ConflictException('PROJECT_NAME_EXISTS');
+
+    return this.prisma.project.create({
+      data: {
+        tenantId,
+        customerId: dto.customerId,
+        customerHouseId: dto.customerHouseId ?? null,
+        name: dto.name,
+        type: dto.type ?? '',
+        remark: dto.remark ?? '',
+        createdById: userId,
+      },
+    });
+  }
+
+  /**
    * 项目详情：客户 / 房屋 / 阶段 / 下一步。
    *
    * 阶段与「下一步」不是库里存的标记，而是把同一批数据交给 gate 纯函数算出来的 ——
@@ -224,6 +272,8 @@ export class ProjectsService {
     return {
       id: p.id,
       name: p.name,
+      // 项目类型（1.7.9，自由文本：住宅 / 别墅 / 商业…）
+      type: p.type,
       stage: projectStageOf(gates),
       stageLabel: next ? next.label : '已完成全部节点',
       nextStep: next ? { key: next.key, label: next.label, reason: next.reason } : null,

@@ -82,6 +82,8 @@ interface PlanInput {
   layoutPoints?: { productId: string; name: string; category: string; x: number; y: number }[] | null;
   /** 提交幂等键：命中已有方案直接返回，避免重复调 LLM + 重复扣费 */
   clientRequestId?: string;
+  /** 关联项目（1.7.9，可空）：项目详情据此列出「这个项目出过哪些方案」 */
+  projectId?: string;
 }
 
 const STYLE_NAMES: Record<string, string> = {
@@ -326,6 +328,14 @@ export class PlansService {
       input.floorplanAssetId,
       dedupeFloorplanExtras(input.floorplanAssetId, input.extraFloorplanAssetIds),
     );
+    // 项目归属校验也放在调 LLM 之前（1.7.9）：传错 id 不该先花一笔额度再报 404
+    if (input.projectId) {
+      const project = await this.prisma.project.findFirst({
+        where: { id: input.projectId, tenantId: input.tenantId },
+        select: { id: true },
+      });
+      if (!project) throw new NotFoundException('PROJECT_NOT_FOUND');
+    }
     const styleName = STYLE_NAMES[input.style] ?? input.style;
     const pages = await this.generatePages(input, styleName);
     const cost = pages.length * (TOKENS_PER_PAGE[input.edition] ?? 100);
@@ -375,6 +385,7 @@ export class PlansService {
           floorplanAssetId: input.floorplanAssetId ?? null,
           layoutPoints: (input.layoutPoints ?? null) as never,
           clientRequestId: input.clientRequestId ?? null,
+          projectId: input.projectId ?? null,
         },
       });
     } catch (error) {

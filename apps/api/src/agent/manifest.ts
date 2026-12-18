@@ -166,6 +166,13 @@ export const OP_PERMISSIONS: Record<string, string[]> = {
   'GET /api/projects/{id}/aftersale-tickets': ['order:read'],
   'POST /api/projects/{id}/aftersale-tickets': ['order:write'],
   'PATCH /api/projects/{id}/aftersale-tickets/{ticketId}': ['order:write'],
+  // 客户 / 房屋 / 项目写入口（1.7.9）：建档仍属接单交付域，写用 order:write。
+  // 只读成员（viewer）读得到、写 403；跨租户拿 id 一律 404。
+  'POST /api/customers': ['order:write'],
+  'PATCH /api/customers/{id}': ['order:write'],
+  'POST /api/customers/{id}/houses': ['order:write'],
+  'PATCH /api/customers/{id}/houses/{houseId}': ['order:write'],
+  'POST /api/projects': ['order:write'],
 
   'GET /api/plans': ['content:read'],
   'POST /api/plans': ['content:generate'],
@@ -526,10 +533,16 @@ export const MANIFEST: ManifestGroup[] = [
     id: 'customer',
     name: '客户与项目',
     about: '客户档案 → 房屋 → 项目的目录、11 节点阶段准入，以及交付链记录（水电点位 / 采购 / 安装调试 / 验收 / 售后）。'
+      + '客户 / 房屋 / 项目可直接建档（1.7.9，手机号在本租户内唯一，重复 409）；接单带手机号时自动建档并复用同一客户与项目。'
       + '阶段由记录实时算出，不靠人工标记；交付记录只增改、不物理删除。',
     ops: [
       { m: 'GET', p: '/api/customers', d: '客户目录（分页 + 关键字）：带房屋与项目摘要，关键字同时匹配姓名/手机号/小区', risk: R, q: { q: '关键字', limit: '1-100，默认 20', offset: '从 0 开始' } },
       { m: 'GET', p: '/api/customers/{id}', d: '客户详情：档案（含结构化 JSON）+ 房屋 + 项目摘要（带报价/方案数量）', risk: R },
+      { m: 'POST', p: '/api/customers', d: '★ 新建客户（姓名 + 手机号必填），可带 house 字段同事务建一套房屋；手机号在本租户内已存在返回 409 CUSTOMER_PHONE_EXISTS', risk: W, q: { name: '必填', phone: '必填，本租户内唯一', community: '小区', address: '地址/楼栋房号', city: '城市', remark: '备注', house: '可选：{ name, community, address, area, houseType, layout }' } },
+      { m: 'PATCH', p: '/api/customers/{id}', d: '改客户档案（姓名 / 手机 / 小区 / 地址 / 城市 / 备注）；改成已存在的手机号同样 409，不静默覆盖另一位客户', risk: W },
+      { m: 'POST', p: '/api/customers/{id}/houses', d: '给客户加一套房屋（小区 / 楼栋房号 / 面积 / 户型 / 备注）', risk: W, q: { community: '小区', address: '地址', area: '面积（自由文本）', houseType: '户型', layout: '{ bedrooms, livingRooms, bathrooms… }' } },
+      { m: 'PATCH', p: '/api/customers/{id}/houses/{houseId}', d: '改房屋信息；房屋必须属于该客户，否则 404 CUSTOMER_HOUSE_NOT_FOUND', risk: W },
+      { m: 'POST', p: '/api/projects', d: '★ 给客户（可选再指定一套房屋）建项目。同一客户 + 同一房屋下重名返回 409 PROJECT_NAME_EXISTS；返回整行', risk: W, q: { customerId: '必填，本租户客户 id', customerHouseId: '选填，必须属于该客户', name: '必填，项目名称', type: '选填，住宅 / 别墅 / 商业…', remark: '选填' } },
       { m: 'GET', p: '/api/projects/{id}', d: '项目详情：客户 / 房屋 / 阶段 / 下一步（阶段由数据算出，不是人工标记）', risk: R },
       { m: 'GET', p: '/api/projects/{id}/completion-status', d: '★ 11 个节点的准入结果（valid + 人话 reason）：档案/方案/邀约/成交/交付准备/水电交底/采购/安装/调试/验收/售后', risk: R },
       { m: 'GET', p: '/api/projects/{id}/quotes', d: '项目级报价聚合：current（在谈的单）/ latest（最新冻结版本）/ consistency（empty|void|no_version|draft_ahead|synced）', risk: R },

@@ -129,6 +129,8 @@ export class PlansController {
       renderAssetMeta: dto.renderAssetMeta,
       layoutPoints: dto.layoutPoints,
       clientRequestId: dto.clientRequestId,
+      // 关联项目（1.7.9）：归属在服务层按租户校验，校验失败不扣额度
+      projectId: dto.projectId,
     });
   }
 

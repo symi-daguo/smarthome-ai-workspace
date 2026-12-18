@@ -325,12 +325,34 @@ export class LayoutService {
   }
 
 
-  async create(tenantId: string, userId: string, dto: { title: string; mediaAssetId: string; points: unknown[] }) {
+  async create(tenantId: string, userId: string, dto: { title: string; mediaAssetId: string; points: unknown[]; projectId?: string | null }) {
     const asset = await this.prisma.mediaAsset.findFirst({ where: { id: dto.mediaAssetId, tenantId, deletedAt: null } });
     if (!asset) throw new NotFoundException('ASSET_NOT_FOUND');
     return this.prisma.floorplanLayout.create({
-      data: { tenantId, userId, title: dto.title, mediaAssetId: dto.mediaAssetId, points: dto.points as never },
+      data: {
+        tenantId,
+        userId,
+        title: dto.title,
+        mediaAssetId: dto.mediaAssetId,
+        points: dto.points as never,
+        projectId: await this.projectRef(tenantId, dto.projectId),
+      },
     });
+  }
+
+  /**
+   * 点位图归属校验（1.7.9）：项目的租户不对与不存在给同一个 404。
+   * 返回可落库的值 —— undefined 保持原值（更新时「不传 = 不改」），null 表示摘除。
+   */
+  private async projectRef(tenantId: string, projectId?: string | null): Promise<string | null | undefined> {
+    if (projectId === undefined) return undefined;
+    if (!projectId) return null;
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, tenantId },
+      select: { id: true },
+    });
+    if (!project) throw new NotFoundException('PROJECT_NOT_FOUND');
+    return project.id;
   }
 
   list(tenantId: string) {
@@ -347,13 +369,14 @@ export class LayoutService {
     return row;
   }
 
-  async update(tenantId: string, id: string, dto: { title?: string; points?: unknown[] }) {
+  async update(tenantId: string, id: string, dto: { title?: string; points?: unknown[]; projectId?: string | null }) {
     await this.detail(tenantId, id);
     return this.prisma.floorplanLayout.update({
       where: { id },
       data: {
         ...(dto.title !== undefined ? { title: dto.title } : {}),
         ...(dto.points !== undefined ? { points: dto.points as never } : {}),
+        ...(dto.projectId !== undefined ? { projectId: await this.projectRef(tenantId, dto.projectId) } : {}),
       },
     });
   }

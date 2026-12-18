@@ -265,6 +265,8 @@ export class QuotesService {
       priceMode: quote.priceMode,
       currency: quote.currency,
       orderId: quote.orderId,
+      // 项目归属（1.7.9）：接单带来的报价会挂到该单的项目上，前端据此跳项目工作区
+      projectId: quote.projectId,
       planImageAssetId: quote.planImageAssetId,
       planLabels: jsonArray(quote.planLabels),
       roomOrder: jsonArray<string>(quote.roomOrder),
@@ -515,6 +517,17 @@ export class QuotesService {
   private async doCreate(tenantId: string, userId: string, dto: QuoteCreateDto) {
     let customerName = dto.customerName?.trim() ?? '';
     let customerPhone = dto.customerPhone?.trim() ?? '';
+    // 项目归属（1.7.9）：显式给的 projectId 优先，其次由接单推导 ——
+    // 「接单 → 项目 → 报价」要在同一条链上，否则项目工作区永远看不到这张单。
+    let projectId: string | null = null;
+    if (dto.projectId) {
+      const project = await this.prisma.project.findFirst({
+        where: { id: dto.projectId, tenantId },
+        select: { id: true },
+      });
+      if (!project) throw new NotFoundException('PROJECT_NOT_FOUND');
+      projectId = project.id;
+    }
     if (dto.orderId) {
       const order = await this.prisma.orderRequest.findFirst({
         where: { id: dto.orderId, tenantId },
@@ -524,6 +537,14 @@ export class QuotesService {
       if (!order) throw new NotFoundException('ORDER_NOT_FOUND');
       if (!customerName) customerName = order.customer;
       if (!customerPhone) customerPhone = order.phone;
+      if (!projectId) {
+        const project = await this.prisma.project.findFirst({
+          where: { tenantId, orderId: dto.orderId },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: { id: true },
+        });
+        projectId = project?.id ?? null;
+      }
     }
 
     // 单号并发靠唯一约束兜底 + 失败重试，不做「先查后插」（并发下会双双查空）
@@ -536,6 +557,7 @@ export class QuotesService {
             tenantId,
             quoteNo,
             orderId: dto.orderId ?? null,
+            projectId,
             title: dto.title?.trim() ?? '',
             customerName,
             customerPhone,
