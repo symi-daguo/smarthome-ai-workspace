@@ -1,0 +1,1719 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 6fc37be..20deceb 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,58 @@
+ 
+ 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
+ 
++## [1.7.14] - 2026-12-18
++
++### 运维加固：全量备份可对账、恢复失败会报错
++
++本版**不改数据模型、不改界面、不引入依赖**，只把「备份看起来成功、恢复后发现数据不对」
++这一类问题堵死，并补上非 Docker 部署的直连模式。基于 1.7.13 备份实测暴露的六个缺口。
++
++#### 备份：清单能对账，落盘不留半成品
++
++- `scripts/backup-full.sh` 的 `manifest.json` 升到 `schemaVersion: 2`，新增：
++  应用版本、运行模式（docker / host）、PostgreSQL 服务端版本、`pg_dump` 版本、
++  已应用迁移条数（`_prisma_migrations` 中已完成且未回滚）、表数、**逐表精确行数**、
++  `pg_restore --list` 的目录条目数与表数据段数；`pieces` 仍记字节数与 SHA256。
++- 写出后立刻自己做一次 `pg_restore --list` 回读，读不出表数据段直接判失败 ——
++  「`pg_dump` 返回 0」不再等于「dump 可用」。
++- dump 与产物归档先写 `.tmp-<时间戳>-<pid>/`，`manifest.json` 最后写入，
++  全部成功后才原子改名成正式快照目录；中途失败清掉临时目录并以非零退出。
++  被 `kill -9` 残留的临时目录在下次备份时清理**超过 1 天**的那些。
++- 新增**宿主直连模式**：`BACKUP_DB_MODE=host` + `DATABASE_URL`（或完整 `PG*`）+
++  `UPLOADS_DIR`，全程不调用 docker；`BACKUP_DB_MODE` 未设时按「有 `DATABASE_URL` 即 host」
++  自动判断。备份目录落在产物目录/卷内仍然拒绝执行。
++- 宿主模式在真实 PostgreSQL 上跑通全链路后修正两处只有真库才会暴露的问题：
++  `DATABASE_URL` 里的 Prisma 专用参数（`?schema=public` 等）会先剥掉再交给 libpq
++  （否则 `pg_dump` 直接报「URI 查询参数无效」）；`pg_restore` 的库必须用 `-d` 指定
++  （位置参数是 dump 文件名，写成 `pg_restore <url>` 会报「必须指定 -d/--dbname」）。
++
++#### 恢复：四道自证，失败明确报错
++
++- 顺序固定：SHA256 校验 → `pg_restore --list` 回读（与 manifest 的表数据段数比对）→
++  停 api → `pg_restore --clean` → **逐表行数对账**（缺表 / 行数不符 / 迁移条数不符）→
++  产物恢复 → 按恢复前状态决定是否起 api。
++- 对账失败、回读失败、解包失败、`pg_restore` 非零，统一以**退出码 1** 收尾并提示
++  「不要投入生产」；不再只 warn 一句、退出码仍是 0。
++- 恢复到**更脏的库**时，`--clean` 只删除 dump 内存在的对象，多出来的表会保留：
++  脚本逐表点名打印「库中存在备份里没有的表：xxx」并提示「恢复后的库比备份更脏」，
++  只告警、不自动 drop（分不清临时表与尚未进备份的新功能表）。
++- 旧版 manifest（没有 `toc` / `rows`）仍可恢复：明确提示「跳过表数据段比对 / 跳过行数对账」，
++  不假装校验过。
++- 宿主模式恢复直接对 `UPLOADS_DIR` 解包，并提示「本脚本不会停你的 API 进程」；
++  docker 模式保持「一次性临时容器挂同一卷」的既有口径（api 停着时不能 exec）。
++
++#### 测试与文档
++
++- `apps/api/test/backup-scripts.mjs` 扩到 **57 项**：新增 manifest 字段、原子落盘、
++  失败不留半成品、回读先于真恢复、行数不符非零退出、多余对象告警、
++  宿主备份 → 恢复闭环（含恢复前清空产物目录、Prisma 专用参数剥离）等断言；`fake-docker.mjs` 会真正吐出
++  `pg_dump` 内容、`pg_restore --list` 目录与 psql 元数据，让「回读」这条路径可测。
++- 同步 `README`、`docs/usage/使用指南.md`（新增第 10 节：备份 / 恢复 / 客户端更新口径，
++  桌面端无 OTA，覆盖安装）、`docs/deployment/运维手册.md`（两种模式、manifest 字段、
++  恢复四道自证、更脏库的处理）、`docs/development/架构与实现说明.md`、
++  `docs/development/协作与发布流程.md` 与版本头。
++
+ ## [1.7.13] - 2026-12-18
+ 
+ ### 新增：门店经营看板（首页）、3D 客户地图与 WGS84 坐标接口
+diff --git a/README.md b/README.md
+index 295f3b0..42ec997 100644
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+ # 智能家居 AI 工作台
+ 
+-> 当前版本：**1.7.13** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
++> 当前版本：**1.7.14** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
+ > · 文档索引：[docs/README.md](./docs/README.md)
+ 
+ 给智能家居门店用的一套 AI 工作台：把客户的需求变成**可交付的方案、效果图、视频和报价单**，
+@@ -106,7 +106,8 @@
+ 
+ **数据完全是你自己的**
+ 多租户隔离，员工各看各的租户；资料库、报价单、客户记录都在你的机器上；
+-全库 JSON 备份可导出、可恢复；产物有配额上限与过期清理，不会悄悄撑爆磁盘。
++全库 JSON 备份可导出、可恢复；整机搬迁用 `pnpm ops:backup`（库 + 产物 + 校验清单），
++产物有配额上限与过期清理，不会悄悄撑爆磁盘。
+ 
+ **可以让 Agent 接管**
+ 系统对外提供 **229 条操作的能力清单**（21 个分组），你的 Agent 读一次清单就知道能做什么、
+@@ -129,8 +130,8 @@
+ 当前提供 macOS Apple Silicon 与 Windows x64 两个平台。
+ 
+ **质量有闸门**
+-每次发布前跑完五条工程闸门：类型检查、构建、**800+ 条端到端冒烟断言**、
+-Markdown 渲染检查、品牌与合规检查，全绿才允许提交。
++每次发布前跑完十条工程闸门：类型检查、文档渲染、品牌与合规、发布签名、交付模板、
++PPTX、离线 HTML、构建、**800+ 条端到端冒烟断言**、备份脚本行为检查，全绿才允许提交。
+ 公开仓库的 CI 每次 push 都会在干净环境里重跑一遍。
+ 
+ ---
+@@ -207,10 +208,16 @@ bash deploy/upgrade.sh         # 备份 → 构建 → 迁移 → 重启 → 健
+ ```
+ 
+ 顺序是固定的：**先备份数据库与 uploads 卷**，再跑 `prisma migrate deploy`，最后重启并验健康。
++备份会写一份 manifest（版本 / 迁移条数 / 表数 / 逐表行数 / SHA256），恢复时先回读
++`pg_restore --list` 再逐表对账，对不上就以非零退出码报错。
+ 任何一步失败会**自动回滚**（按快照恢复数据、按镜像 ID 退回旧版本、再验一次健康）。
+ 退出码：`0` 成功 / `1` 已回滚到升级前 / `2` 需要人工介入（现场信息会打印出来）。
+ 代码与镜像已在别处构建好时用 `bash deploy/upgrade.sh --no-build`。
+ 
++> 1.7.14 只加固备份/恢复脚本与文档，**没有数据库迁移**。升级前仍先跑一次
++> `pnpm ops:backup`；宿主直接装数据库的部署用 `BACKUP_DB_MODE=host` +
++> `DATABASE_URL` + `UPLOADS_DIR`，口径见 [运维手册](./docs/deployment/运维手册.md)。
++
+ > 回滚的定义是「回到升级前那一刻」：升级**期间**新写入的数据会一起回退。
+ > 所以升级挑没人在用的时段做，别在客户正在出方案时升级。
+ > 数据库迁移都是「只加不改」，旧版本代码仍然跑得起来 —— 这是回滚能成立的前提。
+diff --git a/VERSION b/VERSION
+index 36c5cb9..68ced4b 100644
+--- a/VERSION
++++ b/VERSION
+@@ -1 +1 @@
+-1.7.13
++1.7.14
+diff --git a/apps/api/package.json b/apps/api/package.json
+index 0393e69..7c7e956 100644
+--- a/apps/api/package.json
++++ b/apps/api/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@app/api",
+-  "version": "1.7.13",
++  "version": "1.7.14",
+   "license": "AGPL-3.0-or-later",
+   "private": true,
+   "type": "module",
+diff --git a/apps/api/test/backup-scripts.mjs b/apps/api/test/backup-scripts.mjs
+index f41fd0a..187dd18 100644
+--- a/apps/api/test/backup-scripts.mjs
++++ b/apps/api/test/backup-scripts.mjs
+@@ -11,13 +11,13 @@
+  *   而脚本只 warn 一句、退出码仍是 0。预演模式测不出来（预演根本不执行这一步）。
+  *   后果：数据库恢复了、文件没恢复 → MediaAsset 的行全在、文件全不在 → 方案残缺。
+  *
+- * 所以这里断言的不是「脚本长什么样」，而是「脚本按什么顺序、调用了什么 docker 命令」：
+- *   - 产卷操作必须用一次性容器挂同一个卷（docker run -v vol:/repo/uploads），
+- *     绝不能是 docker exec 进 api 容器；
+- *   - 停 api 必须发生在卷操作之前；
+- *   - 预演模式不得触发任何写操作；
+- *   - 全量备份的 tar 必须排除 uploads/backups（否则每份备份白背一份库快照）；
+- *   - 备份目录落在 uploads 卷内时必须拒绝执行。
++ * 1.7.14 加固后又多了一批要守的行为（都是「脚本看起来成功、其实没做」的同类）：
++ *   - manifest 必须带版本 / 迁移条数 / 表数 / 逐表行数 / sha256，缺一项恢复时就无从对账；
++ *   - 恢复必须**先** `pg_restore --list` 回读，再真恢复 —— 截断的 dump 不能拿去盖好数据；
++ *   - 恢复后逐表行数对账，不一致必须非零退出（不是 warn 一句就完）；
++ *   - 恢复到「更脏」的库时，多余对象要逐表点名告警，不能静默；
++ *   - dump 与 uploads 先写临时目录、manifest 最后落盘、整体原子改名，失败不留半成品；
++ *   - 非 docker compose 的宿主直连 PG 模式（DATABASE_URL + UPLOADS_DIR）要与 docker 模式同语义。
+  *
+  * 运行：
+  *   node apps/api/test/backup-scripts.mjs
+@@ -26,13 +26,15 @@
+  */
+ import { execFileSync } from 'node:child_process';
+ import { createHash } from 'node:crypto';
+-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
++import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { dirname, join } from 'node:path';
+ import { fileURLToPath } from 'node:url';
++import { gzipSync } from 'node:zlib';
+ 
+ const here = dirname(fileURLToPath(import.meta.url));
+ const repoRoot = join(here, '..', '..', '..');
++const appVersion = readFileSync(join(repoRoot, 'VERSION'), 'utf8').trim();
+ 
+ let failed = 0;
+ let passed = 0;
+@@ -55,7 +57,7 @@ const fakeDocker = join(binDir, 'docker');
+ writeFileSync(fakeDocker, `#!/usr/bin/env bash\nexec "${process.execPath}" "${join(here, 'fake-docker.mjs')}" "$@"\n`);
+ chmodSync(fakeDocker, 0o755);
+ 
+-/** 跑一次脚本，把 docker 调用记进 log，返回 { code, log } */
++/** 跑一次脚本，把 docker 调用记进 log，返回 { code, log, raw } */
+ function runScript(script, args, env = {}) {
+   const log = join(tmp, `docker-${Math.random().toString(36).slice(2)}.log`);
+   const res = { code: 0, log: [], raw: '' };
+@@ -83,49 +85,76 @@ function runScript(script, args, env = {}) {
+   } catch {
+     res.log = [];
+   }
++  try {
++    res.stderr = readFileSync(log.replace(/docker-/, 'stderr-'), 'utf8');
++  } catch {
++    // 不关心
++  }
+   return res;
+ }
+ 
+ /** 找出所有涉及 uploads 卷操作的 docker 调用 */
+ const volumeCalls = (log) => log.filter((a) => a.some((s) => typeof s === 'string' && s.includes('/repo/uploads')));
++/** 「真的去恢复」的 pg_restore 调用（排除只读的 --list 回读） */
++const isRestoreCall = (a) => {
++  const cmd = a.join(' ');
++  return a[0] === 'exec' && cmd.includes('pg_restore') && !cmd.includes('--list');
++};
++const realRestore = (log) => log.find(isRestoreCall);
++const isListCall = (a) => a[0] === 'exec' && a.join(' ').includes('pg_restore') && a.join(' ').includes('--list');
+ 
+-// ---------------------------------------------------------------- 1. 造一份假备份
++// ---------------------------------------------------------------- 1. 造一份假备份（带逐表行数与 toc）
+ const srcDir = join(tmp, 'snapshot');
+ mkdirSync(srcDir, { recursive: true });
+ writeFileSync(join(srcDir, 'db.dump'), 'fake-db-dump');
+-writeFileSync(join(srcDir, 'uploads.tar.gz'), 'fake-uploads-tar');
++writeFileSync(join(srcDir, 'uploads.tar.gz'), gzipSync(Buffer.from('fake-uploads-tar')));
+ const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
+-writeFileSync(
+-  join(srcDir, 'manifest.json'),
+-  JSON.stringify({
+-    pieces: {
+-      db: { file: 'db.dump', sha256: sha(join(srcDir, 'db.dump')) },
+-      uploads: { file: 'uploads.tar.gz', sha256: sha(join(srcDir, 'uploads.tar.gz')) },
+-    },
+-  }),
+-);
+-
+-// ---------------------------------------------------------------- 2. 预演模式不得有写操作
++const FIXTURE_ROWS = { User: 2, Order: 5, _prisma_migrations: 40 };
++const writeManifest = (extra = {}) =>
++  writeFileSync(
++    join(srcDir, 'manifest.json'),
++    JSON.stringify({
++      schemaVersion: 2,
++      toc: { entries: 9, tableData: 3 },
++      database: { migrations: 40, tables: 3, rows: FIXTURE_ROWS },
++      pieces: {
++        db: { file: 'db.dump', sha256: sha(join(srcDir, 'db.dump')) },
++        uploads: { file: 'uploads.tar.gz', sha256: sha(join(srcDir, 'uploads.tar.gz')) },
++      },
++      ...extra,
++    }),
++  );
++writeManifest();
++
++// ---------------------------------------------------------------- 2. 预演模式不得有写操作，但必须先回读校验
+ {
+   const r = runScript('restore-full.sh', [srcDir]);
+   const stop = r.log.find((a) => a[0] === 'compose' && a[1] === 'stop');
+-  const restore = r.log.find((a) => a[0] === 'exec' && a.some((s) => typeof s === 'string' && s.includes('pg_restore')));
++  const list = r.log.find(isListCall);
++  const restore = realRestore(r.log);
+   const run = r.log.find((a) => a[0] === 'run');
+   check('预演模式：没有停 api', !stop, JSON.stringify(stop ?? []));
+-  check('预演模式：没有执行 pg_restore', !restore, JSON.stringify(restore ?? []));
++  check('预演模式：没有执行真实 pg_restore', !restore, JSON.stringify(restore ?? []));
+   check('预演模式：没有起临时容器', !run, JSON.stringify(run ?? []));
+-  check('预演模式：退出码 0', r.code === 0, `实际 ${r.code}`);
++  check('预演模式：先做了 pg_restore --list 回读', Boolean(list), JSON.stringify(r.log));
++  check('预演模式：退出码 0', r.code === 0, `实际 ${r.code}\n${r.raw}`);
+ }
+ 
+ // ---------------------------------------------------------------- 3. 真恢复：卷操作必须走临时容器
+ {
+   const r = runScript('restore-full.sh', [srcDir, '--yes']);
+   const stopIdx = r.log.findIndex((a) => a[0] === 'compose' && a[1] === 'stop');
+-  const restoreIdx = r.log.findIndex((a) => a[0] === 'exec' && a.some((s) => typeof s === 'string' && s.includes('pg_restore')));
++  const listIdx = r.log.findIndex(isListCall);
++  const restoreIdx = r.log.findIndex(isRestoreCall);
+ 
+   check('真恢复：退出码 0', r.code === 0, `实际 ${r.code}\n${r.raw}`);
+   check('真恢复：确实停了 api', stopIdx >= 0, JSON.stringify(r.log));
+   check('真恢复：确实执行了 pg_restore', restoreIdx >= 0, JSON.stringify(r.log));
++  check(
++    '顺序正确：先 pg_restore --list 回读，再真恢复',
++    listIdx >= 0 && restoreIdx > listIdx,
++    `list=${listIdx} restore=${restoreIdx}`,
++  );
+ 
+   // 核心断言：产物卷操作不许是 docker exec 进 api 容器
+   const badExec = volumeCalls(r.log).filter((a) => a[0] === 'exec');
+@@ -168,13 +197,65 @@ writeFileSync(
+ 
+   // 恢复完要把 api 起回来
+   check('恢复完重新启动 api', r.log.some((a) => a[0] === 'compose' && a[1] === 'start'), JSON.stringify(r.log));
++
++  // 恢复后必须做逐表对账（读 json_object_agg 的那次 psql）
++  const countsIdx = r.log.findIndex(
++    (a) => a[0] === 'exec' && a.some((s) => typeof s === 'string' && s.includes('json_object_agg')),
++  );
++  check('恢复后执行了逐表行数对账', countsIdx > restoreIdx, `restore=${restoreIdx} counts=${countsIdx}`);
++  check('对账结果明确回显「通过」', /逐表行数对账通过/.test(r.raw), r.raw.slice(-500));
++}
++
++// ---------------------------------------------------------------- 4. 恢复后行数不符必须失败（不能静默）
++{
++  writeManifest();
++  const r = runScript('restore-full.sh', [srcDir, '--yes'], {
++    FAKE_ROW_COUNTS_JSON: JSON.stringify({ User: 1, Order: 5, _prisma_migrations: 40 }),
++  });
++  check(
++    '行数不符时明确报错并给非零退出码',
++    r.code !== 0 && /行数不符：User/.test(r.raw),
++    `退出码 ${r.code}\n${r.raw.slice(-500)}`,
++  );
++  check('行数不符时提示「不要投入生产」', /不要投入生产/.test(r.raw), r.raw.slice(-300));
++}
++
++// ---------------------------------------------------------------- 5. 恢复到更脏的库：多余对象要告警（但不阻断）
++{
++  writeManifest();
++  const r = runScript('restore-full.sh', [srcDir, '--yes'], {
++    FAKE_ROW_COUNTS_JSON: JSON.stringify({ User: 2, Order: 5, _prisma_migrations: 40, LegacyOrphan: 7 }),
++  });
++  check('多余对象不阻断恢复（退出码 0）', r.code === 0, `退出码 ${r.code}\n${r.raw.slice(-500)}`);
++  check(
++    '多余对象逐一点名告警（不静默）',
++    /备份里没有的表：LegacyOrphan/.test(r.raw) && /更脏/.test(r.raw),
++    r.raw.slice(-500),
++  );
+ }
+ 
+-// ---------------------------------------------------------------- 4. 全量备份：tar 必须排除 backups/
++// ---------------------------------------------------------------- 6. dump 截断 / 不可解析：回读阶段就拒绝
+ {
+-  const dest = join(tmp, 'hostbackups');
+-  mkdirSync(dest, { recursive: true });
+-  const r = runScript('backup-full.sh', [], { BACKUP_DIR: dest, BACKUP_KEEP: '3' });
++  writeManifest();
++  const r = runScript('restore-full.sh', [srcDir, '--yes'], { FAKE_FAIL_RESTORE_LIST: '1' });
++  check(
++    'pg_restore --list 回读失败时拒绝恢复',
++    r.code !== 0 && /回读失败/.test(r.raw),
++    `退出码 ${r.code}\n${r.raw.slice(-300)}`,
++  );
++  check('回读失败时不执行真实恢复', !realRestore(r.log), JSON.stringify(realRestore(r.log) ?? []));
++  check(
++    '回读失败时不停止 api（还没到写操作）',
++    !r.log.some((a) => a[0] === 'compose' && a[1] === 'stop'),
++    JSON.stringify(r.log),
++  );
++}
++
++// ---------------------------------------------------------------- 7. 全量备份：manifest 字段 + 原子落盘
++const backupDir = join(tmp, 'hostbackups');
++mkdirSync(backupDir, { recursive: true });
++{
++  const r = runScript('backup-full.sh', [], { BACKUP_DIR: backupDir, BACKUP_KEEP: '3' });
+   const tarCall = r.log.find((a) => a[0] === 'exec' && a.some((s) => s === 'tar'));
+   check('全量备份：退出码 0', r.code === 0, `实际 ${r.code}\n${r.raw}`);
+   check('全量备份：确实对 uploads 卷打了 tar', Boolean(tarCall), JSON.stringify(r.log));
+@@ -183,15 +264,66 @@ writeFileSync(
+     Boolean(tarCall) && tarCall.some((s) => typeof s === 'string' && s.includes('--exclude=./backups')),
+     JSON.stringify(tarCall ?? []),
+   );
+-  const manifest = findManifest(dest);
++
++  const manifestText = findManifest(backupDir);
++  const manifest = manifestText ? JSON.parse(manifestText) : null;
++  check('全量备份：写了 manifest.json（含 sha256）', Boolean(manifest) && manifestText.includes('"sha256"'));
+   check(
+-    '全量备份：写了 manifest.json（含 sha256）',
+-    manifest !== null && manifest.includes('"sha256"'),
+-    `未找到 manifest.json：${manifest ?? 'null'}`,
++    'manifest 记录 pg_dump 与 PostgreSQL 版本',
++    Boolean(manifest?.database?.pgDumpVersion) && Boolean(manifest?.database?.serverVersion),
++    JSON.stringify(manifest?.database ?? null),
+   );
++  check('manifest 记录已应用迁移条数', manifest?.database?.migrations === 40, String(manifest?.database?.migrations));
++  check(
++    'manifest 记录表数与逐表行数',
++    manifest?.database?.tables === 3 && manifest?.database?.rows?.User === 2,
++    JSON.stringify(manifest?.database ?? null),
++  );
++  check(
++    'manifest 记录 dump 目录条目数（恢复时用来比对是否被截断）',
++    manifest?.toc?.entries > 0 && manifest?.toc?.tableData === 3,
++    JSON.stringify(manifest?.toc ?? null),
++  );
++  check('manifest 记录应用版本', manifest?.appVersion === appVersion, String(manifest?.appVersion));
++  check('manifest 标记来源模式为 docker', manifest?.mode === 'docker', String(manifest?.mode));
++
++  const stamp = manifest ? findStampDir(backupDir) : null;
++  if (stamp) {
++    const real = join(backupDir, stamp);
++    check('dump 校验和与文件实际内容一致', sha(join(real, 'db.dump')) === manifest.pieces.db.sha256);
++    check(
++      'uploads 归档校验和与文件实际内容一致',
++      sha(join(real, 'uploads.tar.gz')) === manifest.pieces.uploads.sha256,
++    );
++    check('dump 是 pg_dump 的真实输出（不是空文件）', readFileSync(join(real, 'db.dump'), 'utf8').includes('FAKE-PG-DUMP'));
++    check('manifest.json 是最后落盘的（存在即代表快照完整）', existsSync(join(real, 'manifest.json')));
++    check(
++      '快照目录只有三件（dump / 归档 / manifest，没有中间件残留）',
++      readdirSync(real).sort().join(',') === 'db.dump,manifest.json,uploads.tar.gz',
++      JSON.stringify(readdirSync(real)),
++    );
++    check(
++      '没有残留 .tmp- 临时目录（原子改名成功）',
++      readdirSync(backupDir).every((n) => !n.startsWith('.tmp-')),
++      JSON.stringify(readdirSync(backupDir)),
++    );
++  }
+ }
+ 
+-// ---------------------------------------------------------------- 5. 备份目录落在 uploads 卷内必须拒绝
++// ---------------------------------------------------------------- 8. 备份中途失败：不留半成品
++{
++  const dir = join(tmp, 'failed-backup');
++  mkdirSync(dir, { recursive: true });
++  const r = runScript('backup-full.sh', [], { BACKUP_DIR: dir, FAKE_FAIL_PG_DUMP: '1' });
++  check('备份失败时非零退出', r.code !== 0, `退出码 ${r.code}`);
++  check(
++    '备份失败时不留半成品目录（没有时间戳目录、没有 .tmp- 残留）',
++    readdirSync(dir).length === 0,
++    JSON.stringify(readdirSync(dir)),
++  );
++}
++
++// ---------------------------------------------------------------- 9. 备份目录落在 uploads 卷内必须拒绝
+ {
+   const inside = join(tmp, 'inside-vol');
+   mkdirSync(join(inside, 'full'), { recursive: true });
+@@ -201,13 +333,87 @@ writeFileSync(
+   });
+   check(
+     '备份目录落在 uploads 卷内时拒绝执行（否则备份会把自己又打进去）',
+-    r.code !== 0 && /不能放在 uploads 卷内/.test(r.raw),
++    r.code !== 0 && /不能放在上传目录内/.test(r.raw),
+     `退出码 ${r.code}\n${r.raw}`,
+   );
+ }
+ 
+-// ---------------------------------------------------------------- 6. 恢复前必须验 sha256
++// ---------------------------------------------------------------- 10. 宿主直连模式：备份 → 恢复闭环
+ {
++  const hostBin = join(tmp, 'hostbin');
++  mkdirSync(hostBin, { recursive: true });
++  const hostLog = join(tmp, 'host-tools.log');
++  const stub = (name, body) => {
++    const p = join(hostBin, name);
++    writeFileSync(p, `#!/usr/bin/env bash\nprintf '%s\\n' "${name} $*" >> "\${FAKE_HOST_LOG:-/dev/null}"\n${body}\n`);
++    chmodSync(p, 0o755);
++  };
++  stub('pg_dump', `if [ "\${1:-}" = "--version" ]; then echo "pg_dump (PostgreSQL) 18.1"; exit 0; fi
++printf 'FAKE-HOST-DUMP\\n'`);
++  stub('pg_restore', `case " $* " in
++  *" --list "*) printf '%s\\n' ';' '1; 0 0 COMMENT - public TABLE 1 postgres' '2; 1259 20001 TABLE public "User" postgres' '3; 0 0 TABLE DATA public "User" postgres' '4; 1259 20002 TABLE public "Order" postgres' '5; 0 0 TABLE DATA public "Order" postgres' '6; 1259 20003 TABLE public "_prisma_migrations" postgres' '7; 0 0 TABLE DATA public "_prisma_migrations" postgres'; exit 0 ;;
++esac
++exit 0`);
++  stub('psql', `sql="\${@: -1}"
++case "$sql" in
++  *server_version*) echo 18.1 ;;
++  *current_database*) echo smarthome ;;
++  *_prisma_migrations*) echo 40 ;;
++  *json_object_agg*) printf '%s\\n' '{"User":2,"Order":5,"_prisma_migrations":40}' ;;
++esac`);
++
++  const uploads = join(tmp, 'host-uploads');
++  mkdirSync(uploads, { recursive: true });
++  writeFileSync(join(uploads, 'a.jpg'), 'host-upload-a');
++  const dir = join(tmp, 'host-backup');
++  mkdirSync(dir, { recursive: true });
++  const env = {
++    PATH: `${hostBin}:${binDir}:${process.env.PATH ?? ''}`,
++    BACKUP_DB_MODE: 'host',
++    DATABASE_URL: 'postgresql://u:p@127.0.0.1:5432/smarthome?schema=public&connection_limit=5',
++    UPLOADS_DIR: uploads,
++    BACKUP_DIR: dir,
++    FAKE_HOST_LOG: hostLog,
++  };
++
++  const r = runScript('backup-full.sh', [], env);
++  const hostLogText = existsSync(hostLog) ? readFileSync(hostLog, 'utf8') : '';
++  check('宿主模式备份：退出码 0', r.code === 0, `退出码 ${r.code}\n${r.raw}`);
++  check('宿主模式备份：完全没调用 docker', r.log.length === 0, JSON.stringify(r.log));
++  check('宿主模式备份：用了宿主 pg_dump', /pg_dump .*smarthome/.test(hostLogText), hostLogText);
++  check(
++    '宿主模式：Prisma 专用查询参数（schema / connection_limit）在交给 pg_dump 前被剥掉',
++    !/schema=|connection_limit=/.test(hostLogText),
++    hostLogText,
++  );
++
++  const manifestText = findManifest(dir);
++  const manifest = manifestText ? JSON.parse(manifestText) : null;
++  check('宿主模式 manifest 标记 mode=host', manifest?.mode === 'host', String(manifest?.mode));
++  const stamp = findStampDir(dir);
++  const real = stamp ? join(dir, stamp) : '';
++  check('宿主模式 dump 落到备份目录且非空', Boolean(real) && statSync(join(real, 'db.dump')).size > 0);
++  check(
++    '宿主模式产物归档包含上传文件',
++    Boolean(real) && execFileSync('tar', ['-tzf', join(real, 'uploads.tar.gz')], { encoding: 'utf8' }).includes('a.jpg'),
++  );
++
++  // 再恢复一次：多写一个文件，恢复后应被清掉（非 --merge 语义）
++  writeFileSync(join(uploads, 'extra.jpg'), 'should-be-removed');
++  const rr = runScript('restore-full.sh', [real, '--yes'], env);
++  check('宿主模式恢复：退出码 0', rr.code === 0, `退出码 ${rr.code}\n${rr.raw.slice(-500)}`);
++  check('宿主模式恢复：没有调用 docker', rr.log.length === 0, JSON.stringify(rr.log));
++  check('宿主模式恢复：逐表对账通过', /逐表行数对账通过/.test(rr.raw), rr.raw.slice(-400));
++  check(
++    '宿主模式恢复：恢复前清空产物目录（快照外的新文件被清掉）',
++    !existsSync(join(uploads, 'extra.jpg')) && existsSync(join(uploads, 'a.jpg')),
++    JSON.stringify(readdirSync(uploads)),
++  );
++}
++
++// ---------------------------------------------------------------- 11. 恢复前必须验 sha256
++{
++  writeManifest();
+   // 篡改 db.dump，校验必须拦下
+   writeFileSync(join(srcDir, 'db.dump'), 'tampered');
+   const r = runScript('restore-full.sh', [srcDir, '--yes']);
+@@ -216,8 +422,7 @@ writeFileSync(
+     r.code !== 0 && /校验和不符/.test(r.raw),
+     `退出码 ${r.code}\n${r.raw}`,
+   );
+-  const restore = r.log.find((a) => a[0] === 'exec' && a.some((s) => typeof s === 'string' && s.includes('pg_restore')));
+-  check('校验不过时没有真的执行 pg_restore', !restore, JSON.stringify(restore ?? []));
++  check('校验不过时没有真的执行 pg_restore', !realRestore(r.log), JSON.stringify(realRestore(r.log) ?? []));
+ }
+ 
+ /** 备份目录里按时间戳命名，找到其中一份 manifest.json */
+@@ -233,6 +438,16 @@ function findManifest(dir) {
+   return null;
+ }
+ 
++/** 找到时间戳命名的快照目录（排除 .tmp- 残留） */
++function findStampDir(dir) {
++  try {
++    const names = readdirSync(dir).filter((n) => /^\d{8}-\d{6}$/.test(n));
++    return names.sort().at(-1) ?? null;
++  } catch {
++    return null;
++  }
++}
++
+ rmSync(tmp, { recursive: true, force: true });
+ 
+ console.log('');
+diff --git a/apps/api/test/fake-docker.mjs b/apps/api/test/fake-docker.mjs
+index 2b0fbb0..4123261 100644
+--- a/apps/api/test/fake-docker.mjs
++++ b/apps/api/test/fake-docker.mjs
+@@ -1,17 +1,29 @@
+ #!/usr/bin/env node
+ /**
+- * 假 docker：把脚本要执行的 docker 命令原样记进日志，然后立刻返回成功。
++ * 假 docker：把脚本要执行的 docker 命令原样记进日志，再按需要返回可解析的「假产物」。
+  *
+  * 给 apps/api/test/backup-scripts.mjs 用 —— 让 backup-full.sh / restore-full.sh
+  * 在**不碰真容器、不碰真数据**的前提下跑完整条控制流。
+  *
+- * 它要答的问题只有一个：脚本按什么顺序、调用了什么 docker 命令。
+- * 所以每条调用都记成一行 JSON 数组（argv），便于断言。
++ * 它要答的问题有两个：
++ *   1. 脚本按什么顺序、调用了什么 docker 命令（每条调用记一行 JSON argv）
++ *   2. 脚本会不会**真的去读回自己写的东西**（pg_dump 要吐出内容、pg_restore --list
++ *      要吐出目录、psql 要吐出元数据）—— 光返回 0 的话，「回读校验」这条路径测不到。
+  *
+  * 环境变量：
+- *   FAKE_DOCKER_LOG       记日志的文件路径（必填）
+- *   FAKE_UPLOAD_SOURCE    docker inspect 返回的 uploads 卷宿主路径（默认 /tmp/fake-uploads）
+- *   FAKE_UPLOAD_VOLUME    docker inspect 返回的 uploads 卷名（默认 fake_api-uploads）
++ *   FAKE_DOCKER_LOG            记日志的文件路径（必填）
++ *   FAKE_UPLOAD_SOURCE         docker inspect 返回的 uploads 卷宿主路径（默认 /tmp/fake-uploads）
++ *   FAKE_UPLOAD_VOLUME         docker inspect 返回的 uploads 卷名（默认 fake_api-uploads）
++ *   FAKE_PG_DUMP_VERSION       pg_dump --version 的输出（默认 pg_dump (PostgreSQL) 18.1）
++ *   FAKE_PG_SERVER_VERSION     SHOW server_version 的输出（默认 18.1）
++ *   FAKE_DB_NAME               当前库名（默认 smarthome）
++ *   FAKE_MIGRATIONS            已应用迁移条数（默认 40）
++ *   FAKE_ROW_COUNTS_JSON       逐表行数 JSON（默认 {"User":2,"Order":5,"_prisma_migrations":40}）
++ *   FAKE_TOC_TABLES            pg_restore --list 里的 TABLE DATA 条目数（默认 3）
++ *   FAKE_TOC_EXTRA             除 TABLE DATA 外的目录条目数（默认 3）
++ *   FAKE_FAIL_PG_DUMP=1        pg_dump 返回非零
++ *   FAKE_FAIL_RESTORE_LIST=1   pg_restore --list 返回非零
++ *   FAKE_FAIL_RESTORE=1        pg_restore 恢复返回非零
+  */
+ import { appendFileSync, readFileSync } from 'node:fs';
+ 
+@@ -22,6 +34,7 @@ appendFileSync(log, `${JSON.stringify(args)}\n`);
+ const SOURCE = process.env.FAKE_UPLOAD_SOURCE ?? '/tmp/fake-uploads';
+ const VOLUME = process.env.FAKE_UPLOAD_VOLUME ?? 'fake_api-uploads';
+ const IMAGE = process.env.FAKE_API_IMAGE ?? 'aisaas-api';
++const joined = args.join(' ');
+ 
+ /** 把 stdin 读完：真 docker 的 -i 会消费管道，不消费的话上游会收到 SIGPIPE */
+ function drainStdin() {
+@@ -55,6 +68,52 @@ if (args[0] === 'inspect') {
+ 
+ if (args[0] === 'exec' || args[0] === 'run') {
+   if (args.includes('-i')) drainStdin();
++}
++
++// --- pg_dump：--version 给版本串，-Fc 给一段可被「回读」的假归档 ---
++if (joined.includes('pg_dump')) {
++  if (joined.includes('--version')) {
++    console.log(process.env.FAKE_PG_DUMP_VERSION ?? 'pg_dump (PostgreSQL) 18.1');
++    process.exit(0);
++  }
++  if (process.env.FAKE_FAIL_PG_DUMP === '1') process.exit(1);
++  process.stdout.write('FAKE-PG-DUMP-CONTENT\n');
++  process.exit(0);
++}
++
++// --- pg_restore：--list 给可解析的目录；其余按恢复处理 ---
++if (joined.includes('pg_restore')) {
++  if (joined.includes('--list') || joined.includes(' -l')) {
++    if (process.env.FAKE_FAIL_RESTORE_LIST === '1') process.exit(1);
++    const tables = Number(process.env.FAKE_TOC_TABLES ?? '3');
++    const extra = Number(process.env.FAKE_TOC_EXTRA ?? '3');
++    const lines = [';', '; Archive created by fake pg_dump', ';'];
++    for (let i = 0; i < extra; i += 1) {
++      lines.push(`${i + 1}; 0 0 COMMENT - public TABLE ${i + 1} postgres`);
++    }
++    for (let i = 0; i < tables; i += 1) {
++      lines.push(`${extra + i + 1}; 1259 ${20000 + i} TABLE public "T${i + 1}" postgres`);
++      lines.push(`${extra + tables + i + 1}; 0 0 TABLE DATA public "T${i + 1}" postgres`);
++    }
++    console.log(lines.join('\n'));
++    process.exit(0);
++  }
++  if (process.env.FAKE_FAIL_RESTORE === '1') process.exit(1);
++  process.exit(0);
++}
++
++// --- psql：按 SQL 关键词返回不同的假元数据（脚本靠它填 manifest / 做对账）---
++if (joined.includes('psql')) {
++  const sql = args[args.length - 1] ?? '';
++  if (/server_version/i.test(sql)) {
++    console.log(process.env.FAKE_PG_SERVER_VERSION ?? '18.1');
++  } else if (/current_database/i.test(sql)) {
++    console.log(process.env.FAKE_DB_NAME ?? 'smarthome');
++  } else if (/_prisma_migrations/i.test(sql)) {
++    console.log(process.env.FAKE_MIGRATIONS ?? '40');
++  } else if (/json_object_agg/i.test(sql)) {
++    console.log(process.env.FAKE_ROW_COUNTS_JSON ?? '{"User":2,"Order":5,"_prisma_migrations":40}');
++  }
+   process.exit(0);
+ }
+ 
+diff --git a/apps/desktop/package.json b/apps/desktop/package.json
+index 41c80f0..f0fb3c6 100644
+--- a/apps/desktop/package.json
++++ b/apps/desktop/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@app/desktop",
+-  "version": "1.7.13",
++  "version": "1.7.14",
+   "license": "AGPL-3.0-or-later",
+   "private": true,
+   "productName": "智能家居AI工作台",
+diff --git a/apps/web/package.json b/apps/web/package.json
+index 29533f0..33dcd92 100644
+--- a/apps/web/package.json
++++ b/apps/web/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@app/web",
+-  "version": "1.7.13",
++  "version": "1.7.14",
+   "license": "AGPL-3.0-or-later",
+   "private": true,
+   "type": "module",
+diff --git a/docs/README.md b/docs/README.md
+index c1843e0..7e2acd5 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -1,6 +1,6 @@
+ # 文档索引
+ 
+-> 当前版本：**1.7.13** · 许可：[GNU AGPL-3.0](../LICENSE)（自由软件：商用免费，二次开发须同样开源）
++> 当前版本：**1.7.14** · 许可：[GNU AGPL-3.0](../LICENSE)（自由软件：商用免费，二次开发须同样开源）
+ 
+ 根目录只保留仓库级文件（README、LICENSE、CHANGELOG、NOTICE、COMPLIANCE、AGENTS）。
+ 其余文档按用途收在本目录下，按「使用 / 开发 / 部署 / 合规 / 历史」分类。
+@@ -27,7 +27,7 @@
+ 
+ | 文档 | 讲什么 |
+ |---|---|
+-| [运维手册](deployment/运维手册.md) | 日常运维、各项上限、长任务真实耗时、升级与回滚、排障入口 |
++| [运维手册](deployment/运维手册.md) | 日常运维、各项上限、长任务真实耗时、全量备份与恢复（含宿主直连模式）、升级与回滚、排障入口 |
+ | [桌面打包方案](deployment/桌面打包方案.md) | 桌面端构建、签名与公证、产物体积与平台限制 |
+ 
+ ## 合规
+diff --git "a/docs/deployment/\350\277\220\347\273\264\346\211\213\345\206\214.md" "b/docs/deployment/\350\277\220\347\273\264\346\211\213\345\206\214.md"
+index a5aee99..91d12c8 100644
+--- "a/docs/deployment/\350\277\220\347\273\264\346\211\213\345\206\214.md"
++++ "b/docs/deployment/\350\277\220\347\273\264\346\211\213\345\206\214.md"
+@@ -1,5 +1,7 @@
+ # 运维手册（自部署长期使用）
+ 
++> 适用版本：**1.7.14** · 更新日期：2026-12-18
++
+ 面向在门店机器上长期跑本项目的人。目标只有一句：**别让硬盘被悄悄撑满、别让日志挤爆，
+ 数据不丢不坏**。
+ 
+@@ -87,6 +89,108 @@ pnpm docker:prune
+ 
+ ---
+ 
++## 全量备份与恢复（1.7.14 加固）
++
++页面里「个人中心 → 备份」导出的是**单租户 JSON 行数据**，不含 uploads 里的文件；
++真正能整机搬走的是这两个脚本：
++
++```bash
++pnpm ops:backup      # scripts/backup-full.sh：pg_dump + 产物归档 + manifest
++pnpm ops:restore     # scripts/restore-full.sh：先预演，加 --yes 才落盘
++```
++
++### 两种运行模式
++
++| 模式 | 何时用 | 怎么开 | 库 / 产物从哪来 |
++|---|---|---|---|
++| `docker`（默认） | 本项目 compose 部署 | 不设变量 | `db` 容器里 `pg_dump`；`api` 容器的 `/repo/uploads` 卷 |
++| `host` | 宿主直接装 PostgreSQL，或用外部数据库 | `BACKUP_DB_MODE=host` + `DATABASE_URL`（或完整 `PG*`）+ `UPLOADS_DIR` | 宿主 PATH 里的 `pg_dump` / `psql` / `pg_restore`；`UPLOADS_DIR` 目录 |
++
++- **不设 `BACKUP_DB_MODE` 时按变量自动判断**：只要给了 `DATABASE_URL` 就走 `host`。
++  如果本机 `.env` 里长期带着 `DATABASE_URL`、但你想备份 compose 容器，显式写
++  `BACKUP_DB_MODE=docker`。
++- `host` 模式下客户端大版本**不能低于服务端**（`pg_dump` 会拒绝连接更新的库）；
++  `manifest` 里记了 `pgDumpVersion` 与 `serverVersion`，恢复前先对一眼。
++- `DATABASE_URL` 里的 Prisma 专用参数（`?schema=public`、`connection_limit` 等）会在调用
++  `pg_dump` / `psql` / `pg_restore` 前**自动剥掉** —— libpq 不认识这些键，带着会直接报
++  「URI 查询参数无效」。URL 其余部分原样保留。
++- 备份目录不能放在 `UPLOADS_DIR`（或 compose 的 uploads 卷）里 —— 脚本会直接拒绝，
++  否则每次备份都会把自己上一次的产物体再打一遍。
++
++```bash
++# 宿主直连示例
++BACKUP_DB_MODE=host \
++DATABASE_URL='postgresql://smarthome:口令@127.0.0.1:5432/smarthome' \
++UPLOADS_DIR=/srv/smarthome/uploads \
++bash scripts/backup-full.sh
++```
++
++### manifest.json 记了什么（恢复时逐项用得上）
++
++| 字段 | 内容 | 恢复时怎么用 |
++|---|---|---|
++| `appVersion` / `mode` | 产出备份的版本与运行模式 | 排查「哪一版、哪种部署产生的」 |
++| `database.serverVersion` / `pgDumpVersion` | PostgreSQL 服务端与 `pg_dump` 版本 | 客户端大版本不对时提前发现 |
++| `database.migrations` | 已应用迁移条数（`_prisma_migrations` 中已完成且未回滚） | 恢复后行数对账的一部分 |
++| `database.tables` / `database.rows` | 表数与**逐表精确行数** | 恢复后逐表对账的唯一依据 |
++| `toc.entries` / `toc.tableData` | `pg_restore --list` 的目录条目数与表数据段数 | 恢复前比对，判断 dump 是否被截断 |
++| `pieces.db` / `pieces.uploads` | 文件名、字节数、SHA256 | 恢复前验完整性 |
++
++### 半成品不会变成「可恢复的备份」
++
++1. `db.dump` 与 `uploads.tar.gz` 先写进备份目录下的 `.tmp-<时间戳>-<pid>/`；
++2. 写完先自己做一次 `pg_restore --list` 回读，读不出表数据段直接判失败；
++3. `manifest.json` **最后**写入；
++4. 全部成功后才 `mv` 成正式的时间戳目录 —— 原子改名，不存在「一半文件一半没有」的中间态。
++
++中途失败（磁盘满、`pg_dump` 断流）会清掉临时目录并以非零退出，恢复脚本只会看到
++「完整快照」或「什么都没有」。上次被 `kill -9` 留下的 `.tmp-*` 目录，下次备份时
++清理**超过 1 天**的那些（避免误删别处正在跑的备份）。
++
++份数上限仍是 `BACKUP_KEEP`（默认 3 份）；正式目录名是 `YYYYMMDD-HHMMSS`，按字典序即时间序。
++
++### 恢复：四道自证，缺一不可
++
++```bash
++bash scripts/restore-full.sh backups/full/20261218-120000          # 预演，不落盘
++bash scripts/restore-full.sh backups/full/20261218-120000 --yes    # 真恢复
++bash scripts/restore-full.sh backups/full/20261218-120000 --yes --merge
++#   --merge：不清空产物，直接覆盖（保留快照之外的新文件；升级回滚就用这一档）
++```
++
++1. **SHA256 对得上** —— 文件没坏；
++2. **`pg_restore --list` 能解析**，且表数据段数与 `manifest.toc.tableData` 一致 —— dump 没被截断；
++3. **逐表行数与 `manifest.database.rows` 一致** —— 数据真回来了，而不是「恢复命令返回 0」；
++4. **多余对象逐表点名告警** —— `--clean` 只删除 dump 里存在的对象，目标库里多出来的表
++   **不会被删**。脚本会打印「库中存在备份里没有的表：xxx」并提示「恢复后的库比备份更脏」，
++   需要时人工清理；这一项只告警、不阻断。
++
++任何一项**失败**（缺表、行数不符、解包失败、`pg_restore` 非零）都会在结尾以**退出码 1**
++收尾并写「不要投入生产」，不再像旧版那样只 warn 一句、退出码仍是 0。
++
++其它行为：
++
++- `docker` 模式会先 `docker compose stop api`，恢复完按**恢复前状态**决定是否 `start`
++  （原先停着就保持停着）；`host` 模式**不会替你动进程**，执行前先自行停 API。
++- 恢复前会把 `_prisma_migrations` 等表一起对账，迁移条数对不上同样算失败。
++- 旧版备份（`manifest.json` 没有 `toc` / `rows`）仍可恢复：脚本会明确提示
++  「跳过表数据段比对 / 跳过行数对账」，不会假装校验过。
++
++### 恢复「更脏」的库之前
++
++如果目标库里有备份之外的表（例如试过别的分支、手工建过临时表），恢复后它们会**留着**，
++并可能带外键指向已重建的表。看到脚本的多余对象告警后：
++
++```bash
++# 先看清楚多的是什么（只读）
++docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c '\dt'
++```
++
++确认是废弃对象再人工删除；**不要在恢复脚本里加自动 drop** —— 它分不清「多余的临时表」
++和「你刚建好、还没进备份的新功能表」。
++
++---
++
+ ## 升级：1.4.1 起用 `deploy/upgrade.sh`
+ 
+ 升级不再是一条 `docker compose up -d --build` 就完事 —— 手工升级的顺序错一步就不可逆：
+@@ -104,7 +208,7 @@ bash deploy/upgrade.sh --no-build   # 镜像已在别处构建好，只做迁移
+ | 步骤 | 做什么 | 失败时 |
+ |---|---|---|
+ | 0 前置检查 | docker / compose / `.env` / db+api 在跑 | 立即退出，**不碰任何东西**（本脚本不负责首次部署） |
+-| 1 备份 | `scripts/backup-full.sh`：`pg_dump` + uploads 卷 + sha256 清单 | 立即中止，未做任何变更 |
++| 1 备份 | `scripts/backup-full.sh`：`pg_dump` + uploads 卷 + manifest（版本 / 迁移 / 表数 / 逐表行数 / SHA256） | 立即中止，未做任何变更 |
+ | 2 构建 | `docker compose build api web` | 中止，线上仍跑旧版本 |
+ | 3 迁移 | 新镜像单独跑 `prisma migrate deploy` | 中止并保留旧版本（迁移只加不改，旧代码仍可启动） |
+ | 4 重启 | `docker compose up -d` | 进入回滚 |
+@@ -148,6 +252,17 @@ REGISTRATION_MODE=closed
+ - 升级到 1.4.1 后 `/api/auth/register` 默认返回 403 —— 这是**预期行为**，不是故障。
+   要给客户开自助注册就显式设 `REGISTRATION_MODE=invite` 与 `REGISTRATION_INVITE_CODE`。
+ 
++### 1.7.14 升级注意事项（只动脚本与文档）
++
++- **没有数据库迁移**：1.7.14 不改数据模型、不加表不加列，升级不需要 `prisma migrate`。
++- **备份格式升级到 `schemaVersion: 2`**：新增版本 / 迁移条数 / 表数 / 逐表行数 / `pg_restore --list`
++  目录统计。**旧备份仍能恢复**（缺的字段跳过并明确提示），新备份用旧脚本恢复也不受影响
++  （`pieces` 结构没变）。
++- **先跑一次预演**：`bash scripts/restore-full.sh <最新快照>` 不带 `--yes`，确认能读到
++  「sha256 校验通过 / dump 回读通过」再继续。
++- 升级前后都用同一批命令（`pnpm ops:backup` / `pnpm ops:restore`），不要再手工 `docker exec pg_dump`
++  另存一份 —— 手工产物没有 manifest，恢复时无从对账。
++
+ ### 1.7.13 升级注意事项（先备份再动手）
+ 
+ - **先备份**：本版带一条迁移 `20261218140000_customer_house_location`，给 `CustomerHouse`
+@@ -291,6 +406,12 @@ docker pull ghcr.io/<owner>/<repo>-web:1.6.9
+ 
+ ## 数据安全边界（先看清再动手）
+ 
++**两套备份口径不要混用**：
++
++- 页面「个人中心 → 备份」= **单租户 JSON 行数据**，按租户隔离、可在线恢复，**不含 uploads 文件**；
++- `scripts/backup-full.sh` = **整库 `pg_dump` + 产物归档 + manifest**，用于整机搬迁、
++  升级回滚与灾难恢复（见上一节）。
++
+ - **数据库**：`pgdata` 卷，PostgreSQL 18 + pgvector。要备份用
+   `GET /api/admin/backup`（需 `platform:billing:manage` 权限），恢复用
+   `POST /api/admin/backup/restore`。
+diff --git "a/docs/development/\345\215\217\344\275\234\344\270\216\345\217\221\345\270\203\346\265\201\347\250\213.md" "b/docs/development/\345\215\217\344\275\234\344\270\216\345\217\221\345\270\203\346\265\201\347\250\213.md"
+index 9c00b44..60654b4 100644
+--- "a/docs/development/\345\215\217\344\275\234\344\270\216\345\217\221\345\270\203\346\265\201\347\250\213.md"
++++ "b/docs/development/\345\215\217\344\275\234\344\270\216\345\217\221\345\270\203\346\265\201\347\250\213.md"
+@@ -1,6 +1,6 @@
+ # 协作与发布流程
+ 
+-> 适用版本：1.7.13 · 更新日期：2026-12-18
++> 适用版本：1.7.14 · 更新日期：2026-12-18
+ 
+ 这份文档讲**多人（含多个编码 Agent）同时改一个仓库时怎么不互相踩**，
+ 以及**一版代码从改完到发出去要过哪些门**。它不重复功能说明，
+@@ -81,7 +81,7 @@ pnpm typecheck && pnpm check:docs && pnpm check:brand && pnpm check:release-sign
+ | 7 | `check:plan-html` | 单文件离线 HTML：零外链、`src` 全内联、转义、体积与降级 |
+ | 8 | `build` | 三个包真实构建 |
+ | 9 | `smoke` | 接口行为、越权与幂等（跑的是 `dist/` 编译产物） |
+-| 10 | `check:backup` | 备份 / 恢复脚本 |
++| 10 | `check:backup` | 备份 / 恢复脚本：原子落盘、`pg_restore --list` 回读、逐表对账、多余对象告警、宿主直连模式 |
+ 
+ 四条纪律，都是踩过坑换来的：
+ 
+diff --git "a/docs/development/\346\236\266\346\236\204\344\270\216\345\256\236\347\216\260\350\257\264\346\230\216.md" "b/docs/development/\346\236\266\346\236\204\344\270\216\345\256\236\347\216\260\350\257\264\346\230\216.md"
+index 9253a1e..34d14f4 100644
+--- "a/docs/development/\346\236\266\346\236\204\344\270\216\345\256\236\347\216\260\350\257\264\346\230\216.md"
++++ "b/docs/development/\346\236\266\346\236\204\344\270\216\345\256\236\347\216\260\350\257\264\346\230\216.md"
+@@ -1,6 +1,6 @@
+ # 智能家居 AI 工作台 —— 架构与实现说明
+ 
+-- 适用版本：1.7.13（当前主线；每版增量以 [CHANGELOG.md](../../CHANGELOG.md) 为准）
++- 适用版本：1.7.14（当前主线；每版增量以 [CHANGELOG.md](../../CHANGELOG.md) 为准）
+ - 更新日期：2026-12-18
+ - 定位：面向智能家居行业的多租户 AI 工作台，自由软件（AGPL-3.0，商用免费、二次开发须同样开源），容器化与桌面端双形态交付
+ - 配套文档：[README.md](../../README.md)（快速开始）、[桌面打包方案.md](../deployment/桌面打包方案.md)（桌面端）、
+@@ -690,11 +690,18 @@ scripts/              # check-docs.mjs / check-brand.mjs 等工程闸门
+ - **关键路径冒烟测试**：登录 → 生成 → 扣费 → 产物落库。
+   冒烟脚本共 500+ 条断言，编译产物在 `apps/api/dist/test/smoke.js`。
+ - 每个版本发布前全量验证，不追求覆盖率数字。
+-- **五条工程闸门**（`pnpm typecheck && pnpm build && pnpm smoke &&
+-  pnpm check:docs && pnpm check:brand`）必须全绿才允许提交：
+-  类型检查、构建、冒烟、Markdown 渲染检查、品牌与合规检查。
+-  后两道是本仓库特有的：前者查相对链接失效、表格列数不齐、代码块未闭合、
+-  标题跳级；后者查第三方商标痕迹、公司名、本机绝对路径链接、未登记的外链域名。
++- **十条工程闸门**（`pnpm typecheck && pnpm check:docs && pnpm check:brand &&
++  pnpm check:release-signing && pnpm check:templates && pnpm check:pptx &&
++  pnpm check:plan-html && pnpm build && pnpm smoke && pnpm check:backup`）
++  必须全绿才允许提交：类型检查、文档渲染、品牌与合规、发布签名、交付模板、
++  PPTX、离线 HTML、构建、冒烟、备份脚本行为。
++  `check:docs` 与 `check:brand` 是本仓库特有的：前者查相对链接失效、表格列数不齐、
++  代码块未闭合、标题跳级；后者查第三方商标痕迹、公司名、本机绝对路径链接、未登记的外链域名。
++- **备份/恢复脚本有独立的行为闸门**（`check:backup`）：用假 docker 跑真实脚本，
++  断言「产物卷不能用 docker exec 恢复（api 已停）」「恢复前必须先 `pg_restore --list` 回读」
++  「逐表行数不符必须非零退出」「多余对象必须点名告警」「失败不留半成品目录」
++  以及宿主直连模式与 docker 模式的语义一致。这些失败方式都是「脚本返回 0 但事情没做」，
++  只能靠断言控制流与调用来发现。
+ 
+ ### 7.4 交付形态
+ 
+@@ -754,8 +761,9 @@ scripts/              # check-docs.mjs / check-brand.mjs 等工程闸门
+ | 计费一致性 | 扣费按最终交付页数算，不按用户选的值算 |
+ | 失败不扣费 | LLM 前置条件（如 Key）在扣费前检查，失败直接返回；扣费后失败写 REFUND 流水，账本净额为 0（有冒烟用例） |
+ | 租户隔离覆盖备份 | 备份清单覆盖全部业务表，恢复后可读回 |
++| 全量快照可对账（1.7.14） | manifest 记录版本 / 迁移 / 表数 / 逐表行数 / SHA256；恢复先 `pg_restore --list` 回读、再逐表对账，不一致非零退出 |
+ | 模型能力校验 | 未配置 Key / 能力不支持 / 额度不足三类原因可区分 |
+-| 交付件可复现 | 干净克隆 `pnpm install --frozen-lockfile` 成功，五条闸门全绿 |
++| 交付件可复现 | 干净克隆 `pnpm install --frozen-lockfile` 成功，十条闸门全绿 |
+ | 桌面端自证 | 打包产物能起库、迁移、种子、登录（`verify:runtime`） |
+ | 签名自证 | 每个 Mach-O 都有 Developer ID 签名且 bundle 封印有效（`verify:signature`） |
+ 
+@@ -823,7 +831,7 @@ extraction_deficiencies / review_confirmations`。
+ 
+ 质量控制体系：
+ 
+-- 每次提交前跑完五条工程闸门（见 7.3）。
++- 每次提交前跑完十条工程闸门（见 7.3）。
+ - 非平凡逻辑必须有测试：token 扣减事务、跨租户拦截、幂等提交、权限判定。
+ - 修 bug 先写复现用例再修；验证通过后才更新文档与版本号。
+ - 版本号四处一致（根 / api / web / desktop），由冒烟脚本断言守住。
+diff --git "a/docs/usage/\344\275\277\347\224\250\346\214\207\345\215\227.md" "b/docs/usage/\344\275\277\347\224\250\346\214\207\345\215\227.md"
+index 0dabd12..7e41d93 100644
+--- "a/docs/usage/\344\275\277\347\224\250\346\214\207\345\215\227.md"
++++ "b/docs/usage/\344\275\277\347\224\250\346\214\207\345\215\227.md"
+@@ -1,10 +1,11 @@
+ # 使用指南
+ 
+-> 适用版本：**1.7.13** · 更新日期：2026-12-18
++> 适用版本：**1.7.14** · 更新日期：2026-12-18
+ 
+-本文讲 1.7.13 的主线：门店经营看板与 3D 客户地图、客户与项目工作区（含交付链与建档入口）、
++本文讲当前主线：门店经营看板与 3D 客户地图、客户与项目工作区（含交付链与建档入口）、
+ 项目阶段条、报价单 A4 文档、需求三态矩阵，以及 1.7.6 统一后的黑白视觉体系
+ （浅色白底黑字 / 深色黑底白字、单一强调色、页面骨架与响应式规则）。
++1.7.14 起补充「备份、恢复与版本升级」口径（第 10 节）。
+ 接口与数据模型见 [架构与实现说明](../development/架构与实现说明.md)，
+ 版本变更见 [CHANGELOG](../../CHANGELOG.md)。
+ 
+@@ -245,3 +246,43 @@ curl -X POST "$API/api/map/customers/import" \
+ - 本版本不做门店财务、库存台账、3D 场景建模与接待录音；这些不在当前产品范围内。
+ - 客户地图只到「房屋坐标 + 客户标记」这一层：不做路径规划、不做配送范围、不做热力围栏；
+   全国轮廓是开源占位图（无审图号），公开商用前必须替换为标准地图。
++
++## 10. 备份、恢复与版本升级（1.7.14）
++
++### 10.1 两种备份，各管一段
++
++| 入口 | 管什么 | 不管什么 |
++|---|---|---|
++| 个人中心 → 令牌与备份（`GET /api/admin/backup`） | **本租户**的业务行数据，JSON 可导出、可在线恢复 | 产物文件（效果图 / 视频 / 户型图）不在里面 |
++| 命令行 `pnpm ops:backup` | **整库** `pg_dump` + 产物目录 + 校验清单 | 不替代按租户的在线恢复 |
++
++只恢复 JSON 备份会得到「方案里记着效果图，但图片文件不存在」的残缺状态 ——
++换机器、升级前留退路，用命令行那份完整快照。
++
++### 10.2 备份与恢复（运维命令）
++
++```bash
++pnpm ops:backup                                   # 整库 + 产物，产出带 manifest 的快照
++pnpm ops:restore backups/full/<时间戳>             # 预演：只校验，不落盘
++pnpm ops:restore backups/full/<时间戳> --yes       # 真恢复
++```
++
++恢复前脚本会自己做四件事并把结果打出来：SHA256 校验、`pg_restore --list` 回读、
++逐表行数对账、多余对象告警。**任何一项失败都会以非零退出码收尾**，
++不会再出现「脚本说恢复完成、实际数据没回来」。
++
++不装 Docker、数据库装在宿主上时，加三个变量即可（详见
++[运维手册](../deployment/运维手册.md#全量备份与恢复1714-加固)）：
++
++```bash
++BACKUP_DB_MODE=host DATABASE_URL='postgresql://用户:口令@127.0.0.1:5432/smarthome' \
++UPLOADS_DIR=/srv/smarthome/uploads pnpm ops:backup
++```
++
++### 10.3 升级与客户端更新
++
++- **服务端 / Docker 部署**：`bash deploy/upgrade.sh`（备份 → 构建 → 迁移 → 重启 → 健康检查），
++  失败自动回滚；日常升级口径见运维手册。
++- **桌面端**：当前**没有 OTA 自动更新**（`electron-updater` 未接入）。升级方式是下载新版安装包
++  覆盖安装；数据在用户数据目录（`userData`）里，覆盖安装不影响。
++- 升级前先跑一次 `pnpm ops:backup`，并保留上一版安装包 / 镜像 ID 作为回退点。
+diff --git a/package.json b/package.json
+index 1be639e..8516fa3 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "smarthome-ai-workspace",
+-  "version": "1.7.13",
++  "version": "1.7.14",
+   "license": "AGPL-3.0-or-later",
+   "private": true,
+   "description": "智能家居 AI 工作台：多租户、RBAC、agent 工具调用、内容提取与知识库（源码公开、可自部署，模型自选；AGPL-3.0-or-later 许可）",
+diff --git a/scripts/backup-full.sh b/scripts/backup-full.sh
+index 4b5da28..739c31f 100755
+--- a/scripts/backup-full.sh
++++ b/scripts/backup-full.sh
+@@ -9,8 +9,20 @@
+ # 这个脚本补上缺的那一半：pg_dump（库）+ tar（卷），两份合起来才是一次完整快照。
+ #
+ # 用法：
+-#   bash scripts/backup-full.sh              # 备份到 backups/full/<时间戳>/
+-#   BACKUP_KEEP=5 bash scripts/backup-full.sh   # 保留 5 份（默认 3）
++#   bash scripts/backup-full.sh                    # docker compose 模式（默认）
++#   BACKUP_KEEP=5 bash scripts/backup-full.sh      # 保留 5 份（默认 3）
++#   BACKUP_DB_MODE=host DATABASE_URL=postgres://... UPLOADS_DIR=/srv/uploads \
++#     bash scripts/backup-full.sh                  # 宿主直连 PG（不走 docker compose）
++#
++# 两种模式：
++#   docker —— 默认。库在 compose 的 db 容器里，产物在 api 容器的 /repo/uploads 卷里。
++#   host   —— 宿主直接装 PostgreSQL（或走外部数据库）时用。设置 DATABASE_URL
++#             （或 PG* 环境变量）与 UPLOADS_DIR 即可；不设置 BACKUP_DB_MODE 时，
++#             只要给了 DATABASE_URL 就自动按 host 跑。
++#
++# 半成品保护：所有产物先写进备份目录下的临时目录（.tmp-*），manifest.json 最后写入，
++# 全部成功后才原子改名成正式目录。中途失败会清掉临时目录 —— 恢复脚本只会看到
++# 「完整快照」或「什么都没有」，不会把半份备份当成可恢复的快照。
+ #
+ # 恢复见 scripts/restore-full.sh。
+ set -uo pipefail
+@@ -19,86 +31,262 @@ cd "$(dirname "$0")/.." || exit 1
+ 
+ BACKUP_DIR="${BACKUP_DIR:-backups/full}"
+ BACKUP_KEEP="${BACKUP_KEEP:-3}"
+-RED=$'\033[31m'; GREEN=$'\033[32m'; DIM=$'\033[2m'; OFF=$'\033[0m'
++RED=$'\033[31m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; DIM=$'\033[2m'; OFF=$'\033[0m'
+ ok()   { printf '%s\n' "${GREEN}✓${OFF} $1"; }
++warn() { printf '%s\n' "${YELLOW}!${OFF} $1"; }
+ note() { printf '%s\n' "${DIM}  $1${OFF}"; }
+ die()  { printf '%s\n' "${RED}✗${OFF} $1" >&2; exit 1; }
+ 
+-API_CID=$(docker compose ps -q api 2>/dev/null)
+-DB_CID=$(docker compose ps -q db 2>/dev/null)
+-[ -n "$API_CID" ] || die "api 容器未运行，无法归档 uploads 卷（docker compose up -d 后重试）"
+-[ -n "$DB_CID" ] || die "db 容器未运行，无法做数据库备份"
++# --- 0. 运行模式：docker compose（默认）或宿主直连 ---
++DB_MODE="${BACKUP_DB_MODE:-auto}"
++if [ "$DB_MODE" = auto ]; then
++  if [ -n "${DATABASE_URL:-}" ]; then DB_MODE=host; else DB_MODE=docker; fi
++fi
++case "$DB_MODE" in
++  docker|host) ;;
++  *) die "BACKUP_DB_MODE 只能是 docker 或 host（当前：${DB_MODE}）" ;;
++esac
+ 
+-STAMP=$(date +%Y%m%d-%H%M%S)
+-DEST="${BACKUP_DIR}/${STAMP}"
+-mkdir -p "$DEST" || die "无法创建备份目录 ${DEST}"
++API_CID=""; DB_CID=""; UPLOAD_MOUNT=""
++if [ "$DB_MODE" = docker ]; then
++  API_CID=$(docker compose ps -q api 2>/dev/null)
++  DB_CID=$(docker compose ps -q db 2>/dev/null)
++  [ -n "$API_CID" ] || die "api 容器未运行，无法归档 uploads 卷（docker compose up -d 后重试）"
++  [ -n "$DB_CID" ] || die "db 容器未运行，无法做数据库备份"
++else
++  UPLOADS_DIR="${UPLOADS_DIR:-uploads}"
++  command -v pg_dump >/dev/null 2>&1 || die "宿主模式需要 pg_dump（装 postgresql-client 后重试）"
++  command -v psql    >/dev/null 2>&1 || die "宿主模式需要 psql（装 postgresql-client 后重试）"
++  command -v pg_restore >/dev/null 2>&1 || die "宿主模式需要 pg_restore（装 postgresql-client 后重试）"
++  if [ -z "${DATABASE_URL:-}" ]; then
++    [ -n "${PGDATABASE:-}" ] || die "宿主模式需要 DATABASE_URL 或完整的 PG* 环境变量（PGHOST/PGUSER/PGDATABASE）"
++  fi
++  [ -d "$UPLOADS_DIR" ] || die "UPLOADS_DIR 不存在：${UPLOADS_DIR}（指向作业实际写产物的目录）"
++fi
+ 
+-note "备份目录 ${DEST}"
++mkdir -p "$BACKUP_DIR" || die "无法创建备份目录 ${BACKUP_DIR}"
+ 
+-# --- 1. 数据库逻辑备份（custom 格式，可 pg_restore 单表恢复）---
+-# 用 -Fc 而不是 SQL 文本：体积小一个数量级，且支持 --table 单表恢复。
+-# 不加 -f 参数时 pg_dump 写 stdout，用重定向接住；pipefail 保证失败不会被吞。
+-if docker exec "$DB_CID" sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "${DEST}/db.dump"; then
+-  ok "数据库备份完成（$(du -h "${DEST}/db.dump" | cut -f1)）"
++# --- 1. 备份目录不能落在产物卷/产物目录内（否则备份会把自己又打进去，越滚越大）---
++# 两边都解析成**物理路径**再比：macOS 上 /var 是 /private/var 的软链，
++# 只解析一边的话前缀判断必然对不上 —— 守卫形同虚设。
++if [ "$DB_MODE" = docker ]; then
++  # 挂载点从容器实际挂载信息里取（不硬编码卷名：compose 项目名一变就失效，且失效是静默的）
++  UPLOAD_MOUNT=$(docker inspect "$API_CID" --format '{{range .Mounts}}{{if eq .Destination "/repo/uploads"}}{{.Source}}{{end}}{{end}}' 2>/dev/null)
++  UPLOAD_GUARD="$UPLOAD_MOUNT"
+ else
+-  die "数据库备份失败，目录已保留在 ${DEST} 供排查"
++  UPLOAD_GUARD="$UPLOADS_DIR"
+ fi
+-
+-# --- 2. 产物卷归档（uploads 是独立卷，必须单独打）---
+-# 注意：备份目录绝不能放在 api-uploads 卷内，否则备份会把自己又打进去，越滚越大。
+-# 挂载点从容器实际挂载信息里取（不硬编码卷名：compose 项目名一变就失效，且失效是静默的）
+-UPLOAD_MOUNT=$(docker inspect "$API_CID" --format '{{range .Mounts}}{{if eq .Destination "/repo/uploads"}}{{.Source}}{{end}}{{end}}' 2>/dev/null)
+-if [ -n "$UPLOAD_MOUNT" ]; then
+-  # 两边都解析成**物理路径**再比：macOS 上 /var 是 /private/var 的软链，
+-  # 只解析一边的话前缀判断必然对不上 —— 守卫形同虚设，备份会把自己又打进去。
++if [ -n "$UPLOAD_GUARD" ]; then
+   BACKUP_REAL=$(cd "$BACKUP_DIR" 2>/dev/null && pwd -P)
+-  UPLOAD_REAL=$(cd "$UPLOAD_MOUNT" 2>/dev/null && pwd -P || echo "$UPLOAD_MOUNT")
++  UPLOAD_REAL=$(cd "$UPLOAD_GUARD" 2>/dev/null && pwd -P || echo "$UPLOAD_GUARD")
+   case "$BACKUP_REAL" in
+     "$UPLOAD_REAL"|"$UPLOAD_REAL"/*)
+-      die "备份目录不能放在 uploads 卷内（会自我递归打包）"
++      die "备份目录不能放在上传目录内（会自我递归打包）"
+       ;;
+   esac
+ fi
+ 
++STAMP=$(date +%Y%m%d-%H%M%S)
++DEST="${BACKUP_DIR}/${STAMP}"
++[ -e "$DEST" ] && die "同一秒内已存在同名备份目录 ${DEST}，请重试"
++# 临时目录与正式目录同盘同层：mv 才是原子改名（跨文件系统不是）
++TMP="${BACKUP_DIR}/.tmp-${STAMP}-$$"
++TMP_CREATED=0
++cleanup() {
++  if [ "$TMP_CREATED" = 1 ] && [ -d "$TMP" ]; then rm -rf "$TMP"; fi
++}
++trap cleanup EXIT INT TERM
++
++note "备份目录 ${DEST}（${DB_MODE} 模式）"
++mkdir -p "$TMP" || die "无法创建临时目录 ${TMP}"
++TMP_CREATED=1
++# 清掉上次被强杀（KILL -9，trap 来不及跑）留下的临时目录：超过 1 天的才动，避免误删并发中的备份
++find "$BACKUP_DIR" -maxdepth 1 -mindepth 1 -type d -name '.tmp-*' -mtime +1 2>/dev/null \
++  | while IFS= read -r stale; do rm -rf "$stale" && note "已清理上次残留的临时目录 ${stale}"; done
++
++# --- 2. 统一的 psql / pg_dump / pg_restore 入口（两种模式只在这一层分叉）---
++# DATABASE_URL 可能带 Prisma 专用查询参数（?schema=public 等），libpq 不认识会直接报
++# 「URI 查询参数无效」。这里先剥掉这些键，再交给 psql / pg_dump / pg_restore。
++DB_URL_CLI=""
++normalize_db_url() {
++  node -e '
++    const raw = process.argv[1];
++    try {
++      const u = new URL(raw);
++      for (const k of ["schema", "connection_limit", "pool_timeout", "socket_timeout", "pgbouncer", "statement_cache_size"]) {
++        u.searchParams.delete(k);
++      }
++      process.stdout.write(u.toString());
++    } catch {
++      process.stdout.write(raw);
++    }
++  ' "$1"
++}
++if [ "$DB_MODE" = host ] && [ -n "${DATABASE_URL:-}" ]; then
++  DB_URL_CLI=$(normalize_db_url "$DATABASE_URL")
++fi
++
++# SQL 作为 argv 传入，容器里由 sh 以 "$0" 取用 —— 不经过二次求值，引号不会被吃掉。
++run_psql() {
++  local sql="$1"
++  if [ "$DB_MODE" = host ]; then
++    psql ${DB_URL_CLI:+"$DB_URL_CLI"} -At -F '|' -c "$sql"
++  else
++    docker exec "$DB_CID" sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -F "|" -c "$0"' "$sql"
++  fi
++}
++
++run_pg_dump() {
++  if [ "$DB_MODE" = host ]; then
++    pg_dump ${DB_URL_CLI:+"$DB_URL_CLI"} -Fc
++  else
++    docker exec "$DB_CID" sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc'
++  fi
++}
++
++run_restore_list() {
++  # pg_restore --list 读 stdin：不落盘、只回读目录，用来证明「这份 dump 真能解析」
++  if [ "$DB_MODE" = host ]; then
++    pg_restore --list
++  else
++    docker exec -i "$DB_CID" pg_restore --list
++  fi
++}
++
++pg_dump_version() {
++  if [ "$DB_MODE" = host ]; then pg_dump --version
++  else docker exec "$DB_CID" pg_dump --version; fi
++}
++
++# --- 3. 数据库逻辑备份（custom 格式，可 pg_restore 单表恢复）---
++# 用 -Fc 而不是 SQL 文本：体积小一个数量级，且支持 --table 单表恢复。
++# 不加 -f 参数时 pg_dump 写 stdout，用重定向接住；pipefail 保证失败不会被吞。
++if run_pg_dump > "${TMP}/db.dump"; then
++  DB_BYTES=$(wc -c < "${TMP}/db.dump" | tr -d ' ')
++  [ "${DB_BYTES:-0}" -gt 0 ] || die "pg_dump 产出为空文件，备份失败（临时目录已清理）"
++  ok "数据库备份完成（$(du -h "${TMP}/db.dump" | cut -f1)）"
++else
++  die "数据库备份失败（临时目录已清理，不产生半成品快照）"
++fi
++
++# --- 3.1 回读自证：dump 必须能被 pg_restore 解析，并记下目录条目数 ---
++# 只「pg_dump 返回 0」不够：管道断流、磁盘写满都可能留下一个能返回 0 但被截断的文件。
++if ! TOC=$(run_restore_list < "${TMP}/db.dump"); then
++  die "pg_restore --list 回读失败：产物不是有效的 custom 格式 dump"
++fi
++TOC_ENTRIES=$(printf '%s\n' "$TOC" | grep -cE '^[0-9]+;' || true)
++TOC_TABLES=$(printf '%s\n' "$TOC" | grep -c ' TABLE DATA ' || true)
++[ "${TOC_TABLES:-0}" -gt 0 ] || die "dump 里没有任何 TABLE DATA 条目，备份不可用"
++ok "dump 回读通过（${TOC_ENTRIES} 个目录条目，其中 ${TOC_TABLES} 个表数据段）"
++
++# --- 4. 产物归档（uploads 是独立卷/独立目录，必须单独打）---
+ # 排除 uploads/backups/：那是应用内 GET /api/admin/backup 留的 JSON 库快照，
+ # 内容与上面 pg_dump 拿到的库数据完全重复，把它打进产物卷归档纯属白占空间。
+ # 实测体积差：冒烟期库里 39746 条审计 + 7525 条变更快照，JSON 快照单份 105MB，
+ # 卷内留 3 份 = 266MB，每做一次全量备份就多背 266MB（宿主侧还留 3 份 → 约 800MB）。
+ # 它自己还会随库增长：审计与变更快照越多，JSON 越大 → 越背越沉。
+ # 排除不丢东西：数据库内容由 db.dump 负责，产物卷归档只管文件。
+-if docker exec "$API_CID" tar -C /repo/uploads --exclude=./backups -cf - . | gzip -1 > "${DEST}/uploads.tar.gz"; then
+-  ok "产物卷归档完成（$(du -h "${DEST}/uploads.tar.gz" | cut -f1)）"
++if [ "$DB_MODE" = docker ]; then
++  if docker exec "$API_CID" tar -C /repo/uploads --exclude=./backups -cf - . | gzip -1 > "${TMP}/uploads.tar.gz"; then
++    ok "产物卷归档完成（$(du -h "${TMP}/uploads.tar.gz" | cut -f1)）"
++  else
++    die "产物卷归档失败（临时目录已清理，不产生半成品快照）"
++  fi
+ else
+-  die "产物卷归档失败，目录已保留在 ${DEST} 供排查"
++  if tar -C "$UPLOADS_DIR" --exclude=./backups -cf - . | gzip -1 > "${TMP}/uploads.tar.gz"; then
++    ok "产物目录归档完成（$(du -h "${TMP}/uploads.tar.gz" | cut -f1)）"
++  else
++    die "产物目录归档失败（临时目录已清理，不产生半成品快照）"
++  fi
+ fi
+ 
+-# --- 3. 清单：字节数 + 校验和，恢复前先验完整性 ---
++# --- 5. 元数据：版本、迁移条数、逐表行数（恢复时逐表对账的依据）---
+ sha256_of() {
+   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}';
+   else shasum -a 256 "$1" | awk '{print $1}'; fi
+ }
+-DB_SUM=$(sha256_of "${DEST}/db.dump")
+-UP_SUM=$(sha256_of "${DEST}/uploads.tar.gz")
+-DB_SIZE=$(wc -c < "${DEST}/db.dump" | tr -d ' ')
+-UP_SIZE=$(wc -c < "${DEST}/uploads.tar.gz" | tr -d ' ')
++DB_SUM=$(sha256_of "${TMP}/db.dump")
++UP_SUM=$(sha256_of "${TMP}/uploads.tar.gz")
++DB_SIZE=$(wc -c < "${TMP}/db.dump" | tr -d ' ')
++UP_SIZE=$(wc -c < "${TMP}/uploads.tar.gz" | tr -d ' ')
++
++PG_DUMP_VER=$(pg_dump_version 2>/dev/null | head -1 | tr -d '\r')
++SERVER_VER=$(run_psql 'SHOW server_version' 2>/dev/null | head -1 | tr -d '\r' | sed 's/[[:space:]]*$//')
++DB_NAME=$(run_psql 'SELECT current_database()' 2>/dev/null | head -1 | tr -d '[:space:]')
++MIGRATIONS=$(run_psql 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL' 2>/dev/null | tr -d '[:space:]')
++case "${MIGRATIONS:-}" in
++  ''|*[!0-9]*) die "读不到已应用迁移条数（_prisma_migrations 查询失败）" ;;
++esac
++[ -n "$SERVER_VER" ] || die "读不到 PostgreSQL 版本（SHOW server_version 失败）"
++[ -n "$DB_NAME" ] || die "读不到当前数据库名（SELECT current_database() 失败）"
+ 
++# 逐表精确行数：用 query_to_xml 在一条 SQL 里对 public 下每张表 count(*)，
++# 服务端拼成 JSON 返回 —— 避免「表名拼接 + 多次 psql」带来的引号与漏表问题。
++ROWS_SQL=$(cat <<'SQL'
++SELECT json_object_agg(relname, cnt)::text
++  FROM (
++    SELECT c.relname,
++           ((xpath('/row/c/text()',
++                   query_to_xml(format('SELECT count(*) AS c FROM public.%I', c.relname), false, true, '')))[1]::text)::bigint AS cnt
++      FROM pg_class c
++      JOIN pg_namespace n ON n.oid = c.relnamespace
++     WHERE n.nspname = 'public' AND c.relkind = 'r'
++  ) s
++SQL
++)
++ROWS_JSON=$(run_psql "$ROWS_SQL" 2>/dev/null | head -1)
++[ -n "$ROWS_JSON" ] || die "读不到逐表行数（pg_class 统计查询失败）"
++printf '%s\n' "$ROWS_JSON" > "${TMP}/rows.json"
++TABLE_COUNT=$(node -e '
++const rows = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
++const n = Object.keys(rows).length;
++if (!n) { console.error("逐表行数为空"); process.exit(1); }
++process.stdout.write(String(n));
++' "${TMP}/rows.json") || die "逐表行数解析失败"
++ok "元数据：PostgreSQL ${SERVER_VER} / 迁移 ${MIGRATIONS} 条 / 表 ${TABLE_COUNT} 张"
++
++APP_VERSION=$(tr -d '[:space:]' < VERSION 2>/dev/null)
++
++# --- 6. 清单：最后写入。manifest.json 存在 = 这份快照是完整的 ---
+ node -e '
+ const fs = require("fs");
+-const [dest, dbSum, upSum, dbSize, upSize, keep] = process.argv.slice(1);
++const [dest, mode, dbName, serverVer, dumpVer, migrations, tableCount, tocEntries, tocTables,
++       dbSum, upSum, dbSize, upSize, rowsFile, appVersion] = process.argv.slice(1);
++const rows = JSON.parse(fs.readFileSync(rowsFile, "utf8"));
+ fs.writeFileSync(dest + "/manifest.json", JSON.stringify({
++  schemaVersion: 2,
+   createdAt: new Date().toISOString(),
++  appVersion: appVersion || null,
++  mode,
++  database: {
++    name: dbName,
++    serverVersion: serverVer,
++    pgDumpVersion: dumpVer,
++    migrations: Number(migrations),
++    tables: Number(tableCount),
++    rows,
++  },
++  toc: { entries: Number(tocEntries), tableData: Number(tocTables) },
+   pieces: {
+     db: { file: "db.dump", bytes: Number(dbSize), sha256: dbSum },
+     uploads: { file: "uploads.tar.gz", bytes: Number(upSize), sha256: upSum },
+   },
+   excluded: ["uploads/backups/（应用内 JSON 库快照，内容由 db.dump 覆盖）"],
+-  note: "恢复用 bash scripts/restore-full.sh <备份目录>",
++  note: "恢复用 bash scripts/restore-full.sh <备份目录>；恢复时会先 pg_restore --list 回读，再逐表对账",
+ }, null, 2));
+-' "$DEST" "$DB_SUM" "$UP_SUM" "$DB_SIZE" "$UP_SIZE" "$BACKUP_KEEP"
+-ok "清单已写入 manifest.json（含 sha256，恢复前可验完整性）"
++' "$TMP" "$DB_MODE" "$DB_NAME" "$SERVER_VER" "$PG_DUMP_VER" "$MIGRATIONS" "$TABLE_COUNT" \
++  "$TOC_ENTRIES" "$TOC_TABLES" "$DB_SUM" "$UP_SUM" "$DB_SIZE" "$UP_SIZE" \
++  "${TMP}/rows.json" "$APP_VERSION" || die "manifest.json 写入失败"
++# rows.json 只是生成 manifest 的中间件，不留在快照里（快照只该有 dump / 归档 / manifest）
++rm -f "${TMP}/rows.json"
++
++# --- 7. 原子改名：一步从「临时」变「正式」，不存在中间态 ---
++mv "$TMP" "$DEST" || die "临时目录改名失败（${TMP} → ${DEST}）"
++TMP_CREATED=0
++ok "清单已写入 manifest.json（含版本 / 迁移 / 表数 / 逐表行数 / sha256）"
+ 
+-# --- 4. 份数上限：备份本身不能成为「挤爆硬盘」的那一个 ---
+-# 每次全量备份 = 库 + 产物卷，体积不小；不留上限的话，脚本跑得越多磁盘越满。
++# --- 8. 份数上限：备份本身不能成为「挤爆硬盘」的那一个 ---
++# 每次全量备份 = 库 + 产物，体积不小；不留上限的话，脚本跑得越多磁盘越满。
+ COUNT=$(find "$BACKUP_DIR" -maxdepth 1 -mindepth 1 -type d -name '20*' 2>/dev/null | wc -l | tr -d ' ')
+ if [ "${COUNT:-0}" -gt "$BACKUP_KEEP" ]; then
+   # 目录名是时间戳（YYYYMMDD-HHMMSS），字典序即时间序；
+diff --git a/scripts/restore-full.sh b/scripts/restore-full.sh
+index a659029..09298b3 100755
+--- a/scripts/restore-full.sh
++++ b/scripts/restore-full.sh
+@@ -10,17 +10,29 @@
+ #   bash scripts/restore-full.sh backups/full/20261024-120000 --yes    # 真恢复
+ #   bash scripts/restore-full.sh backups/full/20261024-120000 --yes --merge
+ #       # --merge：不清空产物卷，直接覆盖（保留快照之外的新文件）
++#   BACKUP_DB_MODE=host DATABASE_URL=postgres://... UPLOADS_DIR=/srv/uploads \
++#     bash scripts/restore-full.sh backups/full/20261024-120000 --yes
++#       # 宿主直连 PG（不走 docker compose）；脚本不会替你停 API 进程
++#
++# 恢复不是「把文件塞回去」就完事，四道自证缺一不可：
++#   1. sha256 对得上（文件没坏）
++#   2. pg_restore --list 能解析（dump 没被截断）
++#   3. 逐表行数对得上（数据真回来了，而不是「恢复命令返回 0」）
++#   4. 库里比备份多出来的对象要**明确告警**（--clean 只删 dump 内的对象，多余对象会留下）
+ set -uo pipefail
+ 
+ cd "$(dirname "$0")/.." || exit 1
+ 
+-SRC="${1:-}"
++SRC=""
+ ASSUME_YES=0
+ MERGE=0
+ for a in "$@"; do
+   case "$a" in
+     --yes) ASSUME_YES=1 ;;
+     --merge) MERGE=1 ;;
++    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
++    -*) printf '未知参数：%s\n' "$a" >&2; exit 1 ;;
++    *) [ -z "$SRC" ] && SRC="$a" ;;
+   esac
+ done
+ 
+@@ -34,30 +46,91 @@ die()  { printf '%s\n' "${RED}✗${OFF} $1" >&2; exit 1; }
+ [ -d "$SRC" ] || die "备份目录不存在：${SRC}"
+ [ -f "${SRC}/db.dump" ] || die "缺少 db.dump：${SRC}"
+ [ -f "${SRC}/uploads.tar.gz" ] || die "缺少 uploads.tar.gz：${SRC}"
+-[ -f "${SRC}/manifest.json" ] || warn "没有 manifest.json，跳过完整性校验"
+-
+-API_CID=$(docker compose ps -aq api 2>/dev/null | head -1)
+-DB_CID=$(docker compose ps -q db 2>/dev/null)
+-[ -n "$API_CID" ] || die "找不到 api 容器"
+-[ -n "$DB_CID" ] || die "db 容器未运行"
+-
+-# api 容器在恢复期间要停掉（防止它继续写库写文件，写出混合状态）。
+-# 但「停掉」也意味着不能再 docker exec 进去 —— 而产物卷的清空与解包正是要在卷里做的。
+-# 所以卷操作改用**一次性临时容器**挂同一个卷：
+-# 既保住「恢复全程 api 不写盘」这个前提，又不用把 api 拉起来。
+-# 临时容器复用 api 自己的镜像（本机已有，不联网拉取）。
+-API_IMAGE=$(docker inspect "$API_CID" --format '{{.Config.Image}}' 2>/dev/null)
+-UPLOAD_VOL=$(docker inspect "$API_CID" --format '{{range .Mounts}}{{if eq .Destination "/repo/uploads"}}{{.Name}}{{end}}{{end}}' 2>/dev/null)
+-[ -n "$API_IMAGE" ] || die "读不到 api 镜像名"
+-[ -n "$UPLOAD_VOL" ] || die "读不到 uploads 卷名"
+-API_WAS_UP=$(docker inspect "$API_CID" --format '{{.State.Running}}' 2>/dev/null)
++HAS_MANIFEST=0
++if [ -f "${SRC}/manifest.json" ]; then HAS_MANIFEST=1; else warn "没有 manifest.json：跳过完整性校验与逐表对账"; fi
++
++# --- 0. 运行模式：docker compose（默认）或宿主直连 ---
++DB_MODE="${BACKUP_DB_MODE:-auto}"
++if [ "$DB_MODE" = auto ]; then
++  if [ -n "${DATABASE_URL:-}" ]; then DB_MODE=host; else DB_MODE=docker; fi
++fi
++case "$DB_MODE" in
++  docker|host) ;;
++  *) die "BACKUP_DB_MODE 只能是 docker 或 host（当前：${DB_MODE}）" ;;
++esac
++
++API_CID=""; DB_CID=""; API_IMAGE=""; UPLOAD_VOL=""; API_WAS_UP=""
++if [ "$DB_MODE" = docker ]; then
++  API_CID=$(docker compose ps -aq api 2>/dev/null | head -1)
++  DB_CID=$(docker compose ps -q db 2>/dev/null)
++  [ -n "$API_CID" ] || die "找不到 api 容器"
++  [ -n "$DB_CID" ] || die "db 容器未运行"
++
++  # api 容器在恢复期间要停掉（防止它继续写库写文件，写出混合状态）。
++  # 但「停掉」也意味着不能再 docker exec 进去 —— 而产物卷的清空与解包正是要在卷里做的。
++  # 所以卷操作改用**一次性临时容器**挂同一个卷：
++  # 既保住「恢复全程 api 不写盘」这个前提，又不用把 api 拉起来。
++  # 临时容器复用 api 自己的镜像（本机已有，不联网拉取）。
++  API_IMAGE=$(docker inspect "$API_CID" --format '{{.Config.Image}}' 2>/dev/null)
++  UPLOAD_VOL=$(docker inspect "$API_CID" --format '{{range .Mounts}}{{if eq .Destination "/repo/uploads"}}{{.Name}}{{end}}{{end}}' 2>/dev/null)
++  [ -n "$API_IMAGE" ] || die "读不到 api 镜像名"
++  [ -n "$UPLOAD_VOL" ] || die "读不到 uploads 卷名"
++  API_WAS_UP=$(docker inspect "$API_CID" --format '{{.State.Running}}' 2>/dev/null)
++else
++  command -v psql >/dev/null 2>&1 || die "宿主模式需要 psql（装 postgresql-client 后重试）"
++  command -v pg_restore >/dev/null 2>&1 || die "宿主模式需要 pg_restore（装 postgresql-client 后重试）"
++  if [ -z "${DATABASE_URL:-}" ]; then
++    [ -n "${PGDATABASE:-}" ] || die "宿主模式需要 DATABASE_URL 或完整的 PG* 环境变量（PGHOST/PGUSER/PGDATABASE）"
++  fi
++  UPLOADS_DIR="${UPLOADS_DIR:-uploads}"
++  [ -d "$UPLOADS_DIR" ] || die "UPLOADS_DIR 不存在：${UPLOADS_DIR}"
++fi
++
++# DATABASE_URL 可能带 Prisma 专用查询参数（?schema=public 等），libpq 不认识会直接报
++# 「URI 查询参数无效」。这里先剥掉这些键，再交给 psql / pg_restore。
++DB_URL_CLI=""
++normalize_db_url() {
++  node -e '
++    const raw = process.argv[1];
++    try {
++      const u = new URL(raw);
++      for (const k of ["schema", "connection_limit", "pool_timeout", "socket_timeout", "pgbouncer", "statement_cache_size"]) {
++        u.searchParams.delete(k);
++      }
++      process.stdout.write(u.toString());
++    } catch {
++      process.stdout.write(raw);
++    }
++  ' "$1"
++}
++if [ "$DB_MODE" = host ] && [ -n "${DATABASE_URL:-}" ]; then
++  DB_URL_CLI=$(normalize_db_url "$DATABASE_URL")
++fi
++
++run_psql() {
++  local sql="$1"
++  if [ "$DB_MODE" = host ]; then
++    psql ${DB_URL_CLI:+"$DB_URL_CLI"} -At -F '|' -c "$sql"
++  else
++    docker exec "$DB_CID" sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -F "|" -c "$0"' "$sql"
++  fi
++}
++
++run_restore_list() {
++  if [ "$DB_MODE" = host ]; then
++    pg_restore --list
++  else
++    docker exec -i "$DB_CID" pg_restore --list
++  fi
++}
++
++sha256_of() {
++  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}';
++  else shasum -a 256 "$1" | awk '{print $1}'; fi
++}
+ 
+ # --- 1. 完整性校验：备份文件损坏却照着恢复，等于用坏数据盖住好数据 ---
+-if [ -f "${SRC}/manifest.json" ]; then
+-  sha256_of() {
+-    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}';
+-    else shasum -a 256 "$1" | awk '{print $1}'; fi
+-  }
++if [ "$HAS_MANIFEST" = 1 ]; then
+   EXP_DB=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).pieces.db.sha256)' "${SRC}/manifest.json")
+   EXP_UP=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).pieces.uploads.sha256)' "${SRC}/manifest.json")
+   CUR_DB=$(sha256_of "${SRC}/db.dump")
+@@ -67,67 +140,212 @@ if [ -f "${SRC}/manifest.json" ]; then
+   ok "两份备份 sha256 校验通过"
+ fi
+ 
+-# --- 2. 预演模式 ---
++# --- 2. 回读校验：证明 dump 是可解析的完整归档（不是被截断的半份）---
++if ! TOC=$(run_restore_list < "${SRC}/db.dump"); then
++  die "pg_restore --list 回读失败：db.dump 不是有效的 custom 格式归档，拒绝恢复"
++fi
++TOC_TABLES=$(printf '%s\n' "$TOC" | grep -c ' TABLE DATA ' || true)
++[ "${TOC_TABLES:-0}" -gt 0 ] || die "db.dump 里没有任何 TABLE DATA 条目，拒绝恢复"
++if [ "$HAS_MANIFEST" = 1 ]; then
++  EXP_TOC=$(node -e '
++    const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
++    process.stdout.write(m.toc && Number.isFinite(m.toc.tableData) ? String(m.toc.tableData) : "");
++  ' "${SRC}/manifest.json")
++  if [ -n "$EXP_TOC" ]; then
++    [ "$EXP_TOC" = "$TOC_TABLES" ] || die "dump 的表数据段 ${TOC_TABLES} 个，与清单记录的 ${EXP_TOC} 个不符（dump 可能被截断）"
++  else
++    warn "清单没有 toc 记录（旧版备份），跳过表数据段数量比对"
++  fi
++fi
++ok "dump 回读通过（${TOC_TABLES} 个表数据段）"
++
++# --- 3. 预演模式 ---
++mode_desc="docker compose"
++[ "$DB_MODE" = host ] && mode_desc="宿主直连（DATABASE_URL）"
+ if [ "$ASSUME_YES" != 1 ]; then
+   echo ""
+-  echo "将要执行（预演，未落盘）："
++  echo "将要执行（预演，未落盘；模式：${mode_desc}）："
+   note "数据库：pg_restore --clean --if-exists（先清空后重建，覆盖当前库）"
+   if [ "$MERGE" = 1 ]; then
+-    note "产物卷：直接覆盖解包，不清空（--merge）"
++    note "产物：直接覆盖解包，不清空（--merge）"
++  else
++    note "产物：先清空再解包（与数据库语义一致）"
++  fi
++  if [ "$DB_MODE" = docker ]; then
++    note "api 容器会先停，恢复完成后重新启动"
+   else
+-    note "产物卷：先清空 /repo/uploads 再解包（与数据库语义一致）"
++    note "宿主模式不会替你停进程：执行前请先停止 API 服务（否则会出现混合状态）"
+   fi
+-  note "api 容器会先停，恢复完成后重新启动"
++  note "恢复后会逐表比对行数；库中多出的表会逐一点名告警"
+   echo ""
+   echo "确认无误后加 --yes 重跑："
+   echo "  bash scripts/restore-full.sh ${SRC} --yes"
+   exit 0
+ fi
+ 
+-# --- 3. 停 api：恢复期间它还在写库/写文件，会把快照覆盖成混合状态 ---
+-note "停止 api 容器（防止恢复期间继续写入）"
+-docker compose stop api >/dev/null 2>&1 || warn "停止 api 失败，继续（可能写入冲突）"
++# --- 4. 停 api：恢复期间它还在写库/写文件，会把快照覆盖成混合状态 ---
++if [ "$DB_MODE" = docker ]; then
++  note "停止 api 容器（防止恢复期间继续写入）"
++  docker compose stop api >/dev/null 2>&1 || warn "停止 api 失败，继续（可能写入冲突）"
++else
++  warn "宿主模式：请确认 API 服务已停止（本脚本不会操作你的进程管理器）"
++fi
+ 
+ RESTORE_FAILED=0
+ 
+-# --- 4. 数据库恢复 ---
++# --- 5. 数据库恢复 ---
+ note "恢复数据库"
+-if docker exec -i "$DB_CID" sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < "${SRC}/db.dump"; then
+-  ok "数据库恢复完成"
++if [ "$DB_MODE" = docker ]; then
++  if docker exec -i "$DB_CID" sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < "${SRC}/db.dump"; then
++    ok "数据库恢复完成"
++  else
++    # pg_restore 出错时会继续跑完剩余对象并返回非零，这里如实上报，不静默吞掉
++    warn "数据库恢复返回非零（部分对象可能未恢复），请用 pg_restore 单独复核："
++    warn "  docker exec -i <db容器> pg_restore -U smarthome -d smarthome --clean --if-exists --no-owner < ${SRC}/db.dump"
++    RESTORE_FAILED=1
++  fi
+ else
+-  # pg_restore 出错时会继续跑完剩余对象并返回非零，这里如实上报，不静默吞掉
+-  warn "数据库恢复返回非零（部分对象可能未恢复），请用 pg_restore 单独复核："
+-  warn "  docker exec -i <db容器> pg_restore -U smarthome -d smarthome --clean --if-exists --no-owner < ${SRC}/db.dump"
+-  RESTORE_FAILED=1
++  # pg_restore 的「库」必须用 -d 指定（位置参数是 dump 文件名，不是库名）
++  if [ -n "$DB_URL_CLI" ]; then RESTORE_DB=(-d "$DB_URL_CLI"); else RESTORE_DB=(-d "${PGDATABASE:?}"); fi
++  if pg_restore "${RESTORE_DB[@]}" --clean --if-exists --no-owner < "${SRC}/db.dump"; then
++    ok "数据库恢复完成"
++  else
++    warn "数据库恢复返回非零（部分对象可能未恢复），请单独复核："
++    warn "  pg_restore -d \"\$DATABASE_URL\" --clean --if-exists --no-owner < ${SRC}/db.dump"
++    RESTORE_FAILED=1
++  fi
+ fi
+ 
+-# --- 5. 产物卷恢复（用一次性临时容器挂同一卷；api 容器此时是停的，不能 exec）---
+-if [ "$MERGE" = 1 ]; then
+-  note "解包产物卷（--merge，不清空）"
++# --- 6. 逐表对账：证明「数据真回来了」，而不是「pg_restore 返回 0」 ---
++COUNT_ROWS_SQL=$(cat <<'SQL'
++SELECT json_object_agg(relname, cnt)::text
++  FROM (
++    SELECT c.relname,
++           ((xpath('/row/c/text()',
++                   query_to_xml(format('SELECT count(*) AS c FROM public.%I', c.relname), false, true, '')))[1]::text)::bigint AS cnt
++      FROM pg_class c
++      JOIN pg_namespace n ON n.oid = c.relnamespace
++     WHERE n.nspname = 'public' AND c.relkind = 'r'
++  ) s
++SQL
++)
++if [ "$HAS_MANIFEST" = 1 ]; then
++  EXPECT_ROWS=$(node -e '
++    const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
++    const rows = m.database && m.database.rows;
++    process.stdout.write(rows && Object.keys(rows).length ? "yes" : "");
++  ' "${SRC}/manifest.json")
+ else
+-  note "清空并重建产物卷"
+-  docker run --rm -v "${UPLOAD_VOL}:/repo/uploads" --entrypoint sh "$API_IMAGE" \
+-    -c 'find /repo/uploads -mindepth 1 -maxdepth 1 -exec rm -rf {} \;' \
+-    || warn "清空产物卷失败，继续解包（可能残留快照之外的文件）"
++  EXPECT_ROWS=""
+ fi
+-if gunzip -c "${SRC}/uploads.tar.gz" | docker run --rm -i -v "${UPLOAD_VOL}:/repo/uploads" --entrypoint tar "$API_IMAGE" -C /repo/uploads -xf -; then
+-  ok "产物卷恢复完成"
++
++if [ -z "$EXPECT_ROWS" ]; then
++  warn "清单没有逐表行数（旧版备份），跳过行数对账 —— 只证明了恢复命令成功"
++else
++  ACTUAL_ROWS=$(run_psql "$COUNT_ROWS_SQL" 2>/dev/null | head -1)
++  if [ -z "$ACTUAL_ROWS" ]; then
++    warn "恢复后读不到逐表行数，无法对账"
++    RESTORE_FAILED=1
++  else
++    ACTUAL_FILE=$(mktemp "${TMPDIR:-/tmp}/restore-counts.XXXXXX")
++    printf '%s\n' "$ACTUAL_ROWS" > "$ACTUAL_FILE"
++    RECON=$(node -e '
++      const fs = require("fs");
++      const [manifestPath, actualPath] = process.argv.slice(1);
++      const expected = JSON.parse(fs.readFileSync(manifestPath, "utf8")).database.rows;
++      let actual;
++      try { actual = JSON.parse(fs.readFileSync(actualPath, "utf8")); }
++      catch (e) { console.log("PARSE\t" + e.message); process.exit(1); }
++      const lines = [];
++      let bad = 0;
++      let extra = 0;
++      let totalExpected = 0;
++      for (const [name, n] of Object.entries(expected)) {
++        totalExpected += Number(n);
++        if (!(name in actual)) { lines.push("MISSING\t" + name); bad += 1; continue; }
++        const got = Number(actual[name]);
++        if (got !== Number(n)) { lines.push("DIFF\t" + name + "\t" + n + "\t" + got); bad += 1; }
++      }
++      for (const name of Object.keys(actual)) {
++        if (!(name in expected)) { lines.push("EXTRA\t" + name); extra += 1; }
++      }
++      lines.push("SUMMARY\t" + Object.keys(expected).length + "\t" + totalExpected + "\t" + extra);
++      console.log(lines.join("\n"));
++      process.exit(bad === 0 ? 0 : 1);
++    ' "${SRC}/manifest.json" "$ACTUAL_FILE")
++    RECON_RC=$?
++    rm -f "$ACTUAL_FILE"
++
++    while IFS=$'\t' read -r kind a b c; do
++      case "$kind" in
++        EXTRA)   warn "库中存在备份里没有的表：${a}（--clean 只删除 dump 内的对象，多余对象保留未动）" ;;
++        MISSING) warn "缺少表：${a}（快照里有，恢复后没有）" ;;
++        DIFF)    warn "行数不符：${a} 期望 ${b}，实际 ${c}" ;;
++        PARSE)   warn "实际行数解析失败：${a}" ;;
++        SUMMARY) note "逐表对账范围：${a} 张表 / ${b} 行；多余对象 ${c} 个" ;;
++      esac
++    done <<< "$RECON"
++
++    if [ "$RECON_RC" = 0 ]; then
++      ok "逐表行数对账通过"
++      if printf '%s\n' "$RECON" | grep -q '^EXTRA'; then
++        warn "恢复后的库比备份「更脏」：上面列出的多余对象不是本次恢复写入的，需要时请人工清理"
++      fi
++    else
++      warn "逐表行数对账失败：恢复结果与快照不一致（见上方逐项差异），不要投入生产"
++      RESTORE_FAILED=1
++    fi
++  fi
++fi
++
++# --- 7. 产物恢复（docker：一次性临时容器挂同一卷；host：直接解包到 UPLOADS_DIR）---
++if [ "$DB_MODE" = docker ]; then
++  if [ "$MERGE" = 1 ]; then
++    note "解包产物卷（--merge，不清空）"
++  else
++    note "清空并重建产物卷"
++    docker run --rm -v "${UPLOAD_VOL}:/repo/uploads" --entrypoint sh "$API_IMAGE" \
++      -c 'find /repo/uploads -mindepth 1 -maxdepth 1 -exec rm -rf {} \;' \
++      || warn "清空产物卷失败，继续解包（可能残留快照之外的文件）"
++  fi
++  if gunzip -c "${SRC}/uploads.tar.gz" | docker run --rm -i -v "${UPLOAD_VOL}:/repo/uploads" --entrypoint tar "$API_IMAGE" -C /repo/uploads -xf -; then
++    ok "产物卷恢复完成"
++  else
++    warn "产物卷解包返回非零，请核对卷内容"
++    RESTORE_FAILED=1
++  fi
+ else
+-  warn "产物卷解包返回非零，请核对卷内容"
+-  RESTORE_FAILED=1
++  if [ "$MERGE" = 1 ]; then
++    note "解包产物目录（--merge，不清空）"
++  else
++    note "清空并重建产物目录 ${UPLOADS_DIR}"
++    find "$UPLOADS_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} \; \
++      || warn "清空产物目录失败，继续解包（可能残留快照之外的文件）"
++  fi
++  if tar -C "$UPLOADS_DIR" -xzf "${SRC}/uploads.tar.gz"; then
++    ok "产物目录恢复完成"
++  else
++    warn "产物目录解包返回非零，请核对目录内容"
++    RESTORE_FAILED=1
++  fi
+ fi
+ 
+-# --- 6. 起 api（只恢复成它原先的状态：原先停着就别擅自拉起来）---
+-if [ "$API_WAS_UP" = "true" ]; then
+-  note "启动 api 容器"
+-  docker compose start api >/dev/null 2>&1 || warn "api 启动失败，请手动检查"
++# --- 8. 起 api（只恢复成它原先的状态：原先停着就别擅自拉起来）---
++if [ "$DB_MODE" = docker ]; then
++  if [ "$API_WAS_UP" = "true" ]; then
++    note "启动 api 容器"
++    docker compose start api >/dev/null 2>&1 || warn "api 启动失败，请手动检查"
++  else
++    note "api 容器恢复前就是停的，保持停机状态"
++  fi
+ else
+-  note "api 容器恢复前就是停的，保持停机状态"
++  note "宿主模式：恢复未触碰进程状态，按你的方式启动 API 即可"
+ fi
+ 
+ echo ""
+ if [ "$RESTORE_FAILED" = 0 ]; then
+-  ok "恢复完成：数据库与产物卷已回到 ${SRC} 的快照时刻"
+-else
+-  warn "恢复过程中有告警，请按上面的提示逐项复核后再投入生产"
++  ok "恢复完成：数据库与产物已回到 ${SRC} 的快照时刻"
++  exit 0
+ fi
++warn "恢复过程中有失败项（见上方逐条提示），请逐项复核后再投入生产"
++exit 1

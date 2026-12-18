@@ -2,6 +2,58 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.7.14] - 2026-12-18
+
+### 运维加固：全量备份可对账、恢复失败会报错
+
+本版**不改数据模型、不改界面、不引入依赖**，只把「备份看起来成功、恢复后发现数据不对」
+这一类问题堵死，并补上非 Docker 部署的直连模式。基于 1.7.13 备份实测暴露的六个缺口。
+
+#### 备份：清单能对账，落盘不留半成品
+
+- `scripts/backup-full.sh` 的 `manifest.json` 升到 `schemaVersion: 2`，新增：
+  应用版本、运行模式（docker / host）、PostgreSQL 服务端版本、`pg_dump` 版本、
+  已应用迁移条数（`_prisma_migrations` 中已完成且未回滚）、表数、**逐表精确行数**、
+  `pg_restore --list` 的目录条目数与表数据段数；`pieces` 仍记字节数与 SHA256。
+- 写出后立刻自己做一次 `pg_restore --list` 回读，读不出表数据段直接判失败 ——
+  「`pg_dump` 返回 0」不再等于「dump 可用」。
+- dump 与产物归档先写 `.tmp-<时间戳>-<pid>/`，`manifest.json` 最后写入，
+  全部成功后才原子改名成正式快照目录；中途失败清掉临时目录并以非零退出。
+  被 `kill -9` 残留的临时目录在下次备份时清理**超过 1 天**的那些。
+- 新增**宿主直连模式**：`BACKUP_DB_MODE=host` + `DATABASE_URL`（或完整 `PG*`）+
+  `UPLOADS_DIR`，全程不调用 docker；`BACKUP_DB_MODE` 未设时按「有 `DATABASE_URL` 即 host」
+  自动判断。备份目录落在产物目录/卷内仍然拒绝执行。
+- 宿主模式在真实 PostgreSQL 上跑通全链路后修正两处只有真库才会暴露的问题：
+  `DATABASE_URL` 里的 Prisma 专用参数（`?schema=public` 等）会先剥掉再交给 libpq
+  （否则 `pg_dump` 直接报「URI 查询参数无效」）；`pg_restore` 的库必须用 `-d` 指定
+  （位置参数是 dump 文件名，写成 `pg_restore <url>` 会报「必须指定 -d/--dbname」）。
+
+#### 恢复：四道自证，失败明确报错
+
+- 顺序固定：SHA256 校验 → `pg_restore --list` 回读（与 manifest 的表数据段数比对）→
+  停 api → `pg_restore --clean` → **逐表行数对账**（缺表 / 行数不符 / 迁移条数不符）→
+  产物恢复 → 按恢复前状态决定是否起 api。
+- 对账失败、回读失败、解包失败、`pg_restore` 非零，统一以**退出码 1** 收尾并提示
+  「不要投入生产」；不再只 warn 一句、退出码仍是 0。
+- 恢复到**更脏的库**时，`--clean` 只删除 dump 内存在的对象，多出来的表会保留：
+  脚本逐表点名打印「库中存在备份里没有的表：xxx」并提示「恢复后的库比备份更脏」，
+  只告警、不自动 drop（分不清临时表与尚未进备份的新功能表）。
+- 旧版 manifest（没有 `toc` / `rows`）仍可恢复：明确提示「跳过表数据段比对 / 跳过行数对账」，
+  不假装校验过。
+- 宿主模式恢复直接对 `UPLOADS_DIR` 解包，并提示「本脚本不会停你的 API 进程」；
+  docker 模式保持「一次性临时容器挂同一卷」的既有口径（api 停着时不能 exec）。
+
+#### 测试与文档
+
+- `apps/api/test/backup-scripts.mjs` 扩到 **57 项**：新增 manifest 字段、原子落盘、
+  失败不留半成品、回读先于真恢复、行数不符非零退出、多余对象告警、
+  宿主备份 → 恢复闭环（含恢复前清空产物目录、Prisma 专用参数剥离）等断言；`fake-docker.mjs` 会真正吐出
+  `pg_dump` 内容、`pg_restore --list` 目录与 psql 元数据，让「回读」这条路径可测。
+- 同步 `README`、`docs/usage/使用指南.md`（新增第 10 节：备份 / 恢复 / 客户端更新口径，
+  桌面端无 OTA，覆盖安装）、`docs/deployment/运维手册.md`（两种模式、manifest 字段、
+  恢复四道自证、更脏库的处理）、`docs/development/架构与实现说明.md`、
+  `docs/development/协作与发布流程.md` 与版本头。
+
 ## [1.7.13] - 2026-12-18
 
 ### 新增：门店经营看板（首页）、3D 客户地图与 WGS84 坐标接口
