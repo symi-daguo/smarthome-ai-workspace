@@ -1,0 +1,35 @@
+{
+  "city": {
+    "adcode": "460100",
+    "name": "海口",
+    "longitude": 110.1983,
+    "latitude": 20.0442,
+    "updatedAt": "2026-12-19T09:18:37.660Z"
+  },
+  "projects": [
+    {
+      "label": "多房屋项目（坐标落在第二套房）",
+      "projectId": "37137bdf-fcff-4c50-b666-74dcaf524e6d",
+      "name": "示例路 18-2-902 全屋智能",
+      "viaHouse": "82e29024-8675-46af-86de-1af30da717fa",
+      "lng": 110.3312,
+      "lat": 20.0311
+    },
+    {
+      "label": "无房屋项目（项目级坐标）",
+      "projectId": "88aa6309-ef73-4710-bc03-a49362e526d0",
+      "name": "示例路 5 号院 302 局部改造（无房屋）",
+      "lng": 110.2846,
+      "lat": 20.0632,
+      "source": "manual"
+    }
+  ],
+  "map": {
+    "located": 6,
+    "unlocated": 0,
+    "total": 6,
+    "kinds": [
+      "customer"
+    ]
+  }
+}

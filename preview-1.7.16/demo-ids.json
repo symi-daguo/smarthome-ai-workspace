@@ -1,0 +1,100 @@
+{
+  "base": "http://127.0.0.1:3080",
+  "customers": [
+    {
+      "id": "b75560f8-e047-4558-9561-335d28b2e960",
+      "name": "王建国",
+      "phone": "13900001001",
+      "city": "上海"
+    },
+    {
+      "id": "d1dd7560-a347-4a50-86f5-d2c7acc6fe2a",
+      "name": "李秀兰",
+      "phone": "13900001002",
+      "city": "上海"
+    },
+    {
+      "id": "f12ca5a7-9062-476a-957d-1063ddd81625",
+      "name": "张伟",
+      "phone": "13900001003",
+      "city": "上海"
+    },
+    {
+      "id": "a74b5255-0372-4c03-a331-304f972f2bfb",
+      "name": "陈晓梅",
+      "phone": "13900001004",
+      "city": "沧州",
+      "extraHouseId": "82e29024-8675-46af-86de-1af30da717fa"
+    },
+    {
+      "id": "1c3f0b77-f32e-4c16-b0ea-36be44efe532",
+      "name": "刘志强",
+      "phone": "13900001005",
+      "city": "沧州"
+    }
+  ],
+  "projects": [
+    {
+      "id": "37137bdf-fcff-4c50-b666-74dcaf524e6d",
+      "name": "示例路 18-2-902 全屋智能",
+      "multiHouse": true
+    },
+    {
+      "id": "88aa6309-ef73-4710-bc03-a49362e526d0",
+      "name": "示例路 5 号院 302 局部改造（无房屋）",
+      "noHouse": true
+    },
+    {
+      "id": "682dc018-2352-4dba-95d3-c2ddff21de2e",
+      "name": "示例小区 8-1-802 全屋智能"
+    }
+  ],
+  "orders": [
+    {
+      "id": "44af9eb1-21f7-4f18-9e5d-916ef20af604",
+      "projectId": "8cceb927-4bd9-45dc-9452-675cc52a1217"
+    }
+  ],
+  "quotes": [
+    {
+      "id": "f80d9ad4-5136-475a-a924-aae94ac92d06",
+      "quoteNo": "Q202612190001",
+      "status": "issued",
+      "total": 1130700,
+      "items": 8,
+      "shareToken": "54edc4de-8287-4dd0-b16c-10fbcbe2513e"
+    }
+  ],
+  "locations": [
+    {
+      "houseId": "82084f26-b227-4aa4-8048-9cbd9e330f00",
+      "name": "王建国",
+      "lng": 121.4737,
+      "lat": 31.2304
+    },
+    {
+      "houseId": "6e9ed123-9e5e-4bb1-960a-55c5ef11656b",
+      "name": "李秀兰",
+      "lng": 121.4812,
+      "lat": 31.2249
+    },
+    {
+      "houseId": "7f1dba36-454f-458a-9e07-1d3330bf5a91",
+      "name": "张伟",
+      "lng": 121.4623,
+      "lat": 31.2371
+    },
+    {
+      "houseId": "8febfbdd-cb8d-4ae1-a410-919982d2d917",
+      "name": "陈晓梅",
+      "lng": 116.8388,
+      "lat": 38.3045
+    },
+    {
+      "houseId": "79fa9466-7188-49ad-b08f-20aed4b09065",
+      "name": "刘志强",
+      "lng": 116.8265,
+      "lat": 38.3102
+    }
+  ]
+}

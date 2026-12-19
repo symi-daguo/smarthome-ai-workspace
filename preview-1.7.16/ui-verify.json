@@ -1,0 +1,358 @@
+{
+  "base": "http://localhost:8080",
+  "consoleErrors": [],
+  "api": [
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/login",
+      "status": 201
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/customers?limit=1",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/map/customers",
+      "status": 200
+    },
+    {
+      "url": "/api/dashboard/summary",
+      "status": 200
+    },
+    {
+      "url": "/api/quotes?status=accepted&from=2026-12-01&to=2026-12-19&limit=1",
+      "status": 200
+    },
+    {
+      "url": "/api/map/city",
+      "status": 200
+    },
+    {
+      "url": "/api/quotes?from=2026-12-13&to=2026-12-19&limit=100",
+      "status": 200
+    },
+    {
+      "url": "/api/orders?createdFrom=2026-12-01&createdTo=2026-12-19&page=1&pageSize=1",
+      "status": 200
+    },
+    {
+      "url": "/api/orders?from=2026-12-13&to=2026-12-19&page=1&pageSize=100",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/customers?limit=20&offset=0",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/products",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/team/members/brief",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/team/members/brief",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/categories",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/products",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/categories",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/products?page=1&pageSize=20&scope=public",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/projects/37137bdf-fcff-4c50-b666-74dcaf524e6d",
+      "status": 200
+    },
+    {
+      "url": "/api/customers/a74b5255-0372-4c03-a331-304f972f2bfb",
+      "status": 200
+    },
+    {
+      "url": "/api/projects/37137bdf-fcff-4c50-b666-74dcaf524e6d/completion-status",
+      "status": 200
+    },
+    {
+      "url": "/api/projects/37137bdf-fcff-4c50-b666-74dcaf524e6d/quotes",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/public/quotes/54edc4de-8287-4dd0-b16c-10fbcbe2513e",
+      "status": 200
+    }
+  ],
+  "routes": [
+    {
+      "p": "/customers",
+      "name": "客户",
+      "path": "/customers",
+      "overflow": 0,
+      "text": 560,
+      "quoteNo": false,
+      "newErrors": 0
+    },
+    {
+      "p": "/quote",
+      "name": "报价",
+      "path": "/quote",
+      "overflow": -10,
+      "text": 1195,
+      "quoteNo": false,
+      "newErrors": 0
+    },
+    {
+      "p": "/plan",
+      "name": "方案",
+      "path": "/plan",
+      "overflow": -10,
+      "text": 1565,
+      "quoteNo": false,
+      "newErrors": 0
+    },
+    {
+      "p": "/device-layout",
+      "name": "点位",
+      "path": "/device-layout",
+      "overflow": -10,
+      "text": 1049,
+      "quoteNo": false,
+      "newErrors": 0
+    },
+    {
+      "p": "/products",
+      "name": "产品",
+      "path": "/products",
+      "overflow": -10,
+      "text": 2657,
+      "quoteNo": false,
+      "newErrors": 0
+    },
+    {
+      "p": "/projects/37137bdf-fcff-4c50-b666-74dcaf524e6d",
+      "name": "项目工作区",
+      "path": "/projects/37137bdf-fcff-4c50-b666-74dcaf524e6d",
+      "overflow": -10,
+      "text": 532,
+      "quoteNo": false,
+      "newErrors": 0
+    }
+  ],
+  "map": {
+    "tiles": 6,
+    "status": {
+      "200": 6
+    },
+    "webgl2": true,
+    "canvas": {
+      "w": 1088,
+      "h": 396
+    },
+    "fallback": false,
+    "credits": true,
+    "overflow": -10
+  },
+  "title": "智能家居 AI 工作台",
+  "login": {
+    "path": "/",
+    "tokenLen": 227,
+    "status": "PASS"
+  },
+  "modalDismissed": true,
+  "city": {
+    "hasHaikou": true,
+    "hasSuggest": false
+  },
+  "share": {
+    "text": 594,
+    "total": true,
+    "overflow": -10
+  },
+  "apiBad": [],
+  "consoleErrorCount": 0
+}

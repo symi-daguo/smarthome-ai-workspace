@@ -1,0 +1,13 @@
+<     type text DEFAULT ''::text NOT NULL
+>     type text DEFAULT ''::text NOT NULL,
+>     longitude double precision,
+>     latitude double precision,
+>     "locationSource" text,
+>     "locationUpdatedAt" timestamp(3) without time zone
+<     "installRate" integer DEFAULT 20 NOT NULL
+>     "installRate" integer DEFAULT 20 NOT NULL,
+>     "cityAdcode" text,
+>     "cityName" text,
+>     "cityLongitude" double precision,
+>     "cityLatitude" double precision,
+>     "cityUpdatedAt" timestamp(3) without time zone
