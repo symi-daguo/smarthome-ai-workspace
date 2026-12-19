@@ -1,0 +1,131 @@
+{
+  "mode": "nowebgl",
+  "base": "http://localhost:5173",
+  "consoleErrors": [],
+  "api": [
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/login",
+      "status": 201
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/customers?limit=1",
+      "status": 200
+    },
+    {
+      "url": "/api/map/customers",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/dashboard/summary",
+      "status": 200
+    },
+    {
+      "url": "/api/map/city",
+      "status": 200
+    },
+    {
+      "url": "/api/quotes?status=accepted&from=2026-12-01&to=2026-12-19&limit=1",
+      "status": 200
+    },
+    {
+      "url": "/api/orders?createdFrom=2026-12-01&createdTo=2026-12-19&page=1&pageSize=1",
+      "status": 200
+    },
+    {
+      "url": "/api/orders?from=2026-12-13&to=2026-12-19&page=1&pageSize=100",
+      "status": 200
+    },
+    {
+      "url": "/api/quotes?from=2026-12-13&to=2026-12-19&limit=100",
+      "status": 200
+    },
+    {
+      "url": "/api/customers?limit=100",
+      "status": 200
+    }
+  ],
+  "checks": {
+    "login": {
+      "path": "/",
+      "token": 227
+    },
+    "probe": {
+      "webgl2": false
+    },
+    "map": {
+      "has2dSvg": true,
+      "svgLabel": "2D 客户地图（上海）",
+      "markerCount": 1,
+      "has3dCanvas": false,
+      "badText": false,
+      "fallbackAlert": true,
+      "overflow": -10,
+      "city": ""
+    },
+    "markerLabel": "王建国（接单）",
+    "markerCard": {
+      "hasPhone": false,
+      "hasAddr": true,
+      "text": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短视频工作台 智能百宝箱 我的知识库 我的作品 对标情报 内容提取 生成任务中心 "
+    },
+    "pipelineClicked": true,
+    "pipeline": {
+      "active": 8,
+      "overflow": -10
+    },
+    "search": {
+      "crossCity": null,
+      "overflow": -10
+    },
+    "citySwitch": true,
+    "afterCity": {
+      "markers": 1,
+      "overflow": -10
+    },
+    "locateModal": {
+      "open": false,
+      "text": ""
+    },
+    "m390": {
+      "overflow": 0,
+      "segments": [
+        "跟随",
+        "浅色",
+        "深色",
+        "客户列表 3",
+        "地图",
+        "近 7 天",
+        "近 30 天"
+      ],
+      "badText": false,
+      "mapTab": true,
+      "svg": false
+    }
+  },
+  "apiBad": [],
+  "consoleErrorCount": 0
+}

@@ -1,0 +1,114 @@
+{
+  "mode": "webgl",
+  "base": "http://localhost:5173",
+  "consoleErrors": [],
+  "api": [
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/login",
+      "status": 201
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/customers?limit=1",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/map/customers",
+      "status": 200
+    },
+    {
+      "url": "/api/dashboard/summary",
+      "status": 200
+    },
+    {
+      "url": "/api/map/city",
+      "status": 200
+    },
+    {
+      "url": "/api/orders?from=2026-12-13&to=2026-12-19&page=1&pageSize=100",
+      "status": 200
+    },
+    {
+      "url": "/api/orders?createdFrom=2026-12-01&createdTo=2026-12-19&page=1&pageSize=1",
+      "status": 200
+    },
+    {
+      "url": "/api/quotes?status=accepted&from=2026-12-01&to=2026-12-19&limit=1",
+      "status": 200
+    },
+    {
+      "url": "/api/quotes?from=2026-12-13&to=2026-12-19&limit=100",
+      "status": 200
+    }
+  ],
+  "checks": {
+    "login": {
+      "path": "/",
+      "token": 227
+    },
+    "probe": {
+      "webgl2": true
+    },
+    "map": {
+      "has2dSvg": false,
+      "svgLabel": "",
+      "markerCount": 0,
+      "has3dCanvas": true,
+      "badText": false,
+      "fallbackAlert": false,
+      "overflow": -10,
+      "city": ""
+    },
+    "m390": {
+      "overflow": 0,
+      "segments": [
+        "跟随",
+        "浅色",
+        "深色",
+        "客户列表 3",
+        "地图",
+        "近 7 天",
+        "近 30 天"
+      ],
+      "badText": false
+    },
+    "map3d": {
+      "canvas": true,
+      "size": {
+        "w": 1088,
+        "h": 396
+      },
+      "credits": true,
+      "fallback": false
+    }
+  },
+  "tiles": 12,
+  "tileStatus": {
+    "200": 12
+  },
+  "apiBad": [],
+  "consoleErrorCount": 0
+}

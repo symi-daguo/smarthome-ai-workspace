@@ -1,0 +1,137 @@
+{
+  "customers": [
+    {
+      "id": "85896fd6-de56-470d-9e00-0dc9b2f2ca68",
+      "name": "王建国",
+      "phone": "13900001001",
+      "city": "上海"
+    },
+    {
+      "id": "3990a3df-dc27-4558-8cc3-bfd74646921d",
+      "name": "李秀兰",
+      "phone": "13900001002",
+      "city": "上海"
+    },
+    {
+      "id": "a600bd70-c9a4-4836-b042-7be992dfa891",
+      "name": "张伟",
+      "phone": "13900001003",
+      "city": "上海"
+    },
+    {
+      "id": "25a73d36-30b5-41bd-8d9e-31dff0b6ca12",
+      "name": "陈晓梅",
+      "phone": "13900001004",
+      "city": "沧州"
+    },
+    {
+      "id": "2190097c-0f40-40e7-90e4-71aa41c001c4",
+      "name": "刘志强",
+      "phone": "13900001005",
+      "city": "沧州"
+    }
+  ],
+  "houses": [
+    {
+      "id": "b6252f52-ef46-4c68-af27-a17f43ec8afd",
+      "customer": "王建国",
+      "lng": 121.4737,
+      "lat": 31.2304
+    },
+    {
+      "id": "6b37515f-f865-4974-a987-3be003782d49",
+      "customer": "李秀兰",
+      "lng": 121.4812,
+      "lat": 31.2249
+    },
+    {
+      "id": "e5a28b24-d3e6-4aa5-b272-3d5bc0023650",
+      "customer": "张伟",
+      "lng": 121.4623,
+      "lat": 31.2371
+    },
+    {
+      "id": "c3f835d2-fd49-4883-b576-c30b061ac640",
+      "customer": "陈晓梅",
+      "lng": 116.8388,
+      "lat": 38.3045
+    },
+    {
+      "id": "c9e29144-096e-4c3f-b05f-25e679dddf40",
+      "customer": "刘志强",
+      "lng": 116.8265,
+      "lat": 38.3102
+    },
+    {
+      "id": "33a172b5-107c-4034-bbe7-1005d575b6ee",
+      "customer": "陈晓梅",
+      "lng": null,
+      "lat": null,
+      "note": "第二套房"
+    }
+  ],
+  "projects": [
+    {
+      "id": "3d2daf10-d0b1-40e3-b96f-4a7ade1ab61f",
+      "name": "王建国 · 示例小区",
+      "fromOrder": true
+    },
+    {
+      "id": "a96eb7ce-a902-4101-82e0-d2033015e3f2",
+      "name": "示例路 18-2-902 全屋智能",
+      "multiHouse": true
+    },
+    {
+      "id": "fb000510-4c26-4ee5-ade8-34f7e5e04e8b",
+      "name": "示例路 5 号院 302 局部改造（无房屋）",
+      "noHouse": true
+    },
+    {
+      "id": "895acf2a-20d8-40a4-b28f-f6f7605a62f3",
+      "name": "示例小区 8-1-802 全屋智能"
+    }
+  ],
+  "orders": [
+    {
+      "id": "62c7c8a6-0260-4b8d-998e-bdae6f020bc4",
+      "projectId": "3d2daf10-d0b1-40e3-b96f-4a7ade1ab61f"
+    }
+  ],
+  "quotes": [
+    {
+      "id": "17b68c0f-d8c3-4d2f-8ade-622874e64400",
+      "quoteNo": "Q202612190001",
+      "status": "issued",
+      "total": 1130700,
+      "items": 8,
+      "shareToken": "ecb69a42-a87a-4cfe-9cf5-193ddc83d275"
+    }
+  ],
+  "city": {
+    "adcode": "460100",
+    "name": "海口",
+    "longitude": 110.1983,
+    "latitude": 20.0442,
+    "updatedAt": "2026-12-19T10:52:27.522Z"
+  },
+  "projectLocations": [
+    {
+      "project": "示例路 18-2-902 全屋智能（多房屋）",
+      "viaHouse": "33a172b5-107c-4034-bbe7-1005d575b6ee",
+      "lng": 110.3312,
+      "lat": 20.0311
+    },
+    {
+      "project": "示例路 5 号院 302 局部改造（无房屋）",
+      "via": "project",
+      "lng": 110.2846,
+      "lat": 20.0632,
+      "source": "manual"
+    }
+  ],
+  "map": {
+    "located": 6,
+    "unlocated": 0,
+    "total": 6
+  }
+}
