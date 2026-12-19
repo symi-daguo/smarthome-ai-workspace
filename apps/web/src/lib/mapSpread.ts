@@ -27,6 +27,14 @@ export interface SpreadPoint extends SpreadInput {
   groupSize: number;
   /** 是否被错位过（groupSize > 1） */
   spread: boolean;
+  /**
+   * 相对**组中心**的位移（未错位的点与单点都是 0）。
+   *
+   * 调用方靠它判断「这个点摆在组里的哪个方向」——2D 的名称标签据此朝外放
+   * （上方的点标在上方、左边的点标在左边），三个标签才都放得下、互不压字。
+   */
+  offsetX: number;
+  offsetY: number;
 }
 
 /**
@@ -34,7 +42,7 @@ export interface SpreadPoint extends SpreadInput {
  *
  * 取值依据：3D 标记半径 7px（直径 14）、2D 圆点半径 6 ~ 8px、名称文字另算。
  * 30px 让相邻两个点之间留出 16px 空隙 —— 既不会误点到邻居，
- * 又能在 390 宽（画布最小 316×300）上把 3 个点摆得下。
+ * 又能在 390 宽（实测画布最小 326×300）上把 3 个点摆得下。
  */
 export const SPREAD_MIN_GAP = 30;
 
@@ -92,7 +100,7 @@ export function spreadOverlaps(points: SpreadInput[], minGap = SPREAD_MIN_GAP): 
     else groups.set(root, [i]);
   }
 
-  const out: SpreadPoint[] = points.map((p) => ({ ...p, groupSize: 1, spread: false }));
+  const out: SpreadPoint[] = points.map((p) => ({ ...p, groupSize: 1, spread: false, offsetX: 0, offsetY: 0 }));
   for (const members of groups.values()) {
     if (members.length < 2) continue;
     const cx = members.reduce((sum, i) => sum + points[i].x, 0) / members.length;
@@ -122,6 +130,8 @@ export function spreadOverlaps(points: SpreadInput[], minGap = SPREAD_MIN_GAP): 
           y: cy + radius * Math.sin(angle),
           groupSize: members.length,
           spread: true,
+          offsetX: radius * Math.cos(angle),
+          offsetY: radius * Math.sin(angle),
         };
       }
       cursor += count;

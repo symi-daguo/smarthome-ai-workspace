@@ -174,7 +174,7 @@ const CARD = { width: 1088, height: 440 };
       [121.47, 31.23],
       [121.47, 31.23],
     ],
-    { width: 316, height: 300 },
+    { width: 326, height: 300 },
     44,
     14,
   );
@@ -248,7 +248,7 @@ const CARD = { width: 1088, height: 440 };
   );
 
   // 390 画布：散开后仍要留在画布内，否则「看得到」不成立
-  const NARROW = { width: 316, height: 300 };
+  const NARROW = { width: 326, height: 300 };
   const narrowCamera = cameraForBounds(COUNTRY_BOUNDS, NARROW, 28, 14);
   const narrow = spreadOverlaps(
     SHANGHAI.map((p, i) => {
@@ -262,6 +262,22 @@ const CARD = { width: 1088, height: 440 };
     narrow.map((s) => `${s.x.toFixed(1)},${s.y.toFixed(1)}`).join(' | '),
   );
   check('390 画布上散开后同样满足最小间距', spreadRespectsGap(narrow), `min=${SPREAD_MIN_GAP}`);
+
+  // 名称标签要朝组外放：调用方按 offsetX / offsetY 的符号决定标签在上/左/右
+  const above = narrow.filter((s) => s.offsetY < -4).length;
+  const left = narrow.filter((s) => s.offsetY >= -4 && s.offsetX < 0).length;
+  const right = narrow.filter((s) => s.offsetY >= -4 && s.offsetX >= 0).length;
+  check(
+    '390 上三点的朝外方向互不相同（上方 1 / 左 1 / 右 1，三个名称才排得下）',
+    above === 1 && left === 1 && right === 1,
+    `above=${above} left=${left} right=${right}`,
+  );
+  check(
+    '组内位移的模等于散开半径（offsetX² + offsetY² 与组中心距离一致）',
+    spread.every((s) => Math.abs(Math.hypot(s.offsetX, s.offsetY) - Math.hypot(s.x - before.x, s.y - before.y)) < 0.01),
+    spread.map((s) => Math.hypot(s.offsetX, s.offsetY).toFixed(2)).join(','),
+  );
+  check('单点的组内位移为 0', spreadOverlaps([{ id: 'only', x: 42, y: 77 }])[0].offsetX === 0);
 
   // 城市视图（互不重叠）必须原样不动：城市视图的相机由 fitBounds 负责，不能错位
   const cityCamera = cameraForBounds(

@@ -417,18 +417,51 @@ export function Map2D({
       const y = inView ? rawY : Math.min(size.height - EDGE_INSET, Math.max(EDGE_INSET, rawY));
       const selected = item.pointId === selectedId;
       const w = labelWidth(item.customerName);
-      const labelSide: 'right' | 'left' = x + 10 + w <= size.width - 4 ? 'right' : 'left';
-      const boxY = Math.min(size.height - 16, Math.max(0, y - 9));
+      /**
+       * 名称摆放（1.7.19）：散开组里的点把名称**朝组外**放。
+       *
+       * 原先一律「点在左、名在右」，三个 30px 间距的点挤在 326 宽的画布上时，
+       * 后两个名称必然互相压住，第三个只能被隐藏（实测 390 只显示 2 个名字）。
+       * 现在按点在组内的相对位置决定方向：上方的点标在上方、左边的点标在左边、
+       * 右边的点标在右边，并夹在画布内（不裁切）—— 三个名字都放得下。
+       */
+      const sp = spread[i];
+      const outward: 'above' | 'left' | 'right' | null =
+        sp.groupSize > 1
+          ? (sp.offsetY < -4 ? 'above' : sp.offsetX < 0 ? 'left' : 'right')
+          : null;
+      let labelSide: 'right' | 'left' | 'above' = outward ?? (x + 10 + w <= size.width - 4 ? 'right' : 'left');
+      let labelX = 0;
+      let labelY = 0;
+      let boxX = 0;
+      let boxY = 0;
+      if (labelSide === 'above') {
+        // 上方居中：夹在画布内，绝不裁切
+        const cx = Math.min(size.width - 4 - w / 2, Math.max(4 + w / 2, x));
+        boxX = cx - w / 2;
+        boxY = Math.max(0, y - 14 - 8);
+        labelX = cx;
+        labelY = boxY + 8;
+      } else {
+        if (labelSide === 'right' && x + 10 + w > size.width - 4) labelSide = 'left';
+        if (labelSide === 'left' && x - 10 - w < 4) labelSide = 'right';
+        boxX = labelSide === 'right'
+          ? Math.min(x + 10, size.width - 4 - w)
+          : Math.max(4, x - 10 - w);
+        boxY = Math.min(size.height - 16, Math.max(0, y - 9));
+        labelX = labelSide === 'right' ? boxX : boxX + w;
+        labelY = boxY + 12;
+      }
       let showLabel = selected || showNames;
       if (showLabel) {
-        const box = { x: labelSide === 'right' ? x + 10 : x - 10 - w, y: boxY, w, h: 16 };
+        const box = { x: boxX, y: boxY, w, h: 16 };
         const collides = placedBoxes.some(
           (b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h,
         );
         if (collides && !selected) showLabel = false;
         else placedBoxes.push(box);
       }
-      return { item, x, y, edge: !inView, selected, showLabel, labelSide, boxY };
+      return { item, x, y, edge: !inView, selected, showLabel, labelSide, labelX, labelY };
     });
   }, [items, selectedId, size.width, size.height, toScreen]);
 
@@ -544,7 +577,7 @@ export function Map2D({
           })}
 
           {/* 客户标记：阶段着色 + 名称 + 键盘可达（点选行为与 3D 完全一致） */}
-          {markers.map(({ item, x, y, edge, selected, showLabel, labelSide, boxY }) => {
+          {markers.map(({ item, x, y, edge, selected, showLabel, labelSide, labelX, labelY }) => {
             const stage = stageOf(item);
             const radius = selected ? 8 : 6;
             return (
@@ -590,9 +623,9 @@ export function Map2D({
                 )}
                 {showLabel ? (
                   <text
-                    x={labelSide === 'right' ? x + 10 : x - 10}
-                    y={boxY + 12}
-                    textAnchor={labelSide === 'right' ? 'start' : 'end'}
+                    x={labelX}
+                    y={labelY}
+                    textAnchor={labelSide === 'right' || labelSide === 'left' ? (labelSide === 'right' ? 'start' : 'end') : 'middle'}
                     fontSize={11}
                     fill={colors.label}
                     stroke={colors.labelHalo}
