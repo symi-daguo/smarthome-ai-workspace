@@ -1,0 +1,46 @@
+== 时间 ==
+2026-12-20T02:01:18+08:00
+
+== 版本 ==
+VERSION: 1.7.19
+root package.json: 1.7.19
+api: 1.7.19
+web: 1.7.19
+desktop: 1.7.19
+HEAD: b3aafe7f95ba9b68bb5e4b56de8ef4fb5d8ccbbb
+branch: deploy/1.7.19
+
+== 三个入口 ==
+port 5173: 200 <title>智能家居 AI 工作台
+port 80: 200 <title>智能家居 AI 工作台
+port 8080: 200 <title>智能家居 AI 工作台
+
+== 安全头（5173）==
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; manifest-src 'self'
+
+== API health ==
+{"status":"ok","uptime":858.876204643,"timestamp":"2026-12-19T18:01:19.163Z"}
+
+== 登录（经 5173 同源代理）==
+HTTP/1.1 201 Created
+token 长度: 227 | 用户: 13700001234 | 角色: undefined
+
+== .env 权限 ==
+-rw------- 1 trae trae 463 12月 20 01:46 /opt/deploy/app-1719/.env
+
+== 迁移 ==
+57
+0
+
+== 业务数据 ==
+3|3|1|1
+map/customers: located=3 unlocated=0
+{"city":{"adcode":"310000","name":"上海","longitude":121.4737,"latitude":31.2304,"updatedAt":"2026-12-19T17:58:21.710Z"}}
+== 平台预览代理 ==
+:16000 -> 400
+:18000 -> 401
+2026-12-20T02:01:20.190657+08:00 ERROR preview_proxy::proxy: [preview-proxy] No valid port found for request: / (default_port: None, registered_ports: [])
+2026-12-20T02:01:20.227868+08:00  WARN preview_proxy::proxy: Preview auth rejected peer_addr=[::ffff:127.0.0.1]:44302 path=/ reason=no_cookie_header

@@ -1,0 +1,311 @@
+==== 2D（Chrome --disable-webgl --disable-3d-apis --disable-webgl2）====
+{
+  "login": "{\"path\":\"/\",\"tokenLen\":227}",
+  "webgl2": false,
+  "fallbackNotice": true,
+  "maplibreCanvas": 0,
+  "cityView": {
+    "markers": 3,
+    "edgeMarkers": 0,
+    "rows": 3,
+    "markerNames": [
+      "张伟",
+      "李秀兰",
+      "王建国"
+    ],
+    "svgLabel": "2D 客户地图（上海）",
+    "rowNames": [
+      "张伟",
+      "李秀兰",
+      "王建国"
+    ],
+    "overflowX": 0
+  },
+  "cityOptionFound": "全国（含台湾省）",
+  "countryView": {
+    "markers": 3,
+    "edgeMarkers": 0,
+    "rows": 3,
+    "markerNames": [
+      "张伟",
+      "李秀兰",
+      "王建国"
+    ],
+    "svgLabel": "2D 客户地图（全国）",
+    "rowNames": [
+      "张伟",
+      "李秀兰",
+      "王建国"
+    ],
+    "overflowX": 0
+  },
+  "countrySvgLabel": "2D 客户地图（全国）",
+  "spread": {
+    "points": [
+      {
+        "name": "张伟",
+        "x": 949,
+        "y": 688
+      },
+      {
+        "name": "李秀兰",
+        "x": 964,
+        "y": 714
+      },
+      {
+        "name": "王建国",
+        "x": 934,
+        "y": 714
+      }
+    ],
+    "minDistance": 30,
+    "pair": [
+      "张伟",
+      "李秀兰"
+    ]
+  },
+  "clicks": [
+    {
+      "marker": "张伟",
+      "card": "张伟",
+      "cardText": "张伟 | 接单 | 13700002003 | 南京西路 1266 号 · 南京西路 1266 号 A 座 1801 | 房屋：张伟的家 | 项目：还没有关联项目 | 8 段进度 | 下一步：补齐需求并邀请到店 | 建项目 | 报 价 | 方 案 | 点 位",
+      "events": [
+        {
+          "t": "pointerdown",
+          "tag": "circle",
+          "pid": "house:c4715a91-1cd4-4387-8a44-ce8ea572fc64"
+        },
+        {
+          "t": "pointerup",
+          "tag": "circle",
+          "pid": "house:c4715a91-1cd4-4387-8a44-ce8ea572fc64"
+        },
+        {
+          "t": "click",
+          "tag": "circle",
+          "pid": "house:c4715a91-1cd4-4387-8a44-ce8ea572fc64"
+        }
+      ]
+    },
+    {
+      "marker": "李秀兰",
+      "card": "李秀兰",
+      "cardText": "李秀兰 | 接单 | 13700002002 | 复兴西路 62 号 · 复兴西路 62 号 3 号楼 202 | 房屋：李秀兰的家 | 项目：还没有关联项目 | 8 段进度 | 下一步：补齐需求并邀请到店 | 建项目 | 报 价 | 方 案 | 点 位",
+      "events": [
+        {
+          "t": "pointerdown",
+          "tag": "circle",
+          "pid": "house:49a731d9-d7d8-414b-8454-66f2326e6aeb"
+        },
+        {
+          "t": "pointerup",
+          "tag": "circle",
+          "pid": "house:49a731d9-d7d8-414b-8454-66f2326e6aeb"
+        },
+        {
+          "t": "click",
+          "tag": "circle",
+          "pid": "house:49a731d9-d7d8-414b-8454-66f2326e6aeb"
+        }
+      ]
+    },
+    {
+      "marker": "王建国",
+      "card": "王建国",
+      "cardText": "王建国 | 接单 | 13700002001 | 衡山路 890 弄 · 衡山路 890 弄 12 号 501 | 房屋：王建国的家 | 项目：还没有关联项目 | 8 段进度 | 下一步：补齐需求并邀请到店 | 建项目 | 报 价 | 方 案 | 点 位",
+      "events": [
+        {
+          "t": "pointerdown",
+          "tag": "circle",
+          "pid": "house:6ca5ea62-7193-4c66-97e9-39aae640742b"
+        },
+        {
+          "t": "pointerup",
+          "tag": "circle",
+          "pid": "house:6ca5ea62-7193-4c66-97e9-39aae640742b"
+        },
+        {
+          "t": "click",
+          "tag": "circle",
+          "pid": "house:6ca5ea62-7193-4c66-97e9-39aae640742b"
+        }
+      ]
+    }
+  ],
+  "cityViewAfter": {
+    "markers": 3,
+    "edgeMarkers": 0,
+    "rows": 3,
+    "markerNames": [
+      "张伟",
+      "李秀兰",
+      "王建国"
+    ],
+    "svgLabel": "2D 客户地图（上海）",
+    "rowNames": [
+      "张伟",
+      "李秀兰",
+      "王建国"
+    ],
+    "overflowX": 0
+  },
+  "narrowList": {
+    "segments": [
+      "跟随",
+      "浅色",
+      "深色",
+      "客户列表 3",
+      "地图",
+      "近 7 天",
+      "近 30 天"
+    ],
+    "rows": 3,
+    "overflowX": 0
+  },
+  "narrowMap": {
+    "markers": 3,
+    "visibleLabels": 3,
+    "names": [
+      "张伟",
+      "李秀兰",
+      "王建国"
+    ],
+    "svgLabel": "2D 客户地图（上海）",
+    "overflowX": 0
+  },
+  "dark1440": {
+    "bodyBg": "rgb(8, 8, 10)",
+    "colorScheme": "dark",
+    "markers": 3,
+    "rows": 3,
+    "overflowX": 0
+  },
+  "dark390": {
+    "bodyBg": "rgb(8, 8, 10)",
+    "colorScheme": "dark",
+    "markers": 3,
+    "visibleLabels": 3,
+    "segments": [
+      "跟随",
+      "浅色",
+      "深色",
+      "客户列表 3",
+      "地图",
+      "近 7 天",
+      "近 30 天"
+    ],
+    "overflowX": 0
+  },
+  "console": {
+    "errors": [],
+    "warnings": [],
+    "exceptions": []
+  },
+  "copy": "{\"renderFail\":0,\"webgl2Required\":0}"
+}
+==== 3D（SwiftShader WebGL2）====
+{
+  "webgl2": true,
+  "canvas": {
+    "w": 1098,
+    "h": 396
+  },
+  "has2dSvg": 0,
+  "fallbackNotice": false,
+  "tiles": {
+    "total": 7,
+    "ok2xx": 7,
+    "non2xx": [],
+    "byHost": [
+      "tiles.openfreemap.org"
+    ]
+  },
+  "allRequests": {
+    "total": 49,
+    "non2xx": [],
+    "failed": []
+  },
+  "csp": {
+    "violations": [],
+    "securityEntries": []
+  },
+  "console": {
+    "errors": [],
+    "warnings": [
+      "layers[highway-shield-non-us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "layers[highway-shield-us-interstate].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "layers[road_shield_us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "Image \"lift_gate\" could not be loaded. Please make sure you have added the image before it is needed with map.addImage(), resolved it with map.setMissingStyleImageResolver(), or included it in a \"spri",
+      "Image \"ferry_terminal\" could not be loaded. Please make sure you have added the image before it is needed with map.addImage(), resolved it with map.setMissingStyleImageResolver(), or included it in a ",
+      "Image \"gate\" could not be loaded. Please make sure you have added the image before it is needed with map.addImage(), resolved it with map.setMissingStyleImageResolver(), or included it in a \"sprite\" p"
+    ],
+    "exceptions": []
+  },
+  "copy": "{\"renderFail\":0,\"webgl2Required\":0,\"markers3d\":2}"
+}
+==== 登录协议弹窗 / 分享页坏 token ====
+{
+  "modals": [
+    {
+      "label": "《用户协议》",
+      "title": "用户协议",
+      "sections": 7,
+      "firstHeading": "一、协议范围",
+      "bodyLen": 672,
+      "hasEnglishError": false,
+      "shot": "08-login-terms-modal.png",
+      "closedAfterClick": true
+    },
+    {
+      "label": "《隐私政策》",
+      "title": "隐私政策",
+      "sections": 8,
+      "firstHeading": "一、收集哪些数据",
+      "bodyLen": 830,
+      "hasEnglishError": false,
+      "shot": "09-login-privacy-modal.png",
+      "closedAfterClick": true
+    }
+  ],
+  "console": {
+    "errors": [
+      "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "warnings": [
+      "[share] 方案分享链接打开失败 404 PLAN_NOT_FOUND"
+    ],
+    "exceptions": []
+  },
+  "share": "{\"path\":\"/share/plan/bad-token-0000\",\"text\":\"方案不存在或链接已失效 | 链接可能已被门店撤回、方案已删除，或复制时少了字符。请联系给你发链接的方案师重新获取，或返回首页。 | 返回首页 | 重新加载\",\"hasChineseError\":true,\"hasEnglishError\":false,\"title\":\"智能家居 AI 工作台\"}"
+}
+==== 仓库自带地图投影/散开回归 ====
+✓ 墨卡托正反算往返误差 < 1e-9（上海/台北/三亚/漠河）
+✓ 纬度越大 y 越小（墨卡托方向正确）
+✓ 纬度按 ±85.051129° 截断，不产生 Infinity / NaN（浮点残差允许 1e-6）
+✓ 相机中心投影到画布正中心
+✓ 东经 0.01° 的像素位移 = 0.01/360 × 世界宽
+✓ 屏幕→经纬度与投影互为逆运算
+✓ 回归样例：旧的固定相机（门店中心 z15.1）确实框不住三家客户（否则这条样例失去意义）
+✓ cameraForBounds(44px padding, maxZoom 14) 把三家客户全部框进 1088×440
+✓ fit 后 zoom 不超过上限 14
+✓ fit 后 zoom 在合理区间（> 10，否则等于没放大）
+✓ 单点：zoom 被压到上限 14，且坐标有限
+✓ 390 画布上的重合点同样被 14 压住
+✓ clampZoom 上限 17 / 下限 1.2
+✓ 以光标为锚点缩放：锚点下的经纬度停在原像素（误差 < 1e-6）
+✓ 平移 (100,-40) 后原中心点正好右移 100px、上移 40px
+✓ 回归样例：全国视图下三家同城客户的像素距离 ≤ 1px（否则这条样例失去意义）
+✓ 散开不改变点数（3 个点进、3 个点出）
+✓ 散开后每两点都 ≥ 最小间距 30px（每个点都有独立的命中区）
+✓ 三个点被标记为同一重叠组（groupSize=3、spread=true）
+✓ 散开以组中心为圆心（组中心位移 < 0.01px，不会整体漂走）
+✓ 390 画布上散开后的三个点都在画布内
+✓ 390 画布上散开后同样满足最小间距
+✓ 390 上三点的朝外方向互不相同（上方 1 / 左 1 / 右 1，三个名称才排得下）
+✓ 组内位移的模等于散开半径（offsetX² + offsetY² 与组中心距离一致）
+✓ 单点的组内位移为 0
+✓ 城市视图（点已被 fitBounds 拉开）不做任何错位
+✓ 链式相邻（A–B 20px、B–C 20px）也整体散开，且两两 ≥ 30px
+✓ 单点保持原位（不因散开逻辑被挪走）
+
+通过 28 项，失败 0 项
