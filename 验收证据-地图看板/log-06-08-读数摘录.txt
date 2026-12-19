@@ -1,0 +1,26 @@
+以下为本次审查会话中对应步骤的工具输出逐字摘录（未重新运行，避免改变现场状态）。
+
+[log-06 重启 API 后仍以该城市为中心]
+LS {"warroom.store-city.v1:d296c137-a370-4044-9363-cb66782e47e1":"guangzhou"}
+AFTER-API-RESTART-RELOAD {"lng":113.2644,"lat":23.1291,"zoom":15.1,"pitch":52}
+SELECT "广州"
+ALERTS []
+（API 停掉期间页面刷新出现 1 条 502，API 重启后恢复；ERRORS [
+ "Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+]）
+截图：13-重启API后仍广州.png
+
+[log-07 聚合点击展开]
+P1-COUNTRY {"lng":104.3,"lat":32.31381,"zoom":2.21,"pitch":18}
+CLUSTER {"count":4,"x":1200,"y":640,"coords":[120.509033203125,28.998531814051802]}
+P2-AFTER-CLUSTER-CLICK {"lng":120.50903,"lat":28.99853,"zoom":3,"pitch":18}
+ERRORS []
+截图：14-低缩放聚合.png / 15-点击聚合展开.png
+
+[log-08 清 token 后重新注入（等价重新登录）]
+AFTER-RELOGIN {"lng":104.3,"lat":32.31381,"zoom":2.21,"pitch":18}
+SELECT "全国（含台湾省）"
+CLUSTER-NOW {"zoom":2.206374107428362,"clusters":2}
+ERRORS []
+说明：此前步骤已显式切到「全国」，选全国会清掉保存的城市（writeStoreCity(tenantId, null)），
+所以重登录后读到全国；同一次会话中保存过城市再刷新/重启 API 的读数见 log-06。
