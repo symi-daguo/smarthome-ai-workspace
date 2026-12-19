@@ -1,0 +1,155 @@
+{
+  "base": "https://hzbdc-180-184-33-18.free.pinggy.net",
+  "phases": {
+    "firstLoadMs": 12278,
+    "interstitial": "{\"title\":\"智能家居 AI 工作台\",\"path\":\"/login\",\"blank\":false,\"hasPhone\":false}",
+    "warningPageShown": false,
+    "consoleOnWarning": [],
+    "loginPage": "{\"title\":\"智能家居 AI 工作台\",\"path\":\"/login\",\"hasPhone\":true,\"blank\":false}",
+    "loginRedirectMs": 1679,
+    "homeReadyMs": 2043,
+    "homeReady": true,
+    "pendingAtHome": [
+      {
+        "id": "22827.42",
+        "method": "GET",
+        "type": "Fetch",
+        "url": "https://hzbdc-180-184-33-18.free.pinggy.net/api/canvas/tasks",
+        "ageMs": 761
+      },
+      {
+        "id": "22827.43",
+        "method": "GET",
+        "type": "Fetch",
+        "url": "https://hzbdc-180-184-33-18.free.pinggy.net/api/plans",
+        "ageMs": 761
+      },
+      {
+        "id": "22827.44",
+        "method": "GET",
+        "type": "Fetch",
+        "url": "https://hzbdc-180-184-33-18.free.pinggy.net/api/map/city",
+        "ageMs": 75
+      },
+      {
+        "id": "22827.45",
+        "method": "GET",
+        "type": "Fetch",
+        "url": "https://hzbdc-180-184-33-18.free.pinggy.net/api/quotes?status=accepted&from=2026-12-01&to=2026-12-20&limit=1",
+        "ageMs": 74
+      },
+      {
+        "id": "22827.46",
+        "method": "GET",
+        "type": "Fetch",
+        "url": "https://hzbdc-180-184-33-18.free.pinggy.net/api/orders?createdFrom=2026-12-01&createdTo=2026-12-20&page=1&page",
+        "ageMs": 74
+      },
+      {
+        "id": "22827.47",
+        "method": "GET",
+        "type": "Fetch",
+        "url": "https://hzbdc-180-184-33-18.free.pinggy.net/api/orders?from=2026-12-14&to=2026-12-20&page=1&pageSize=100",
+        "ageMs": 73
+      },
+      {
+        "id": "22827.48",
+        "method": "GET",
+        "type": "Fetch",
+        "url": "https://hzbdc-180-184-33-18.free.pinggy.net/api/quotes?from=2026-12-14&to=2026-12-20&limit=100",
+        "ageMs": 73
+      }
+    ],
+    "loginRequest": [
+      {
+        "status": 201,
+        "url": "https://hzbdc-180-184-33-18.free.pinggy.net/api/auth/login"
+      }
+    ],
+    "afterLogin": "{\"path\":\"/\",\"tokenLen\":227,\"bodyLen\":1570,\"homeRendered\":true}",
+    "consoleAfterLogin": [],
+    "mapLoadMs": 2732,
+    "mapFirst": "{\"path\":\"/map\",\"webgl2\":false,\"markers\":3,\"rows\":3,\"svgLabel\":\"2D 客户地图（全国）\",\"overflowX\":0}",
+    "selectAttempt1": {
+      "found": true,
+      "x": 650,
+      "y": 493,
+      "text": "全国（含台湾省）"
+    },
+    "country": {
+      "svgLabel": "2D 客户地图（全国）",
+      "markers": 3,
+      "rows": 3,
+      "minDistance": 30,
+      "names": [
+        "张伟",
+        "李秀兰",
+        "王建国"
+      ]
+    },
+    "card": {
+      "clickedMarker": "张伟",
+      "name": "张伟",
+      "snippet": "张伟 | 接单 | 13700002003"
+    },
+    "resources": {
+      "total": 68,
+      "non2xx": [],
+      "aborted": [
+        {
+          "type": "Document",
+          "err": "net::ERR_ABORTED",
+          "url": "1A074DC69499A2764802AF0854D19E75"
+        }
+      ],
+      "manifest": [
+        {
+          "status": 200,
+          "url": "https://hzbdc-180-184-33-18.free.pinggy.net/manifest.webmanifest"
+        },
+        {
+          "status": 200,
+          "url": "https://hzbdc-180-184-33-18.free.pinggy.net/manifest.webmanifest"
+        }
+      ]
+    },
+    "consoleOnMap": [],
+    "consoleAll": {
+      "errors": [],
+      "warnings": [],
+      "exceptions": []
+    },
+    "copy": "{\"renderFail\":0,\"webgl2Required\":0}",
+    "manifestFetch": "{\"status\":200,\"ct\":\"application/octet-stream\",\"bytes\":413,\"validJson\":true,\"head\":\"{\\n  \\\"name\\\": \\\"智能家居 AI 工作台\\\",\\n  \\\"short_name\"}",
+    "manifestAuto": [
+      {
+        "status": 200,
+        "mimeType": "application/octet-stream",
+        "contentType": "application/octet-stream",
+        "body": {
+          "error": "No resource with given identifier found "
+        }
+      },
+      {
+        "status": 200,
+        "mimeType": "application/octet-stream",
+        "contentType": "application/octet-stream",
+        "body": {
+          "bytes": 672,
+          "base64": true,
+          "head": "ewogICJuYW1lIjogIuaZuuiDveWutuWxhSBBSSDlt6XkvZzlj7AiLAogICJz"
+        }
+      },
+      {
+        "status": 200,
+        "mimeType": "application/octet-stream",
+        "contentType": "application/octet-stream",
+        "body": {
+          "bytes": 672,
+          "base64": true,
+          "head": "ewogICJuYW1lIjogIuaZuuiDveWutuWxhSBBSSDlt6XkvZzlj7AiLAogICJz"
+        }
+      }
+    ]
+  }
+}

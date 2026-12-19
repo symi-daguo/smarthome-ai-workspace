@@ -1,0 +1,45 @@
+== 时间 ==
+2026-12-20T02:24:47+08:00
+
+== localtunnel 客户端（60 秒无任何输出，随后手动结束） ==
+$ ./node_modules/.bin/lt --port 5173
+(stdout/stderr 均为空)
+
+== loca.lt 网络证据 ==
+$ node -e "https.get({host:\"loca.lt\",timeout:12000})" →
+timeout after 12924 ms / error: ECONNRESET socket hang up
+$ curl -sv https://loca.lt → TLS alert / unexpected eof while reading
+
+== bore 0.5.3 ==
+$ bore local 5173 --to bore.pub
+Error: could not connect to bore.pub:7835
+
+Caused by:
+    timed out
+
+== bore.pub DNS ==
+{"Status":0,"TC":false,"RD":true,"RA":true,"AD":false,"CD":false,"Question":{"name":"bore.pub.","type":1},"Authority":[{"name":"bore.pub.","TTL":5,"type":6,"data":"ns1.digitalocean.com. hostmaster.bore.pub. 0 10800 3600 604800 1800"}]}
+
+== pinggy ssh 建立 ==
+Allocated port 8 for remote forward to localhost:5173
+You are not authenticated.
+Your tunnel will expire in 60 minutes. Upgrade to Pinggy Pro to get unrestricted tunnels. https://dashboard.pinggy.io
+https://gmcvv-180-184-33-18.run.pinggy-free.link
+https://hzbdc-180-184-33-18.free.pinggy.net
+
+== 公网探针 ==
+GET /            -> 200 1.760557s 2429B
+
+real	0m1.802s
+user	0m0.012s
+sys	0m0.016s
+GET /api/health -> 200 1.533080s
+POST /api/auth/login -> 201
+token_len=227
+
+== 隧道进程 ==
+  19537       1       10:52  3644 ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=20 -o ExitOnForwardFailure=yes -o ProxyCommand=/opt/node24/bin/node /opt/deploy/bin/proxyconnect.mjs %h %p -p 443 -R0:localhost:5173 a.pinggy.io
+  19538   19537       10:52 21720 /opt/node24/bin/node /opt/deploy/bin/proxyconnect.mjs a.pinggy.io 443
+
+== 本地入口仍 200 ==
+5173 -> 200
