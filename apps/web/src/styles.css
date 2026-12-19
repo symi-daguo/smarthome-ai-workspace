@@ -836,6 +836,90 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
   border-radius: 6px;
 }
 
+/*
+ * 2D 降级地图（1.7.17）：没有 WebGL2 时的 SVG 地图。
+ * 高度沿用 .warroom-map-canvas（桌面主视觉 / 手机 300px），
+ * 这里只补「定位上下文、缩放控件、门店脉冲」——坐标全在 SVG 里，不需要绝对定位标记。
+ */
+.warroom-map-2d {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px 12px 0 0;
+  user-select: none;
+}
+
+.warroom-map-2d svg {
+  display: block;
+}
+
+.warroom-map-2d-controls {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 2;
+}
+
+.warroom-map-2d-controls button {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--app-line);
+  background: var(--app-surface);
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: var(--app-shadow);
+}
+
+.warroom-map-2d-controls button:hover {
+  border-color: var(--app-ink-muted);
+}
+
+.warroom-map-2d-hint {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: var(--app-ink-muted);
+  background: var(--app-surface-elevated);
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+/* 门店脉冲：与 3D 侧 .warroom-store 同一节奏，尊重「减少动态效果」由组件决定是否挂类 */
+.warroom-store-2d-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: warroom-store-2d-pulse 2.4s ease-out infinite;
+}
+
+@keyframes warroom-store-2d-pulse {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.6);
+  }
+  70% {
+    opacity: 0.08;
+    transform: scale(1.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .warroom-store-2d-pulse {
+    animation: none;
+  }
+}
+
 .warroom-city-label {
   font-size: 12px;
   font-weight: 600;

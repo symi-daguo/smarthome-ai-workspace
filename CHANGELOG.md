@@ -2,6 +2,43 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.7.17] - 2026-12-19
+
+### 地图在无 WebGL2 的浏览器里自动降级为 2D
+
+修的是「用户实际用的远程预览浏览器没有 WebGL2，首页地图直接显示『地图渲染失败 /
+WebGL2 is required』」——那不是降级，是坏掉。
+
+- **先探测再构造**：新增 `apps/web/src/lib/mapCapability.ts`，用
+  `canvas.getContext('webgl2')` 直接判定，探测完立即 `loseContext()` 释放上下文
+  （上下文数量受限的机器上，多留一个就可能让真正的地图上下文分配失败）。
+  `WarRoomMap` 在 `new MapLibreMap()` **之前**再查一次，不支持时回调上层切 2D，
+  不构造 MapLibre、不写 WebGL 报错、不显示「地图渲染失败」。
+- **2D 降级地图**：新增 `apps/web/src/components/warroom/Map2D.tsx`，用 SVG 自己算墨卡托投影
+  （几何在 `apps/web/src/lib/mapProjection.ts`，纯函数），保留：城市中心与缩放/平移
+  （拖拽、滚轮以光标为锚点、双击放大、＋/－按钮适配 390）、客户标记按阶段着色与名称、
+  点标记打开**同一张**客户卡片、门店脉冲、全国视图的中国轮廓 + 十段线 + 台湾省/香港/澳门/
+  海南省/南海诸岛标签（窄屏只留必显行政区划）。
+  KPI 与 pipeline 筛选、搜索、跨城提示、项目未定位计数、城市选择器、补坐标、390 布局
+  全部复用原有卡片与列表，不做第二套交互。
+- **提示条**：「当前浏览器不支持 WebGL2，已切换 2D 地图」+「3D 建筑需在支持 WebGL2 的
+  Chrome/Edge 打开硬件加速」；自动旋转开关在 2D 下禁用并说明原因；
+  2D 底图署名改为「本机绘制（不加载第三方瓦片）· 全国轮廓 © Natural Earth（公有领域）」，
+  不再冒用 OpenFreeMap 的署名。
+- **3D 不回归**：有 WebGL2 时仍走 MapLibre 6 + OpenFreeMap，2D 组件不参与；
+  2D 路径不加载 maplibre-gl 的 chunk（约 1.2MB）。
+- 国家视图标签规格移到 `lib/mapLabels.ts`，3D / 2D 共用同一份（此前在 `WarRoomMap` 里，
+  从那里 import 会把整个 maplibre-gl 拖进 2D 路径）。
+- 能力清单条数不变（本批没有新增接口）。
+
+**浏览器实测**（真实 Chrome + CDP，`--disable-webgl --disable-3d-apis --disable-webgl2`）：
+
+| 场景 | 结果 |
+|---|---|
+| 1440 明 / 暗 | 2D 地图渲染、4 个标记、点标记出卡片、pipeline 筛选 `aria-pressed` 生效、搜索收缩到 1 个标记、横向溢出 0、console error 0、「地图渲染失败」出现 0 次 |
+| 390 明 / 暗 | 同上（先切「地图」分段）；缩放按钮 2 个；横向溢出 0；console error 0 |
+| 1440 明（WebGL2 可用） | 走 3D：`.maplibregl-canvas` 存在、无 2D 组件、无降级提示条、console error 0，广州 3D 建筑正常渲染 |
+
 ## [1.7.16] - 2026-12-19
 
 ### 地图与看板收口：门店城市上服务端、项目坐标可落、KPI 与地图同屏联动
