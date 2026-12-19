@@ -1,0 +1,68 @@
+{
+  "steps": [
+    {
+      "step": "scroll_containers",
+      "info": {
+        "count": 0,
+        "detail": null,
+        "bodyOverflow": "visible",
+        "htmlOverflow": "visible"
+      }
+    },
+    {
+      "step": "after_scroll",
+      "pos": {
+        "x": 276,
+        "y": 169,
+        "inView": true,
+        "top": 153,
+        "bottom": 185,
+        "scrollY": 700
+      }
+    },
+    {
+      "step": "mobile_map",
+      "points": [
+        {
+          "id": "2c92a98d",
+          "x": 98,
+          "y": 418,
+          "w": 45,
+          "h": 26
+        },
+        {
+          "id": "7855d3b6",
+          "x": 301,
+          "y": 373,
+          "w": 45,
+          "h": 26
+        },
+        {
+          "id": "ca8373f3",
+          "x": 63,
+          "y": 252,
+          "w": 45,
+          "h": 26
+        }
+      ],
+      "attrText": "2D 示意底图由本机绘制（不加载第三方瓦片）· 全国轮廓 © Natural Earth（公有领域）",
+      "attrRect": {
+        "x": 32,
+        "y": 498,
+        "w": 326,
+        "bottom": 539
+      },
+      "attrMarkerOverlap": 0,
+      "overflowX": 0,
+      "canvas": {
+        "y": 198,
+        "h": 300
+      }
+    },
+    {
+      "step": "mobile_marker_card",
+      "open": true
+    }
+  ],
+  "logs": []
+}

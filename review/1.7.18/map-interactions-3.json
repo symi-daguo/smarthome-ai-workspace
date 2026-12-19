@@ -1,0 +1,237 @@
+{
+  "steps": [
+    {
+      "step": "fresh",
+      "snap": {
+        "points": [
+          {
+            "id": "2c92a98d",
+            "x": 700,
+            "y": 630
+          },
+          {
+            "id": "7855d3b6",
+            "x": 1077,
+            "y": 546
+          },
+          {
+            "id": "ca8373f3",
+            "x": 636,
+            "y": 322
+          }
+        ],
+        "edge": 0,
+        "cardOpen": false,
+        "rows": [
+          {
+            "text": "王强 接单 徐汇滨江",
+            "x": 481,
+            "y": 751
+          },
+          {
+            "text": "李娜 接单 浦东星河湾",
+            "x": 847,
+            "y": 751
+          },
+          {
+            "text": "张伟 接单 静安府 · 静安府全屋智能",
+            "x": 1213,
+            "y": 751
+          }
+        ],
+        "svgViewBox": null,
+        "pipeline": [
+          {
+            "text": "1 接单 3 个",
+            "pressed": "false",
+            "x": 368,
+            "y": 915
+          },
+          {
+            "text": "2 邀约 0 个",
+            "pressed": "false",
+            "x": 505,
+            "y": 915
+          },
+          {
+            "text": "3 到店 0 个",
+            "pressed": "false",
+            "x": 642,
+            "y": 915
+          },
+          {
+            "text": "4 方案 0 个",
+            "pressed": "false",
+            "x": 779,
+            "y": 915
+          },
+          {
+            "text": "5 成交 0 个",
+            "pressed": "false",
+            "x": 915,
+            "y": 915
+          },
+          {
+            "text": "6 工程 0 个",
+            "pressed": "false",
+            "x": 1052,
+            "y": 915
+          },
+          {
+            "text": "7 验收 0 个",
+            "pressed": "false",
+            "x": 1189,
+            "y": 915
+          },
+          {
+            "text": "8 售后 0 个",
+            "pressed": "false",
+            "x": 1326,
+            "y": 915
+          }
+        ],
+        "scrollY": 180,
+        "camHint": "王强 李娜 张伟 ＋ －"
+      }
+    },
+    {
+      "step": "pipeline_follow_no_takeover",
+      "clicked": "4 方案 0 个",
+      "before": [
+        {
+          "id": "2c92a98d",
+          "x": 700,
+          "y": 630
+        },
+        {
+          "id": "7855d3b6",
+          "x": 1077,
+          "y": 546
+        },
+        {
+          "id": "ca8373f3",
+          "x": 636,
+          "y": 322
+        }
+      ],
+      "after": [
+        {
+          "id": "2c92a98d",
+          "x": 700,
+          "y": 630
+        },
+        {
+          "id": "7855d3b6",
+          "x": 1077,
+          "y": 546
+        },
+        {
+          "id": "ca8373f3",
+          "x": 636,
+          "y": 322
+        }
+      ],
+      "rowsAfter": 3,
+      "cameraChanged": false,
+      "viewBoxBefore": null,
+      "viewBoxAfter": null
+    },
+    {
+      "step": "pipeline_after_takeover",
+      "clicked": "1 接单 3 个",
+      "viewBoxBefore": null,
+      "viewBoxAfter": null,
+      "pointsBefore": [
+        {
+          "id": "2c92a98d",
+          "x": 810,
+          "y": 680
+        },
+        {
+          "id": "7855d3b6",
+          "x": 1187,
+          "y": 606
+        },
+        {
+          "id": "ca8373f3",
+          "x": 746,
+          "y": 382
+        }
+      ],
+      "pointsAfter": [
+        {
+          "id": "2c92a98d",
+          "x": 810,
+          "y": 680
+        },
+        {
+          "id": "7855d3b6",
+          "x": 1187,
+          "y": 606
+        },
+        {
+          "id": "ca8373f3",
+          "x": 746,
+          "y": 382
+        }
+      ],
+      "rowsAfter": 3,
+      "cameraChanged": false
+    },
+    {
+      "step": "row_locate_click",
+      "row": "王强 接单 徐汇滨江",
+      "viewBoxBefore": null,
+      "viewBoxAfter": null,
+      "pointsBefore": [
+        {
+          "id": "2c92a98d",
+          "x": 810,
+          "y": 680
+        },
+        {
+          "id": "7855d3b6",
+          "x": 1187,
+          "y": 606
+        },
+        {
+          "id": "ca8373f3",
+          "x": 746,
+          "y": 382
+        }
+      ],
+      "pointsAfter": [
+        {
+          "id": "2c92a98d",
+          "x": 698,
+          "y": 630
+        },
+        {
+          "id": "7855d3b6",
+          "x": 1077,
+          "y": 546
+        },
+        {
+          "id": "ca8373f3",
+          "x": 636,
+          "y": 322
+        }
+      ],
+      "cardOpen": true
+    },
+    {
+      "step": "search_camera",
+      "viewBoxBefore": null,
+      "viewBoxAfter": null,
+      "pointsAfter": [
+        {
+          "id": "7855d3b6",
+          "x": 855,
+          "y": 476
+        }
+      ],
+      "rowsAfter": 1
+    }
+  ],
+  "logs": []
+}

@@ -1,0 +1,115 @@
+{
+  "where": {
+    "href": "http://127.0.0.1:8080/login",
+    "inputs": 3,
+    "hasMap": false
+  },
+  "box": {
+    "phone": {
+      "x": 1051.1875,
+      "y": 444.1875
+    },
+    "pwd": {
+      "x": 1041.1875,
+      "y": 543.578125
+    },
+    "cb": {
+      "x": 864.1875,
+      "y": 601.265625
+    },
+    "btn": {
+      "x": 1051.1875,
+      "y": 650.96875
+    }
+  },
+  "s0": {
+    "points": [
+      {
+        "id": "2c92a98d",
+        "edge": null,
+        "x": 700,
+        "y": 630
+      },
+      {
+        "id": "7855d3b6",
+        "edge": null,
+        "x": 1077,
+        "y": 546
+      },
+      {
+        "id": "ca8373f3",
+        "edge": null,
+        "x": 636,
+        "y": 322
+      }
+    ],
+    "card": false,
+    "rows": 3
+  },
+  "threePoints": [
+    {
+      "id": "2c92a98d",
+      "card": false
+    },
+    {
+      "id": "7855d3b6",
+      "card": true
+    },
+    {
+      "id": "ca8373f3",
+      "card": true
+    }
+  ],
+  "zoom": {
+    "x": 1368.96875,
+    "y": 300.28125
+  },
+  "afterZoom": {
+    "points": [
+      {
+        "id": "2c92a98d",
+        "edge": "1",
+        "x": 327,
+        "y": 660
+      },
+      {
+        "id": "7855d3b6",
+        "edge": "1",
+        "x": 1368,
+        "y": 660
+      },
+      {
+        "id": "ca8373f3",
+        "edge": "1",
+        "x": 325,
+        "y": 292
+      }
+    ]
+  },
+  "edgeClick": {
+    "seq": "pointerdown:marker -> pointerup:marker -> click:marker",
+    "points": [
+      {
+        "id": "2c92a98d",
+        "edge": "1",
+        "x": 325,
+        "y": 660
+      },
+      {
+        "id": "7855d3b6",
+        "edge": "1",
+        "x": 1368,
+        "y": 660
+      },
+      {
+        "id": "ca8373f3",
+        "edge": "1",
+        "x": 327,
+        "y": 292
+      }
+    ],
+    "card": true,
+    "rows": 3
+  },
+  "edgeAfterBlank": true
+}

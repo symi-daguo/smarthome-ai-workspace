@@ -1,0 +1,66 @@
+{
+  "before": {
+    "canvas": {
+      "x": 303,
+      "y": 278,
+      "w": 1088,
+      "h": 396
+    },
+    "points": [
+      {
+        "id": "2c92a98d",
+        "edge": null,
+        "x": 700,
+        "y": 630
+      },
+      {
+        "id": "7855d3b6",
+        "edge": null,
+        "x": 1077,
+        "y": 546
+      },
+      {
+        "id": "ca8373f3",
+        "edge": null,
+        "x": 636,
+        "y": 322
+      }
+    ],
+    "card": false,
+    "hit": {}
+  },
+  "afterDrag": {
+    "points": [
+      {
+        "id": "2c92a98d",
+        "edge": null,
+        "x": 800,
+        "y": 680
+      },
+      {
+        "id": "7855d3b6",
+        "edge": null,
+        "x": 1177,
+        "y": 606
+      },
+      {
+        "id": "ca8373f3",
+        "edge": null,
+        "x": 736,
+        "y": 382
+      }
+    ],
+    "card": false,
+    "canvas": {
+      "x": 303,
+      "y": 278,
+      "w": 1088,
+      "h": 396
+    }
+  },
+  "hitAtMarker": "div",
+  "afterClick": {
+    "seq": "pointerdown:div -> pointerup:div -> click:div",
+    "card": false
+  }
+}

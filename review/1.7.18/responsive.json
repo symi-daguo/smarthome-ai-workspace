@@ -1,0 +1,567 @@
+{
+  "shots": [
+    {
+      "w": 390,
+      "theme": "light",
+      "m": {
+        "clientW": 390,
+        "scrollW": 390,
+        "overflowX": 0,
+        "overflowing": [],
+        "points": 0,
+        "attrOverlap": 0,
+        "clippedLabels": 0,
+        "mapVisible": false,
+        "sidebar": null,
+        "theme": "",
+        "bg": "rgb(246, 246, 247)"
+      },
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/responsive-390-light.png"
+    },
+    {
+      "w": 768,
+      "theme": "light",
+      "m": {
+        "clientW": 768,
+        "scrollW": 768,
+        "overflowX": 0,
+        "overflowing": [],
+        "points": 3,
+        "attrOverlap": 0,
+        "clippedLabels": 0,
+        "mapVisible": true,
+        "sidebar": null,
+        "theme": "",
+        "bg": "rgb(246, 246, 247)"
+      },
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/responsive-768-light.png"
+    },
+    {
+      "w": 1024,
+      "theme": "light",
+      "m": {
+        "clientW": 1014,
+        "scrollW": 1014,
+        "overflowX": 0,
+        "overflowing": [
+          {
+            "tag": "g",
+            "cls": "[object SVGAnimatedString]",
+            "right": 1024
+          }
+        ],
+        "points": 3,
+        "attrOverlap": 0,
+        "clippedLabels": 0,
+        "mapVisible": true,
+        "sidebar": {
+          "w": 264,
+          "collapsed": false
+        },
+        "theme": "",
+        "bg": "rgb(246, 246, 247)"
+      },
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/responsive-1024-light.png"
+    },
+    {
+      "w": 1440,
+      "theme": "light",
+      "m": {
+        "clientW": 1430,
+        "scrollW": 1430,
+        "overflowX": 0,
+        "overflowing": [],
+        "points": 3,
+        "attrOverlap": 0,
+        "clippedLabels": 0,
+        "mapVisible": true,
+        "sidebar": {
+          "w": 264,
+          "collapsed": false
+        },
+        "theme": "",
+        "bg": "rgb(246, 246, 247)"
+      },
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/responsive-1440-light.png"
+    },
+    {
+      "w": 1920,
+      "theme": "light",
+      "m": {
+        "clientW": 1910,
+        "scrollW": 1910,
+        "overflowX": 0,
+        "overflowing": [],
+        "points": 3,
+        "attrOverlap": 0,
+        "clippedLabels": 0,
+        "mapVisible": true,
+        "sidebar": {
+          "w": 264,
+          "collapsed": false
+        },
+        "theme": "",
+        "bg": "rgb(246, 246, 247)"
+      },
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/responsive-1920-light.png"
+    },
+    {
+      "w": 2560,
+      "theme": "light",
+      "m": {
+        "clientW": 2550,
+        "scrollW": 2550,
+        "overflowX": 0,
+        "overflowing": [],
+        "points": 3,
+        "attrOverlap": 0,
+        "clippedLabels": 0,
+        "mapVisible": true,
+        "sidebar": {
+          "w": 264,
+          "collapsed": false
+        },
+        "theme": "",
+        "bg": "rgb(246, 246, 247)"
+      },
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/responsive-2560-light.png"
+    },
+    {
+      "w": 390,
+      "theme": "dark",
+      "m": {
+        "clientW": 390,
+        "scrollW": 390,
+        "overflowX": 0,
+        "overflowing": [],
+        "points": 0,
+        "attrOverlap": 0,
+        "clippedLabels": 0,
+        "mapVisible": false,
+        "sidebar": null,
+        "theme": "",
+        "bg": "rgb(8, 8, 10)"
+      },
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/responsive-390-dark.png"
+    },
+    {
+      "w": 768,
+      "theme": "dark",
+      "m": {
+        "clientW": 768,
+        "scrollW": 768,
+        "overflowX": 0,
+        "overflowing": [],
+        "points": 3,
+        "attrOverlap": 0,
+        "clippedLabels": 0,
+        "mapVisible": true,
+        "sidebar": null,
+        "theme": "",
+        "bg": "rgb(8, 8, 10)"
+      },
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/responsive-768-dark.png"
+    },
+    {
+      "w": 1024,
+      "theme": "dark",
+      "m": {
+        "clientW": 1014,
+        "scrollW": 1014,
+        "overflowX": 0,
+        "overflowing": [
+          {
+            "tag": "g",
+            "cls": "[object SVGAnimatedString]",
+            "right": 1024
+          }
+        ],
+        "points": 3,
+        "attrOverlap": 0,
+        "clippedLabels": 0,
+        "mapVisible": true,
+        "sidebar": {
+          "w": 264,
+          "collapsed": false
+        },
+        "theme": "",
+        "bg": "rgb(8, 8, 10)"
+      },
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/responsive-1024-dark.png"
+    },
+    {
+      "w": 1440,
+      "theme": "dark",
+      "m": {
+        "clientW": 1430,
+        "scrollW": 1430,
+        "overflowX": 0,
+        "overflowing": [],
+        "points": 3,
+        "attrOverlap": 0,
+        "clippedLabels": 0,
+        "mapVisible": true,
+        "sidebar": {
+          "w": 264,
+          "collapsed": false
+        },
+        "theme": "",
+        "bg": "rgb(8, 8, 10)"
+      },
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/responsive-1440-dark.png"
+    },
+    {
+      "w": 1920,
+      "theme": "dark",
+      "m": {
+        "clientW": 1910,
+        "scrollW": 1910,
+        "overflowX": 0,
+        "overflowing": [],
+        "points": 3,
+        "attrOverlap": 0,
+        "clippedLabels": 0,
+        "mapVisible": true,
+        "sidebar": {
+          "w": 264,
+          "collapsed": false
+        },
+        "theme": "",
+        "bg": "rgb(8, 8, 10)"
+      },
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/responsive-1920-dark.png"
+    },
+    {
+      "w": 2560,
+      "theme": "dark",
+      "m": {
+        "clientW": 2550,
+        "scrollW": 2550,
+        "overflowX": 0,
+        "overflowing": [],
+        "points": 3,
+        "attrOverlap": 0,
+        "clippedLabels": 0,
+        "mapVisible": true,
+        "sidebar": {
+          "w": 264,
+          "collapsed": false
+        },
+        "theme": "",
+        "bg": "rgb(8, 8, 10)"
+      },
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/responsive-2560-dark.png"
+    }
+  ],
+  "pages390": [
+    {
+      "path": "/customers",
+      "clientW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "overflowing": [],
+      "points": 0,
+      "attrOverlap": 0,
+      "clippedLabels": 0,
+      "mapVisible": false,
+      "sidebar": null,
+      "theme": "",
+      "bg": "rgb(8, 8, 10)"
+    },
+    {
+      "path": "/projects/new",
+      "clientW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "overflowing": [],
+      "points": 0,
+      "attrOverlap": 0,
+      "clippedLabels": 0,
+      "mapVisible": false,
+      "sidebar": null,
+      "theme": "",
+      "bg": "rgb(8, 8, 10)"
+    },
+    {
+      "path": "/quote",
+      "clientW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "overflowing": [],
+      "points": 0,
+      "attrOverlap": 0,
+      "clippedLabels": 0,
+      "mapVisible": false,
+      "sidebar": null,
+      "theme": "",
+      "bg": "rgb(8, 8, 10)"
+    },
+    {
+      "path": "/plan",
+      "clientW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "overflowing": [
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 486
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 484
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 484
+        },
+        {
+          "tag": "DIV",
+          "cls": "",
+          "right": 484
+        },
+        {
+          "tag": "SPAN",
+          "cls": "ant-typography css-13xtzji css-var-_r_0_",
+          "right": 412
+        },
+        {
+          "tag": "STRONG",
+          "cls": "",
+          "right": 412
+        }
+      ],
+      "points": 0,
+      "attrOverlap": 0,
+      "clippedLabels": 0,
+      "mapVisible": false,
+      "sidebar": null,
+      "theme": "",
+      "bg": "rgb(8, 8, 10)"
+    },
+    {
+      "path": "/products",
+      "clientW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "overflowing": [
+        {
+          "tag": "TABLE",
+          "cls": "",
+          "right": 803
+        },
+        {
+          "tag": "COLGROUP",
+          "cls": "",
+          "right": 803
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "right": 525
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "right": 707
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "right": 803
+        },
+        {
+          "tag": "THEAD",
+          "cls": "ant-table-thead",
+          "right": 803
+        }
+      ],
+      "points": 0,
+      "attrOverlap": 0,
+      "clippedLabels": 0,
+      "mapVisible": false,
+      "sidebar": null,
+      "theme": "",
+      "bg": "rgb(8, 8, 10)"
+    },
+    {
+      "path": "/tasks",
+      "clientW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "overflowing": [],
+      "points": 0,
+      "attrOverlap": 0,
+      "clippedLabels": 0,
+      "mapVisible": false,
+      "sidebar": null,
+      "theme": "",
+      "bg": "rgb(8, 8, 10)"
+    },
+    {
+      "path": "/agents",
+      "clientW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "overflowing": [],
+      "points": 0,
+      "attrOverlap": 0,
+      "clippedLabels": 0,
+      "mapVisible": false,
+      "sidebar": null,
+      "theme": "",
+      "bg": "rgb(8, 8, 10)"
+    },
+    {
+      "path": "/team",
+      "clientW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "overflowing": [
+        {
+          "tag": "TABLE",
+          "cls": "",
+          "right": 797
+        },
+        {
+          "tag": "COLGROUP",
+          "cls": "",
+          "right": 797
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "right": 437
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "right": 547
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "right": 707
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "right": 797
+        }
+      ],
+      "points": 0,
+      "attrOverlap": 0,
+      "clippedLabels": 0,
+      "mapVisible": false,
+      "sidebar": null,
+      "theme": "",
+      "bg": "rgb(8, 8, 10)"
+    },
+    {
+      "path": "/audit",
+      "clientW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "overflowing": [
+        {
+          "tag": "TABLE",
+          "cls": "",
+          "right": 1485
+        },
+        {
+          "tag": "COLGROUP",
+          "cls": "",
+          "right": 1485
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "right": 481
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "right": 631
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "right": 1485
+        },
+        {
+          "tag": "THEAD",
+          "cls": "ant-table-thead",
+          "right": 1485
+        }
+      ],
+      "points": 0,
+      "attrOverlap": 0,
+      "clippedLabels": 0,
+      "mapVisible": false,
+      "sidebar": null,
+      "theme": "",
+      "bg": "rgb(8, 8, 10)"
+    },
+    {
+      "path": "/model-config",
+      "clientW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "overflowing": [
+        {
+          "tag": "TABLE",
+          "cls": "",
+          "right": 597
+        },
+        {
+          "tag": "COLGROUP",
+          "cls": "",
+          "right": 597
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "right": 447
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "right": 527
+        },
+        {
+          "tag": "COL",
+          "cls": "",
+          "right": 597
+        },
+        {
+          "tag": "THEAD",
+          "cls": "ant-table-thead",
+          "right": 597
+        }
+      ],
+      "points": 0,
+      "attrOverlap": 0,
+      "clippedLabels": 0,
+      "mapVisible": false,
+      "sidebar": null,
+      "theme": "",
+      "bg": "rgb(8, 8, 10)"
+    },
+    {
+      "path": "/canvas",
+      "clientW": 390,
+      "scrollW": 390,
+      "overflowX": 0,
+      "overflowing": [],
+      "points": 0,
+      "attrOverlap": 0,
+      "clippedLabels": 0,
+      "mapVisible": false,
+      "sidebar": null,
+      "theme": "",
+      "bg": "rgb(8, 8, 10)"
+    }
+  ]
+}

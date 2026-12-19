@@ -1,0 +1,80 @@
+{
+  "steps": [
+    {
+      "name": "admin_login",
+      "status": 201
+    },
+    {
+      "name": "create_customers",
+      "created": [
+        {
+          "name": "张伟",
+          "customerId": "c1d944d1-1bce-4a10-b19d-afb16e3340d0",
+          "houseId": "ca8373f3-d5c0-45f9-8b87-4f43beb1142c",
+          "createStatus": 201,
+          "locStatus": 200
+        },
+        {
+          "name": "李娜",
+          "customerId": "222458d0-8ebe-4779-a5ec-b32fc579604b",
+          "houseId": "7855d3b6-5464-4825-8fa3-90b946523d88",
+          "createStatus": 201,
+          "locStatus": 200
+        },
+        {
+          "name": "王强",
+          "customerId": "58686def-c20d-49d7-adc2-341ba341154d",
+          "houseId": "2c92a98d-4532-4165-9750-5bfdbb6e0f30",
+          "createStatus": 201,
+          "locStatus": 200
+        }
+      ]
+    },
+    {
+      "name": "create_project",
+      "status": 201,
+      "projectId": "c7772575-11f5-423a-a2cd-e3061dde7526",
+      "locStatus": 400,
+      "locErr": "PROJECT_HAS_HOUSE"
+    },
+    {
+      "name": "read_back",
+      "mapStatus": 200,
+      "mapCounts": {
+        "total": 3,
+        "located": 3,
+        "unlocated": 0,
+        "items": 3,
+        "projectItems": 0
+      },
+      "listStatus": 200,
+      "listTotal": 3,
+      "detailStatus": 200,
+      "detailHouses": 1,
+      "detailCoords": {},
+      "projectDetailStatus": 200,
+      "projectName": "静安府全屋智能"
+    },
+    {
+      "name": "unauthorized_401",
+      "status": 401
+    },
+    {
+      "name": "forbidden_403",
+      "memberStatus": 201,
+      "viewerLogin": 201,
+      "viewerRead": 200,
+      "viewerWrite": 403
+    },
+    {
+      "name": "cross_tenant_404",
+      "registerStatus": 201,
+      "readStatus": 404,
+      "deleteLocStatus": 404
+    },
+    {
+      "name": "media_soft_delete_probe",
+      "status": 404
+    }
+  ]
+}

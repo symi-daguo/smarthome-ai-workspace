@@ -1,0 +1,272 @@
+{
+  "box": {
+    "phone": {
+      "x": 1051.1875,
+      "y": 444.1875,
+      "w": 392,
+      "h": 45
+    },
+    "pwd": {
+      "x": 1041.1875,
+      "y": 543.578125,
+      "w": 348,
+      "h": 24
+    },
+    "cb": {
+      "x": 864.1875,
+      "y": 601.265625,
+      "w": 18,
+      "h": 18
+    },
+    "btn": {
+      "x": 1051.1875,
+      "y": 650.96875,
+      "w": 392,
+      "h": 45
+    },
+    "count": 3
+  },
+  "afterLogin": {
+    "href": "http://127.0.0.1:8080/",
+    "rootLen": 134463,
+    "text": "智能家居 AI 工作台\n平台运营\n接单与方案\n工作台\n开始接单\n客户与项目\n产品中心\n智能报价\n智能方案\nAI 创作\nAI 智能体\nAI 画布\nAI 生图\nAI 生视频\n设计与交付\n平面图与点位\n设备布局\n智能灯光\n页型配图\n内容与工具\n短视频工作台\n智能百宝箱\n我的知识库\n我的作品\n对标情报\n内容提取\n生成任务中心\n系统管理\n团队与接入\n审计与快照\n个人中心\n模型配置\n历史对话\n暂无历史对话\n平\n平台管理员\n设置\n退出\n搜索\n跟随\n浅色\n深色\n使用指引\n平\n平台管理员\n晚上好，平台管理员\n平台运营\n超级管理员\n今天先从哪件事开始？\n2026 年 12 月 19 日 周六\n更新于 22:25\n刷新\n今日待办\n0\n项\n在跟客户\n0\n位\n待报价\n0\n张\n本月签约\n0\n单\n交付中\n0\n单\n本月客资\n0\n位\n客户地图\n已定位 0 · 未定位 0\n开源矢量底图\n当前浏览器不支持 WebGL2，已切换 2D 地图\n3D 建筑需在支持 WebGL2 的 Chrome/Edge 打开硬件加速。2D 地图保留客户标记与名称、点选卡片、搜索、阶段筛选、跨城提示与补坐标，业务操作不受影响。\n全国（含台湾省）\n自动旋转\n复位\n补坐标\n全国视图：本地中国轮廓含大陆 31 个省级行政区、台湾省、香港特别行政区、澳门特别行政区、海南省，并画南海诸岛十段线； 南海诸岛逐岛要素暂无地图数据。当前是开源占位轮廓，没有",
+    "token": true,
+    "points": 0,
+    "canvases": 0,
+    "svg": 56
+  },
+  "structure": {
+    "points": [],
+    "pointIds": [],
+    "edgePoints": 0,
+    "buttons": [
+      {
+        "text": "",
+        "x": 224,
+        "y": 3,
+        "w": 27,
+        "h": 27,
+        "tag": "BUTTON",
+        "cls": "ant-btn css-13xtzji css-var-_r_0_ ant-btn-text ant-btn-color"
+      },
+      {
+        "text": "搜索",
+        "x": 889,
+        "y": 14,
+        "w": 66,
+        "h": 27,
+        "tag": "BUTTON",
+        "cls": "ant-btn css-13xtzji css-var-_r_0_ ant-btn-default ant-btn-co"
+      },
+      {
+        "text": "使用指引",
+        "x": 1177,
+        "y": 14,
+        "w": 94,
+        "h": 27,
+        "tag": "BUTTON",
+        "cls": "ant-btn css-13xtzji css-var-_r_0_ ant-btn-default ant-btn-co"
+      },
+      {
+        "text": "平 平台管理员",
+        "x": 1283,
+        "y": 8,
+        "w": 124,
+        "h": 40,
+        "tag": "BUTTON",
+        "cls": "ant-btn css-13xtzji css-var-_r_0_ ant-btn-text ant-btn-color"
+      },
+      {
+        "text": "刷新",
+        "x": 1341,
+        "y": 115,
+        "w": 66,
+        "h": 27,
+        "tag": "BUTTON",
+        "cls": "ant-btn css-13xtzji css-var-_r_0_ ant-btn-default ant-btn-co"
+      },
+      {
+        "text": "今日待办 0 项",
+        "x": 287,
+        "y": 158,
+        "w": 175,
+        "h": 82,
+        "tag": "BUTTON",
+        "cls": "ant-dropdown-trigger"
+      },
+      {
+        "text": "在跟客户 0 位",
+        "x": 476,
+        "y": 158,
+        "w": 175,
+        "h": 82,
+        "tag": "BUTTON",
+        "cls": ""
+      },
+      {
+        "text": "待报价 0 张",
+        "x": 665,
+        "y": 158,
+        "w": 175,
+        "h": 82,
+        "tag": "BUTTON",
+        "cls": ""
+      },
+      {
+        "text": "本月签约 0 单",
+        "x": 854,
+        "y": 158,
+        "w": 175,
+        "h": 82,
+        "tag": "BUTTON",
+        "cls": ""
+      },
+      {
+        "text": "交付中 0 单",
+        "x": 1043,
+        "y": 158,
+        "w": 175,
+        "h": 82,
+        "tag": "BUTTON",
+        "cls": "ant-dropdown-trigger"
+      },
+      {
+        "text": "本月客资 0 位",
+        "x": 1232,
+        "y": 158,
+        "w": 175,
+        "h": 82,
+        "tag": "BUTTON",
+        "cls": ""
+      },
+      {
+        "text": "",
+        "x": 518,
+        "y": 423,
+        "w": 12,
+        "h": 12,
+        "tag": "BUTTON",
+        "cls": "ant-input-clear-icon ant-input-clear-icon-hidden"
+      }
+    ],
+    "inputs": [
+      {
+        "text": "",
+        "x": 974,
+        "y": 19,
+        "w": 0,
+        "h": 0,
+        "tag": "INPUT",
+        "cls": "ant-segmented-item-input"
+      },
+      {
+        "text": "",
+        "x": 1036,
+        "y": 19,
+        "w": 0,
+        "h": 0,
+        "tag": "INPUT",
+        "cls": "ant-segmented-item-input"
+      },
+      {
+        "text": "",
+        "x": 1098,
+        "y": 19,
+        "w": 0,
+        "h": 0,
+        "tag": "INPUT",
+        "cls": "ant-segmented-item-input"
+      },
+      {
+        "text": "",
+        "x": 332,
+        "y": 418,
+        "w": 182,
+        "h": 22,
+        "tag": "INPUT",
+        "cls": "ant-input css-13xtzji"
+      },
+      {
+        "text": "",
+        "x": 562,
+        "y": 418,
+        "w": 112,
+        "h": 22,
+        "tag": "INPUT",
+        "cls": "ant-select-input"
+      },
+      {
+        "text": "",
+        "x": 855,
+        "y": 1231,
+        "w": 0,
+        "h": 0,
+        "tag": "INPUT",
+        "cls": "ant-segmented-item-input"
+      },
+      {
+        "text": "",
+        "x": 912,
+        "y": 1231,
+        "w": 0,
+        "h": 0,
+        "tag": "INPUT",
+        "cls": "ant-segmented-item-input"
+      }
+    ],
+    "mapCard": [
+      {
+        "text": "台湾省 香港特别行政区 澳门特别行政区 海南省 南海诸岛 北京 成都 广州 拉萨",
+        "x": 303,
+        "y": 503,
+        "w": 1088,
+        "h": 396,
+        "tag": "DIV",
+        "cls": "warroom-map-canvas warroom-map-2d"
+      },
+      {
+        "text": "＋ －",
+        "x": 1355,
+        "y": 511,
+        "w": 28,
+        "h": 60,
+        "tag": "DIV",
+        "cls": "warroom-map-2d-controls"
+      },
+      {
+        "text": "全国视图 · 可拖动平移、滚轮或按钮缩放",
+        "x": 311,
+        "y": 511,
+        "w": 200,
+        "h": 20,
+        "tag": "DIV",
+        "cls": "warroom-map-2d-hint"
+      },
+      {
+        "text": "2D 示意底图由本机绘制（不加载第三方瓦片）· 全国轮廓 © Natural E",
+        "x": 303,
+        "y": 899,
+        "w": 1088,
+        "h": 25,
+        "tag": "DIV",
+        "cls": "warroom-map-attribution-inline"
+      }
+    ],
+    "bodyScroll": {
+      "scrollW": 1430,
+      "clientW": 1440
+    }
+  },
+  "logs": [
+    {
+      "kind": "log",
+      "level": "verbose",
+      "text": "[DOM] Input elements should have autocomplete attributes (suggested: \"current-password\"): (More info: https://goo.gl/9p2vKq) %o http://127.0.0.1:8080/login"
+    },
+    {
+      "kind": "log",
+      "level": "verbose",
+      "text": "[DOM] Input elements should have autocomplete attributes (suggested: \"current-password\"): (More info: https://goo.gl/9p2vKq) %o http://127.0.0.1:8080/login"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "step": "segmented_found",
+      "seg": {
+        "x": 276,
+        "y": 869.078125,
+        "text": "地图"
+      }
+    },
+    {
+      "step": "mobile_map",
+      "points": [],
+      "attrText": null,
+      "attrRect": null,
+      "attrMarkerOverlap": 0,
+      "clippedLabels": [],
+      "overflowX": 0
+    }
+  ],
+  "logs": []
+}

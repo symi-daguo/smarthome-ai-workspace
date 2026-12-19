@@ -1,0 +1,157 @@
+{
+  "steps": [
+    {
+      "step": "initial_national",
+      "snap": {
+        "href": "http://127.0.0.1:8080/",
+        "points": [
+          {
+            "id": "house:2c92a98d-453",
+            "edge": null,
+            "x": 931,
+            "y": 693,
+            "w": 45,
+            "h": 26,
+            "cx": 953,
+            "cy": 706
+          },
+          {
+            "id": "house:7855d3b6-546",
+            "edge": null,
+            "x": 931,
+            "y": 693,
+            "w": 26,
+            "h": 26,
+            "cx": 944,
+            "cy": 706
+          },
+          {
+            "id": "house:ca8373f3-d5c",
+            "edge": null,
+            "x": 931,
+            "y": 692,
+            "w": 26,
+            "h": 26,
+            "cx": 944,
+            "cy": 705
+          }
+        ],
+        "edgeCount": 0,
+        "cardText": 0,
+        "bodyTail": "平台管理员 | 今天 22:26 | PUT /api/projects/c7772575-11f5-423a-a2cd-e3061dde7526/location | 平台管理员 | 今天 22:26 | 未成功 | POST /api/projects | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26 | POST /api/customers | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26 | POST /api/customers | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26",
+        "mapBottomText": "台湾省\n香港特别行政区\n澳门特别行政区\n海南省\n南海诸岛\n北京\n成都\n广州\n拉萨\n上海\n沈阳\n乌鲁木齐\n武汉\n西安\n王强\n＋\n－\n全国视图 · 可拖动平移、滚轮或按钮缩放",
+        "labels": [
+          "台湾省",
+          "香港特别行政区",
+          "澳门特别行政区",
+          "海南省",
+          "南海诸岛",
+          "北京",
+          "成都",
+          "广州",
+          "拉萨",
+          "上海"
+        ]
+      }
+    },
+    {
+      "step": "after_set_city",
+      "snap": {
+        "href": "http://127.0.0.1:8080/",
+        "points": [
+          {
+            "id": "house:2c92a98d-453",
+            "edge": null,
+            "x": 677,
+            "y": 797,
+            "w": 45,
+            "h": 26,
+            "cx": 700,
+            "cy": 810
+          },
+          {
+            "id": "house:7855d3b6-546",
+            "edge": null,
+            "x": 1055,
+            "y": 713,
+            "w": 45,
+            "h": 26,
+            "cx": 1077,
+            "cy": 726
+          },
+          {
+            "id": "house:ca8373f3-d5c",
+            "edge": null,
+            "x": 613,
+            "y": 489,
+            "w": 45,
+            "h": 26,
+            "cx": 636,
+            "cy": 502
+          }
+        ],
+        "edgeCount": 0,
+        "cardText": 0,
+        "bodyTail": "今天 22:26 | PUT /api/projects/c7772575-11f5-423a-a2cd-e3061dde7526/location | 平台管理员 | 今天 22:26 | 未成功 | POST /api/projects | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26 | POST /api/customers | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26 | POST /api/customers | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26 | 2D 地图不支持旋转（需要 WebGL2 才有 3D 视角）",
+        "mapBottomText": "王强\n李娜\n张伟\n＋\n－",
+        "labels": [
+          "王强",
+          "李娜",
+          "张伟",
+          "1",
+          "1",
+          "0",
+          "12/13",
+          "12/14",
+          "12/15",
+          "12/16"
+        ]
+      }
+    },
+    {
+      "step": "marker_clicks_real_mouse",
+      "clicked": [
+        {
+          "id": "house:2c92a98d-453",
+          "at": [
+            700,
+            810
+          ],
+          "seq": "pointerdown:marker -> pointerup:marker -> click:marker",
+          "cardShown": false,
+          "tail": "屋坐标 | 平台管理员 | 今天 22:26 | POST /api/customers | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26 | POST /api/customers | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26"
+        },
+        {
+          "id": "house:7855d3b6-546",
+          "at": [
+            1077,
+            726
+          ],
+          "seq": "pointerdown:marker -> pointerup:marker -> click:marker",
+          "cardShown": false,
+          "tail": "屋坐标 | 平台管理员 | 今天 22:26 | POST /api/customers | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26 | POST /api/customers | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26"
+        },
+        {
+          "id": "house:ca8373f3-d5c",
+          "at": [
+            636,
+            502
+          ],
+          "seq": "pointerdown:marker -> pointerup:marker -> click:marker",
+          "cardShown": false,
+          "tail": "屋坐标 | 平台管理员 | 今天 22:26 | POST /api/customers | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26 | POST /api/customers | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26"
+        }
+      ]
+    },
+    {
+      "step": "drag_then_click",
+      "dragSeq": "pointerdown:svg -> pointerup:svg -> click:svg",
+      "pointsAfterDrag": 3,
+      "clickAfterDrag": {
+        "seq": "pointerdown:div -> pointerup:div -> click:div",
+        "tail": "26 | POST /api/customers | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26 | POST /api/customers | 平台管理员 | 今天 22:26 | 标注房屋坐标 | 平台管理员 | 今天 22:26"
+      }
+    }
+  ],
+  "logs": []
+}

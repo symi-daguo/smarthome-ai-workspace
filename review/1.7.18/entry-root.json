@@ -1,0 +1,18 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "state": {
+    "href": "http://127.0.0.1:8080/login",
+    "title": "智能家居 AI 工作台",
+    "rootLen": 10616,
+    "hasLoginForm": true,
+    "bodyText": "跟随系统\n智能家居 AI 工作台\n让每一个智能家居方案\n都有 AI 加持\n智能方案、效果图、灯光场景、营销文案，全链路 AI 生成\n开源自部署免费，模型你自己配，数据与内容都留在自己的部署里\n多租户与细粒度权限，团队协作开箱即用\n开源自部署 · 模型自选 · © 2026 智能家居 AI 工作台\n欢迎回来\n登录后继续你的 AI 创作\n登录\n注册\n手机号\n密码\n我已阅读并同意《用户协议》与《隐私政策》\n登 录",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
+  },
+  "logs": [
+    {
+      "kind": "log",
+      "level": "verbose",
+      "text": "[DOM] Input elements should have autocomplete attributes (suggested: \"current-password\"): (More info: https://goo.gl/9p2vKq) %o http://127.0.0.1:8080/login"
+    }
+  ]
+}

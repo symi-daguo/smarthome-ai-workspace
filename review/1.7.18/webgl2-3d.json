@@ -1,0 +1,205 @@
+{
+  "logs": [
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/styles/liberty' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/styles/liberty' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/sprites/ofm_f384/ofm.json' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/sprites/ofm_f384/ofm.json' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/sprites/ofm_f384/ofm.png' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/sprites/ofm_f384/ofm.png' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13720/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13720/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13720/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13720/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13720/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13720/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13720/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13720/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13719/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13719/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13719/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13719/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13720/6693.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13720/6693.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13720/6693.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13720/6693.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13721/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13721/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13721/6693.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13721/6693.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13719/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/planet/20261214_190122_pt/14/13719/6694.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "warning",
+      "text": "layers[highway-shield-non-us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false."
+    },
+    {
+      "k": "log",
+      "t": "warning",
+      "text": "layers[highway-shield-us-interstate].filter[1]: Expected value to be of type number, but found null instead. Falling back to false."
+    },
+    {
+      "k": "log",
+      "t": "warning",
+      "text": "layers[road_shield_us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/fonts/Noto%20Sans%20Italic/0-255.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/fonts/Noto%20Sans%20Italic/0-255.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    },
+    {
+      "k": "log",
+      "t": "info",
+      "text": "Connecting to 'https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf' violates the following Content Security Policy directive: \"connect-src 'self'\". The policy is report-only, so the violation has been logged but no further action has been taken."
+    }
+  ],
+  "webgl2": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+  "after3d": {
+    "href": "http://127.0.0.1:8080/",
+    "canvas": [
+      {
+        "w": 1088,
+        "h": 396,
+        "cw": 1088,
+        "ch": 396
+      }
+    ],
+    "maplibre": true,
+    "failHint": false,
+    "points": 0,
+    "bodyTail": "员 今天 22:29 保存客户地图 平台管理员 今天 22:27 新建团队 平台管理员 今天 22:26 使用说明 开源自部署：模型与算力由部署者自备，不设付费墙，不提供在线充值。 先把管理员账号改成你自己的 部署时预置的管理员手机号与默认密码是写在文档里的公开示例值， 任何拿到这个部署地址的人都能用它们登录。手机号与密码都可以在「个人中心」改， 改完当前会话会立即失效，用新手机号重新登录即可。 去个人中心修改 一个公司可开通多个员工账号，个人对话与资料相互隔离；所有内容与数据都留在你自己的部署里。 明白，开始使用"
+  }
+}

@@ -1,0 +1,192 @@
+{
+  "steps": [
+    {
+      "step": "city_with_far_customer",
+      "snap": {
+        "points": [
+          {
+            "id": "2c92a98d",
+            "edge": null,
+            "x": 667,
+            "y": 874
+          },
+          {
+            "id": "7855d3b6",
+            "edge": null,
+            "x": 1123,
+            "y": 773
+          },
+          {
+            "id": "ca8373f3",
+            "edge": null,
+            "x": 590,
+            "y": 502
+          }
+        ],
+        "edgeCount": 0,
+        "cardOpen": false,
+        "cardText": "",
+        "rows": [
+          {
+            "text": "王强 接单 徐汇滨江",
+            "x": 481,
+            "y": 995
+          },
+          {
+            "text": "李娜 接单 浦东星河湾",
+            "x": 847,
+            "y": 995
+          },
+          {
+            "text": "张伟 接单 静安府 · 静安府全屋智能",
+            "x": 1213,
+            "y": 995
+          }
+        ],
+        "pipeline": [
+          {
+            "text": "1 接单 3 个",
+            "pressed": "false",
+            "x": 368,
+            "y": 1159
+          },
+          {
+            "text": "2 邀约 0 个",
+            "pressed": "false",
+            "x": 505,
+            "y": 1159
+          },
+          {
+            "text": "3 到店 0 个",
+            "pressed": "false",
+            "x": 642,
+            "y": 1159
+          },
+          {
+            "text": "4 方案 0 个",
+            "pressed": "false",
+            "x": 779,
+            "y": 1159
+          },
+          {
+            "text": "5 成交 0 个",
+            "pressed": "false",
+            "x": 915,
+            "y": 1159
+          },
+          {
+            "text": "6 工程 0 个",
+            "pressed": "false",
+            "x": 1052,
+            "y": 1159
+          },
+          {
+            "text": "7 验收 0 个",
+            "pressed": "false",
+            "x": 1189,
+            "y": 1159
+          },
+          {
+            "text": "8 售后 0 个",
+            "pressed": "false",
+            "x": 1326,
+            "y": 1159
+          }
+        ],
+        "clip": {
+          "w": 1088,
+          "h": 460,
+          "y": 458
+        },
+        "mapBox": {
+          "y": 256,
+          "h": 813
+        }
+      }
+    },
+    {
+      "step": "edge_marker_click",
+      "edgeResult": {
+        "edgeCount": 0,
+        "note": "未见折叠点（可能该点仍在视野内）",
+        "points": [
+          {
+            "id": "2c92a98d",
+            "edge": null,
+            "x": 667,
+            "y": 874
+          },
+          {
+            "id": "7855d3b6",
+            "edge": null,
+            "x": 1123,
+            "y": 773
+          },
+          {
+            "id": "ca8373f3",
+            "edge": null,
+            "x": 590,
+            "y": 502
+          }
+        ]
+      }
+    },
+    {
+      "step": "pipeline_filter_click",
+      "clicked": "1 接单 3 个",
+      "pressedAfter": "true",
+      "pointsBefore": 3,
+      "pointsAfter": 3,
+      "rowsBefore": 3,
+      "rowsAfter": 3,
+      "cameraChanged": true
+    },
+    {
+      "step": "pipeline_after_takeover",
+      "clicked": "1 接单 3 个",
+      "pointsBefore": [
+        {
+          "id": "2c92a98d",
+          "edge": "1",
+          "x": 767,
+          "y": 904
+        },
+        {
+          "id": "7855d3b6",
+          "edge": null,
+          "x": 1223,
+          "y": 843
+        },
+        {
+          "id": "ca8373f3",
+          "edge": null,
+          "x": 690,
+          "y": 572
+        }
+      ],
+      "pointsAfter": [
+        {
+          "id": "2c92a98d",
+          "edge": "1",
+          "x": 767,
+          "y": 909
+        },
+        {
+          "id": "7855d3b6",
+          "edge": null,
+          "x": 1223,
+          "y": 848
+        },
+        {
+          "id": "ca8373f3",
+          "edge": null,
+          "x": 690,
+          "y": 577
+        }
+      ],
+      "cameraChanged": true,
+      "rowsAfter": 3
+    }
+  ],
+  "logs": []
+}

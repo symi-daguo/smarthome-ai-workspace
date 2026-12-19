@@ -1,0 +1,127 @@
+{
+  "steps": [
+    {
+      "step": "before_scroll",
+      "p": {
+        "x": 276,
+        "y": 869,
+        "inView": false,
+        "scrollY": 0,
+        "scrollables": [
+          {
+            "cls": "",
+            "sh": 2312,
+            "ch": 844
+          }
+        ]
+      }
+    },
+    {
+      "step": "after_scroll_0",
+      "p": {
+        "x": 276,
+        "y": 869,
+        "inView": false,
+        "scrollY": 0,
+        "scrollables": [
+          {
+            "cls": "",
+            "sh": 2312,
+            "ch": 844
+          }
+        ]
+      }
+    },
+    {
+      "step": "after_scroll_1",
+      "p": {
+        "x": 276,
+        "y": 869,
+        "inView": false,
+        "scrollY": 0,
+        "scrollables": [
+          {
+            "cls": "",
+            "sh": 2312,
+            "ch": 844
+          }
+        ]
+      }
+    },
+    {
+      "step": "after_scroll_2",
+      "p": {
+        "x": 276,
+        "y": 869,
+        "inView": false,
+        "scrollY": 0,
+        "scrollables": [
+          {
+            "cls": "",
+            "sh": 2312,
+            "ch": 844
+          }
+        ]
+      }
+    },
+    {
+      "step": "after_scroll_3",
+      "p": {
+        "x": 276,
+        "y": 869,
+        "inView": false,
+        "scrollY": 0,
+        "scrollables": [
+          {
+            "cls": "",
+            "sh": 2312,
+            "ch": 844
+          }
+        ]
+      }
+    },
+    {
+      "step": "after_scroll_4",
+      "p": {
+        "x": 276,
+        "y": 869,
+        "inView": false,
+        "scrollY": 0,
+        "scrollables": [
+          {
+            "cls": "",
+            "sh": 2312,
+            "ch": 844
+          }
+        ]
+      }
+    },
+    {
+      "step": "after_scroll_5",
+      "p": {
+        "x": 276,
+        "y": 869,
+        "inView": false,
+        "scrollY": 0,
+        "scrollables": [
+          {
+            "cls": "",
+            "sh": 2312,
+            "ch": 844
+          }
+        ]
+      }
+    },
+    {
+      "step": "mobile_map",
+      "points": [],
+      "attrText": null,
+      "attrRect": null,
+      "attrMarkerOverlap": 0,
+      "overflowX": 0,
+      "viewportH": 844,
+      "scrollY": 0
+    }
+  ],
+  "logs": []
+}

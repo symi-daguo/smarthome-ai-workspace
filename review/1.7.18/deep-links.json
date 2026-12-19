@@ -1,0 +1,215 @@
+{
+  "deepLinks": [
+    {
+      "path": "/map",
+      "desc": "用户口述的 /map 深链",
+      "href": "http://127.0.0.1:8080/",
+      "rootLen": 99202,
+      "text": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短视频工作台 智能百宝箱 我的知识库 我的作品 对标情报 内容提取 生成任务中心 系统管理 团队与接入 审计与快照 个人中",
+      "hasSidebar": true,
+      "logs": [],
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/deeplink-_map.png"
+    },
+    {
+      "path": "/customers",
+      "desc": "客户页",
+      "href": "http://127.0.0.1:8080/customers",
+      "rootLen": 60568,
+      "text": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短视频工作台 智能百宝箱 我的知识库 我的作品 对标情报 内容提取 生成任务中心 系统管理 团队与接入 审计与快照 个人中",
+      "hasSidebar": true,
+      "logs": [],
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/deeplink-_customers.png"
+    },
+    {
+      "path": "/projects/c7772575-11f5-423a-a2cd-e3061dde7526",
+      "desc": "项目工作台（真实 id）",
+      "href": "http://127.0.0.1:8080/projects/c7772575-11f5-423a-a2cd-e3061dde7526",
+      "rootLen": 56097,
+      "text": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短视频工作台 智能百宝箱 我的知识库 我的作品 对标情报 内容提取 生成任务中心 系统管理 团队与接入 审计与快照 个人中",
+      "hasSidebar": true,
+      "logs": [],
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/deeplink-_projects_c7772575_11f5_423a_a2cd_e3061dde7526.png"
+    },
+    {
+      "path": "/projects/00000000-0000-0000-0000-000000000000",
+      "desc": "不存在的项目 id",
+      "href": "http://127.0.0.1:8080/projects/00000000-0000-0000-0000-000000000000",
+      "rootLen": 42469,
+      "text": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短视频工作台 智能百宝箱 我的知识库 我的作品 对标情报 内容提取 生成任务中心 系统管理 团队与接入 审计与快照 个人中",
+      "hasSidebar": true,
+      "logs": [
+        {
+          "k": "http",
+          "text": "404 http://127.0.0.1:8080/api/projects/00000000-0000-0000-0000-000000000000"
+        },
+        {
+          "k": "log",
+          "t": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        }
+      ],
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/deeplink-_projects_00000000_0000_0000_0000_000000000000.png"
+    },
+    {
+      "path": "/projects/not-a-uuid",
+      "desc": "非法 id",
+      "href": "http://127.0.0.1:8080/projects/not-a-uuid",
+      "rootLen": 42469,
+      "text": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短视频工作台 智能百宝箱 我的知识库 我的作品 对标情报 内容提取 生成任务中心 系统管理 团队与接入 审计与快照 个人中",
+      "hasSidebar": true,
+      "logs": [
+        {
+          "k": "http",
+          "text": "404 http://127.0.0.1:8080/api/projects/not-a-uuid"
+        },
+        {
+          "k": "log",
+          "t": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        }
+      ],
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/deeplink-_projects_not_a_uuid.png"
+    },
+    {
+      "path": "/share/plan/invalid-token",
+      "desc": "方案分享坏 token",
+      "href": "http://127.0.0.1:8080/share/plan/invalid-token",
+      "rootLen": 285,
+      "text": "PLAN_NOT_FOUND",
+      "hasSidebar": false,
+      "logs": [
+        {
+          "k": "http",
+          "text": "404 http://127.0.0.1:8080/api/public/plans/invalid-token"
+        },
+        {
+          "k": "log",
+          "t": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        }
+      ],
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/deeplink-_share_plan_invalid_token.png"
+    },
+    {
+      "path": "/plan-print",
+      "desc": "打印视图（无参）",
+      "href": "http://127.0.0.1:8080/plan-print",
+      "rootLen": 277,
+      "text": "缺少方案参数",
+      "hasSidebar": false,
+      "logs": [],
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/deeplink-_plan_print.png"
+    },
+    {
+      "path": "/unknown-route",
+      "desc": "未知路径",
+      "href": "http://127.0.0.1:8080/",
+      "rootLen": 99202,
+      "text": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短视频工作台 智能百宝箱 我的知识库 我的作品 对标情报 内容提取 生成任务中心 系统管理 团队与接入 审计与快照 个人中",
+      "hasSidebar": true,
+      "logs": [],
+      "shot": "/workspace/smarthome-ai-workspace-fqj4a9iu/review/1.7.18/screens/deeplink-_unknown_route.png"
+    }
+  ],
+  "pages": [
+    {
+      "path": "/",
+      "href": "http://127.0.0.1:8080/",
+      "len": 99227,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    },
+    {
+      "path": "/customers",
+      "href": "http://127.0.0.1:8080/customers",
+      "len": 60568,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    },
+    {
+      "path": "/projects/new",
+      "href": "http://127.0.0.1:8080/projects/new",
+      "len": 46636,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    },
+    {
+      "path": "/projects/c7772575-11f5-423a-a2cd-e3061dde7526",
+      "href": "http://127.0.0.1:8080/projects/c7772575-11f5-423a-a2cd-e3061dde7526",
+      "len": 56097,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    },
+    {
+      "path": "/quote",
+      "href": "http://127.0.0.1:8080/quote",
+      "len": 69309,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    },
+    {
+      "path": "/plan",
+      "href": "http://127.0.0.1:8080/plan",
+      "len": 88657,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    },
+    {
+      "path": "/products",
+      "href": "http://127.0.0.1:8080/products",
+      "len": 201536,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    },
+    {
+      "path": "/tasks",
+      "href": "http://127.0.0.1:8080/tasks",
+      "len": 52693,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    },
+    {
+      "path": "/agents",
+      "href": "http://127.0.0.1:8080/agents",
+      "len": 73300,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    },
+    {
+      "path": "/team",
+      "href": "http://127.0.0.1:8080/team",
+      "len": 76895,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    },
+    {
+      "path": "/audit",
+      "href": "http://127.0.0.1:8080/audit",
+      "len": 63500,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    },
+    {
+      "path": "/tokens",
+      "href": "http://127.0.0.1:8080/tokens",
+      "len": 90162,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    },
+    {
+      "path": "/quota",
+      "href": "http://127.0.0.1:8080/quota",
+      "len": 62037,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    },
+    {
+      "path": "/canvas",
+      "href": "http://127.0.0.1:8080/canvas",
+      "len": 48053,
+      "body": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短",
+      "logs": []
+    }
+  ],
+  "logs": []
+}
