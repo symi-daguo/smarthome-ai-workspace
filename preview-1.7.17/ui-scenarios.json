@@ -1,0 +1,123 @@
+{
+  "base": "http://localhost:5173",
+  "scenarios": [
+    {
+      "name": "1440-light",
+      "overflow": 0,
+      "theme": "light",
+      "svg": true,
+      "svgLabel": "2D 客户地图（上海）",
+      "markers": 1,
+      "rows": 3,
+      "canvas3d": 0,
+      "badText": false,
+      "degradeNote": true,
+      "located": "已定位 8",
+      "segments": [
+        "跟随",
+        "浅色",
+        "深色",
+        "近 7 天",
+        "近 30 天"
+      ]
+    },
+    {
+      "name": "1440-dark",
+      "overflow": -10,
+      "theme": "dark",
+      "svg": true,
+      "svgLabel": "2D 客户地图（上海）",
+      "markers": 1,
+      "rows": 3,
+      "canvas3d": 0,
+      "badText": false,
+      "degradeNote": true,
+      "located": "已定位 8",
+      "segments": [
+        "跟随",
+        "浅色",
+        "深色",
+        "近 7 天",
+        "近 30 天"
+      ]
+    },
+    {
+      "name": "390-light",
+      "overflow": 0,
+      "theme": "light",
+      "svg": false,
+      "svgLabel": null,
+      "markers": 0,
+      "rows": 3,
+      "canvas3d": 0,
+      "badText": false,
+      "degradeNote": true,
+      "located": "已定位 8",
+      "segments": [
+        "跟随",
+        "浅色",
+        "深色",
+        "客户列表 3",
+        "地图",
+        "近 7 天",
+        "近 30 天"
+      ]
+    },
+    {
+      "name": "390-dark",
+      "overflow": 0,
+      "theme": "dark",
+      "svg": false,
+      "svgLabel": null,
+      "markers": 0,
+      "rows": 3,
+      "canvas3d": 0,
+      "badText": false,
+      "degradeNote": true,
+      "located": "已定位 8",
+      "segments": [
+        "跟随",
+        "浅色",
+        "深色",
+        "客户列表 3",
+        "地图",
+        "近 7 天",
+        "近 30 天"
+      ]
+    }
+  ],
+  "consoles": [],
+  "steps": {
+    "zoomOut": {
+      "markersAfter": 1,
+      "labels": "[\"王建国（接单）\"]"
+    },
+    "search": {
+      "focused": true,
+      "hint": null,
+      "markers": 1,
+      "rows": 3,
+      "empty": null
+    },
+    "locate": {
+      "clicked": true,
+      "drawer": false,
+      "modal": false,
+      "visible": false,
+      "text": ""
+    },
+    "m390MapTab": {
+      "clicked": null,
+      "svg": false,
+      "label": null,
+      "markers": 0,
+      "overflow": 0
+    }
+  },
+  "networkBad": [],
+  "login": {
+    "path": "/",
+    "tokenLen": 227
+  },
+  "consoleCount": 0
+}
