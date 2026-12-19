@@ -128,6 +128,13 @@ function ProtectedRoutes(): React.ReactNode {
               ))}
               {/* 额度说明页：纯静态说明，人人可见（不请求任何接口） */}
               <Route path="quota" element={<Guard perm={ROUTE_PERMISSIONS['/quota']}><Quota /></Guard>} />
+              {/*
+                `/map` 别名（1.7.19）：这个地址一直存在（旧文档 / 用户手输），
+                但此前没有路由，落在 `*` 兜底里**静默回首页** —— 用户以为「点了没反应」。
+                客户地图就在首页（Dashboard 的作战台），所以直接渲染首页而不是再做一页地图：
+                真实路由比「跳走且不说一句」更容易理解，也不会多出第二份地图状态。
+              */}
+              <Route path="map" element={<Dashboard />} />
               {/* 旧「素材库」路由：投稿交易已下线，页面换成对标情报；老书签不该 404 */}
               <Route path="materials" element={<Navigate to="/benchmark" replace />} />
               {/* 403 落在主布局里：侧栏还在，用户能直接去有权限的板块 */}

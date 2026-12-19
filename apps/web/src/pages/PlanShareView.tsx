@@ -1,6 +1,6 @@
-import { Grid, Typography, theme } from 'antd';
+import { Button, Grid, Space, Typography, theme } from 'antd';
 import { useEffect, useState, type ReactNode } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { planTheme, resolvePageImage, type PlanPage } from '../data/planThemes';
 import { PlanSlide } from '../components/PlanSlide';
@@ -43,6 +43,7 @@ interface SharePlan {
 export function PlanShareView(): ReactNode {
   const branding = useBranding();
   const { token } = useParams<{ token: string }>();
+  const navigate = useNavigate();
   const { token: tk } = theme.useToken();
   const [plan, setPlan] = useState<SharePlan | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,13 +67,53 @@ export function PlanShareView(): ReactNode {
     if (!token) return;
     api<SharePlan>(`/api/public/plans/${token}`)
       .then(setPlan)
-      .catch((e) => setError((e as Error).message || '方案不存在或已删除'));
+      .catch((e) => {
+        /**
+         * 坏 token 的展示口径（1.7.19）。
+         *
+         * 后端 404 的响应体是 `{ code: 'PLAN_NOT_FOUND', message: 'PLAN_NOT_FOUND' }`，
+         * 直接把 message 打到页面上就是一块英文白页 —— 客户在微信里打开只看到
+         * `PLAN_NOT_FOUND`，既不知道发生了什么，也不知道往哪走。
+         * 分享页是**给客户看的**，所以这里不显示任何错误码：
+         * 统一成一句中文说明 + 返回首页，错误码只留给 console（排障时看得到）。
+         */
+        const err = e as Error & { code?: string; status?: number };
+        console.warn('[share] 方案分享链接打开失败', err.code ?? err.status ?? '', err.message);
+        setError(err.message || '方案不存在或链接已失效');
+      });
   }, [token]);
 
-  if (error) {
+  if (token && error) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: tk.colorBgLayout }}>
-        <Text type="secondary">{error}</Text>
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 12,
+          padding: 24,
+          background: tk.colorBgLayout,
+          textAlign: 'center',
+        }}
+      >
+        <Text strong style={{ fontSize: 17 }}>方案不存在或链接已失效</Text>
+        <Text type="secondary" style={{ fontSize: 13, maxWidth: 420, lineHeight: 1.7 }}>
+          链接可能已被门店撤回、方案已删除，或复制时少了字符。请联系给你发链接的方案师重新获取，或返回首页。
+        </Text>
+        <Space style={{ marginTop: 4 }}>
+          <Button type="primary" onClick={() => navigate('/', { replace: true })}>返回首页</Button>
+          <Button onClick={() => window.location.reload()}>重新加载</Button>
+        </Space>
+      </div>
+    );
+  }
+  if (!token) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, background: tk.colorBgLayout }}>
+        <Text strong style={{ fontSize: 17 }}>方案不存在或链接已失效</Text>
+        <Button onClick={() => navigate('/', { replace: true })}>返回首页</Button>
       </div>
     );
   }
