@@ -65,6 +65,20 @@ function labelWidth(name: string): number {
   return units * 11 + 6;
 }
 
+/**
+ * 城市视图自动适配的参数（1.7.18）。
+ *
+ * 留 44px：名称写在圆点右侧、边缘折叠标记贴边，少于这个宽度会压到标签或边框。
+ * 最大 zoom 14：单点或两点重合时 `cameraForBounds` 的跨度趋近 0，
+ * 不设上限会一路放大到 17（整屏只有一块灰色），门店级视野才是「城市视图」该有的尺度。
+ */
+const CITY_FIT_PADDING = 44;
+const CITY_FIT_MAX_ZOOM = 14;
+/** 视口外多少像素内仍按「屏内」处理（圆点半径与描边不出画布） */
+const EDGE_MARGIN = 24;
+/** 折叠标记贴边的内缩量 */
+const EDGE_INSET = 14;
+
 /** MultiPolygon → SVG path（坐标用「单位世界」，再靠外层 transform 缩放） */
 function outlinePath(): string {
   const parts: string[] = [];
@@ -112,6 +126,16 @@ export function Map2D({
   const [camera, setCamera] = useState<MapCamera>({ lng: view.lng, lat: view.lat, zoom: view.zoom });
   const cameraRef = useRef(camera);
   cameraRef.current = camera;
+  /**
+   * 相机控制权（1.7.18）。
+   *
+   * 用户手动平移/缩放过 → `true`：之后筛选与搜索改变可见集合时**不再改相机**
+   * （否则「我刚刚拖到的那个街角」会被一次筛选夺走，用户会以为地图坏了）。
+   * 应用主动下发视口（城市切换、复位、KPI/pipeline 的 fitBounds、搜索定位）→ 归零，
+   * 因为那是用户明确要求「去这里看」。
+   * 点标记 / 边缘折叠标记都**不算**移动相机。
+   */
+  const userMovedRef = useRef(false);
 
   const colors = MAP_THEME[theme];
   const readyRef = useRef(onReady);
@@ -138,6 +162,26 @@ export function Map2D({
 
   const fitCountry = useCallback((viewport: ViewportSize) => cameraForBounds(COUNTRY_BOUNDS, viewport, 28, 14), []);
 
+  /** 把当前可见的已定位点整体框进视口（城市视图的自适配） */
+  const fitToPoints = useCallback((viewport: ViewportSize, list: MapCustomer[]): MapCamera | null => {
+    const located = list.filter((it) => Number.isFinite(it.longitude) && Number.isFinite(it.latitude));
+    if (located.length === 0) return null;
+    const lngs = located.map((it) => it.longitude);
+    const lats = located.map((it) => it.latitude);
+    return cameraForBounds(
+      [
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      ],
+      viewport,
+      CITY_FIT_PADDING,
+      CITY_FIT_MAX_ZOOM,
+    );
+  }, []);
+
+  const cityKey = city ? city.adcode : '';
+  const pointsSig = useMemo(() => items.map((it) => it.pointId).sort().join('|'), [items]);
+
   /**
    * 视口指令（城市切换 / 搜索 flyTo / KPI 与 pipeline 联动 / 复位）。
    * 3D 侧走 `flyTo` / `fitBounds`，这里等价地重设相机 —— 交互结果一致，
@@ -145,23 +189,72 @@ export function Map2D({
    */
   useEffect(() => {
     if (size.width === 0 || size.height === 0) return;
+    userMovedRef.current = false; // 应用主动下发视口 → 相机控制权交还自动适配
     if (view.bounds) {
       setCamera(cameraForBounds(view.bounds, size, 28, 14));
       return;
+    }
+    if (city) {
+      /**
+       * 城市视图的「视口指令」不带 bounds 时（默认视口 / 搜索定位单个客户），
+       * **按当前可见点 fit**，而不是回到固定的 z15.1（1.7.18）。
+       *
+       * 部署实测的根因就是这个固定 zoom：门店中心 z15.1 只能覆盖纵向约 ±1.1km，
+       * 画布 396px 高时更小 —— 上海那三家客户里有两家纵向 1.2km 外，
+       * 首屏只剩 1 个标记。数据加载完 Dashboard 会再下发一次视口（nonce+1），
+       * 若这里仍写死 z15.1，就会把刚 fit 好的相机又推回去。
+       */
+      const fit = fitToPoints(size, items);
+      if (fit) {
+        setCamera(fit);
+        return;
+      }
     }
     setCamera({ lng: view.lng, lat: view.lat, zoom: clampZoom(view.zoom) });
   }, [view.nonce, view.bounds, size.width, size.height]);
 
   /**
-   * 窗口尺寸变化后重新 fit（与 3D 一致）：固定 zoom 在 2560 宽屏会缩成一小块、
-   * 在 390 会超出画布。只对全国视图做，城市视图的相机是用户自己调过的。
+   * 城市视图自适配（1.7.18）。
+   *
+   * 部署实测缺陷：相机固定在门店中心 z≈15，而画布只有 396px 高（390 宽时 300px）——
+   * 1.2km 外的客户纵向直接出界，首屏只剩 1 个标记，看起来像「有三个客户但地图只画了一个」。
+   * 现在：**进入城市视图（含切城市、清除城市）按当前已定位点 fit**；
+   * 可见集合（KPI/pipeline/搜索）变化时，若用户没手动动过相机也跟着 fit。
    */
+  const lastCityRef = useRef(cityKey);
   useEffect(() => {
-    if (!city && size.width > 0 && size.height > 0) setCamera(fitCountry(size));
-    // 城市视图切换时也回到城市中心（避免沿用全国视图的 zoom 把城市拉成一团）
-    if (city && size.width > 0 && size.height > 0 && view.bounds === undefined) {
-      setCamera({ lng: view.lng, lat: view.lat, zoom: clampZoom(view.zoom) });
+    if (size.width === 0 || size.height === 0) return;
+    const cityChanged = lastCityRef.current !== cityKey;
+    lastCityRef.current = cityKey;
+    if (!city) {
+      // 清除城市 → 全国视图，按国界 fit（不把城市视角的 zoom 带进全国视图）
+      setCamera(fitCountry(size));
+      return;
     }
+    if (cityChanged) userMovedRef.current = false;
+    if (userMovedRef.current) return; // 用户接管了相机：不抢镜头，屏外点由边缘折叠标记兜住
+    const fit = fitToPoints(size, items);
+    if (fit) setCamera(fit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cityKey, pointsSig, size.width, size.height]);
+
+  /**
+   * 容器尺寸变化后重新适配：固定 zoom 在 2560 宽屏会缩成一小块、在 390 会出界。
+   * 全国视图按国界 fit；城市视图在用户没手动调过时按点 fit。
+   */
+  const lastSizeRef = useRef(size);
+  useEffect(() => {
+    const prev = lastSizeRef.current;
+    lastSizeRef.current = size;
+    if (size.width === 0 || size.height === 0) return;
+    if (prev.width === size.width && prev.height === size.height) return;
+    if (!city) {
+      setCamera(fitCountry(size));
+      return;
+    }
+    if (userMovedRef.current) return;
+    const fit = fitToPoints(size, items);
+    if (fit) setCamera(fit);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size.width, size.height]);
 
@@ -185,6 +278,7 @@ export function Map2D({
   const endDrag = (e: React.PointerEvent<SVGSVGElement>): void => {
     if (!dragRef.current) return;
     suppressClickRef.current = dragRef.current.moved;
+    if (dragRef.current.moved) userMovedRef.current = true; // 手动平移：之后筛选不再抢镜头
     dragRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
@@ -196,6 +290,7 @@ export function Map2D({
     if (!el) return undefined;
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault();
+      userMovedRef.current = true; // 手动缩放：之后筛选不再抢镜头
       const rect = el.getBoundingClientRect();
       const anchor = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       const delta = -e.deltaY * 0.0022;
@@ -208,6 +303,7 @@ export function Map2D({
 
   const zoomBy = (step: number): void => {
     if (size.width === 0) return;
+    userMovedRef.current = true; // 手动缩放：之后筛选不再抢镜头
     const anchor = { x: size.width / 2, y: size.height / 2 };
     setCamera((prev) => zoomCameraAt(prev, prev.zoom + step, anchor, size));
   };
@@ -246,26 +342,40 @@ export function Map2D({
     return layoutMapLabels(toScreen, specs, { width: size.width, height: size.height, zoom: camera.zoom });
   }, [city, size.width, size.height, camera.zoom, toScreen]);
 
-  /** 标记 + 名称：名称只在「不重叠」时显示，避免 390 上糊成一片 */
+  /**
+   * 标记 + 名称（1.7.18）。
+   *
+   * 两条硬规则：
+   * 1. **不静默丢点**：视口外的点折到最近边缘继续画、继续可点（`edge: true`）。
+   *    选折叠而不是「再 fit 一次」，是因为 fit 之后仍可能出界（用户手动缩到街区级、
+   *    或某个点离其余点几百公里），每次都自动 fit 就等于抢镜头，与「用户手动后不抢」冲突。
+   *    折叠点仍带 `data-point-id`，所以「地图上的点」与「列表里的行」永远同数。
+   * 2. **名称不越界**：贴近右缘时翻到圆点左侧，否则 390 上会被裁掉（1.7.17 验收项）。
+   */
   const markers = useMemo(() => {
     if (size.width === 0) return [];
     const placedBoxes: Array<{ x: number; y: number; w: number; h: number }> = [];
     const showNames = items.length <= 14;
     return items.map((item) => {
-      const [x, y] = toScreen(item.longitude, item.latitude);
-      const visible = x > -40 && x < size.width + 40 && y > -40 && y < size.height + 40;
+      const [rawX, rawY] = toScreen(item.longitude, item.latitude);
+      const inView =
+        rawX >= -EDGE_MARGIN && rawX <= size.width + EDGE_MARGIN && rawY >= -EDGE_MARGIN && rawY <= size.height + EDGE_MARGIN;
+      const x = inView ? rawX : Math.min(size.width - EDGE_INSET, Math.max(EDGE_INSET, rawX));
+      const y = inView ? rawY : Math.min(size.height - EDGE_INSET, Math.max(EDGE_INSET, rawY));
       const selected = item.pointId === selectedId;
-      let showLabel = visible && (selected || showNames);
-      if (showLabel && !selected) {
-        const w = labelWidth(item.customerName);
-        const box = { x: x + 10, y: y - 9, w, h: 16 };
-        if (placedBoxes.some((b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h)) {
-          showLabel = false;
-        } else {
-          placedBoxes.push(box);
-        }
+      const w = labelWidth(item.customerName);
+      const labelSide: 'right' | 'left' = x + 10 + w <= size.width - 4 ? 'right' : 'left';
+      const boxY = Math.min(size.height - 16, Math.max(0, y - 9));
+      let showLabel = selected || showNames;
+      if (showLabel) {
+        const box = { x: labelSide === 'right' ? x + 10 : x - 10 - w, y: boxY, w, h: 16 };
+        const collides = placedBoxes.some(
+          (b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h,
+        );
+        if (collides && !selected) showLabel = false;
+        else placedBoxes.push(box);
       }
-      return { item, x, y, visible, selected, showLabel };
+      return { item, x, y, edge: !inView, selected, showLabel, labelSide, boxY };
     });
   }, [items, selectedId, size.width, size.height, toScreen]);
 
@@ -381,17 +491,17 @@ export function Map2D({
           })}
 
           {/* 客户标记：阶段着色 + 名称 + 键盘可达（点选行为与 3D 完全一致） */}
-          {markers.map(({ item, x, y, visible, selected, showLabel }) => {
-            if (!visible) return null;
+          {markers.map(({ item, x, y, edge, selected, showLabel, labelSide, boxY }) => {
             const stage = stageOf(item);
             const radius = selected ? 8 : 6;
             return (
               <g
                 key={item.pointId}
                 data-point-id={item.pointId}
+                data-edge={edge ? '1' : undefined}
                 role="button"
                 tabIndex={0}
-                aria-label={`${item.customerName}（${JOURNEY_LABELS[stage]}）`}
+                aria-label={`${item.customerName}（${JOURNEY_LABELS[stage]}${edge ? '，在视野外，已折叠到边缘' : ''}）`}
                 style={{ cursor: 'pointer' }}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -407,15 +517,24 @@ export function Map2D({
                   onSelect(item);
                 }}
               >
-                <title>{`${item.customerName} · ${JOURNEY_LABELS[stage]}`}</title>
+                <title>{`${item.customerName} · ${JOURNEY_LABELS[stage]}${edge ? '（在视野外，已折叠到边缘）' : ''}`}</title>
                 {selected ? (
                   <circle cx={x} cy={y} r={14} fill="none" stroke={theme === 'dark' ? '#FFFFFF' : '#121214'} strokeWidth={2} strokeOpacity={0.75} />
                 ) : null}
-                <circle cx={x} cy={y} r={radius} fill={STAGE_COLORS[stage]} stroke={theme === 'dark' ? '#0B0C10' : '#FFFFFF'} strokeWidth={2} />
+                {edge ? (
+                  // 折叠标记：空心虚线环 + 实心内点，明确「这个客户在视野外」
+                  <>
+                    <circle cx={x} cy={y} r={7} fill={colors.ocean} stroke={STAGE_COLORS[stage]} strokeWidth={2} strokeDasharray="2 2" />
+                    <circle cx={x} cy={y} r={2.5} fill={STAGE_COLORS[stage]} />
+                  </>
+                ) : (
+                  <circle cx={x} cy={y} r={radius} fill={STAGE_COLORS[stage]} stroke={theme === 'dark' ? '#0B0C10' : '#FFFFFF'} strokeWidth={2} />
+                )}
                 {showLabel ? (
                   <text
-                    x={x + 10}
-                    y={y + 4}
+                    x={labelSide === 'right' ? x + 10 : x - 10}
+                    y={boxY + 12}
+                    textAnchor={labelSide === 'right' ? 'start' : 'end'}
                     fontSize={11}
                     fill={colors.label}
                     stroke={colors.labelHalo}

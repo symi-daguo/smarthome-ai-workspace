@@ -1,0 +1,206 @@
+/**
+ * 地图投影纯逻辑回归（1.7.18，零新增依赖，Node 原生类型剥离）。
+ *
+ * 为什么单独写：1.7.18 修的是「城市视图首屏只剩 1 个标记」，根因是相机被固定在
+ * 门店中心 z15.1，而 `mapProjection.ts` 的 `cameraForBounds` 本来就够用 ——
+ * 也就是说**纯函数没错，错在调用点没被用上**。这类缺陷在浏览器里只能看到
+ * 「标记少了一个」，看不出是相机算错还是数据丢了；把固定样例钉死，才能挡住回归。
+ *
+ * 覆盖：
+ *   - 墨卡托正反算往返（上海 / 台北 / 三亚）
+ *   - 屏幕 ↔ 经纬度往返
+ *   - 1.7.18 的核心样例：上海三家客户在 1088×440 下，旧的固定相机必须框不住、
+ *     `cameraForBounds` 必须全部框住（这条断言在修复前会红）
+ *   - 单点 / 重合点不得无限放大（zoom 上限）
+ *   - 以光标为锚点的缩放：锚点下的经纬度不能跑
+ *   - 平移与像素位移一一对应
+ *
+ * 跑法：node apps/web/scripts/check-map-projection.mjs
+ */
+import { registerHooks } from 'node:module';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const WEB_SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith('.') && context.parentURL) {
+      const base = new URL(specifier, context.parentURL);
+      if (!/\.[cm]?[jt]sx?$/i.test(specifier)) {
+        for (const ext of ['.ts', '.tsx']) {
+          const candidate = new URL(base.href + ext);
+          if (existsSync(fileURLToPath(candidate))) return nextResolve(candidate.href, context);
+        }
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const {
+  cameraForBounds,
+  clampZoom,
+  panCamera,
+  projectPoint,
+  unprojectPoint,
+  unitOf,
+  lngLatOfUnit,
+  worldSizeOf,
+  zoomCameraAt,
+} = await import(join(WEB_SRC, 'lib', 'mapProjection.ts'));
+
+let passed = 0;
+let failed = 0;
+function check(name, ok, detail = '') {
+  if (ok) {
+    passed += 1;
+    console.log(`✓ ${name}`);
+  } else {
+    failed += 1;
+    console.error(`✗ ${name}${detail ? ' —— ' + detail : ''}`);
+  }
+}
+
+/** 上海三家客户（部署侧实测数据：王建国 / 李秀兰 / 张伟） */
+const SHANGHAI = [
+  { name: '王建国', lng: 121.4737, lat: 31.2304 },
+  { name: '李秀兰', lng: 121.4812, lat: 31.2249 },
+  { name: '张伟', lng: 121.4623, lat: 31.2371 },
+];
+const CITY_CENTER = { lng: 121.4737, lat: 31.2304 };
+const CARD = { width: 1088, height: 440 };
+
+// ---------------------------------------------------------------- 1. 墨卡托往返
+{
+  const samples = [
+    { name: '上海', lng: 121.4737, lat: 31.2304 },
+    { name: '台北', lng: 121.5654, lat: 25.033 },
+    { name: '三亚', lng: 109.5082, lat: 18.2479 },
+    { name: '漠河', lng: 122.5388, lat: 52.9704 },
+  ];
+  const worst = Math.max(
+    ...samples.map((s) => {
+      const [u, v] = unitOf(s.lng, s.lat);
+      const back = lngLatOfUnit(u, v);
+      return Math.max(Math.abs(back.lng - s.lng), Math.abs(back.lat - s.lat));
+    }),
+  );
+  check('墨卡托正反算往返误差 < 1e-9（上海/台北/三亚/漠河）', worst < 1e-9, `最大误差 ${worst}`);
+  const north = unitOf(120, 50)[1];
+  const south = unitOf(120, 20)[1];
+  check('纬度越大 y 越小（墨卡托方向正确）', north < south, `y50=${north} y20=${south}`);
+  const clamped = unitOf(120, 89);
+  check(
+    '纬度按 ±85.051129° 截断，不产生 Infinity / NaN（浮点残差允许 1e-6）',
+    Number.isFinite(clamped[1]) && Math.abs(clamped[1]) < 1e-6,
+    JSON.stringify(clamped),
+  );
+}
+
+// ---------------------------------------------------------------- 2. 屏幕 ↔ 经纬度
+{
+  const camera = { lng: CITY_CENTER.lng, lat: CITY_CENTER.lat, zoom: 15.1 };
+  const center = projectPoint(camera.lng, camera.lat, camera, CARD);
+  check(
+    '相机中心投影到画布正中心',
+    Math.abs(center.x - CARD.width / 2) < 1e-6 && Math.abs(center.y - CARD.height / 2) < 1e-6,
+    JSON.stringify(center),
+  );
+  const east = projectPoint(camera.lng + 0.01, camera.lat, camera, CARD);
+  const expected = CARD.width / 2 + (0.01 / 360) * worldSizeOf(15.1);
+  check('东经 0.01° 的像素位移 = 0.01/360 × 世界宽', Math.abs(east.x - expected) < 1e-6, `实际 ${east.x}，期望 ${expected}`);
+
+  const back = unprojectPoint(projectPoint(121.4812, 31.2249, camera, CARD).x, projectPoint(121.4812, 31.2249, camera, CARD).y, camera, CARD);
+  check(
+    '屏幕→经纬度与投影互为逆运算',
+    Math.abs(back.lng - 121.4812) < 1e-9 && Math.abs(back.lat - 31.2249) < 1e-9,
+    JSON.stringify(back),
+  );
+}
+
+// ---------------------------------------------------------------- 3. 1.7.18 核心样例：首屏必须框住三家客户
+{
+  const inside = (camera, padding = 0) =>
+    SHANGHAI.map((p) => {
+      const s = projectPoint(p.lng, p.lat, camera, CARD);
+      return s.x >= padding && s.x <= CARD.width - padding && s.y >= padding && s.y <= CARD.height - padding;
+    });
+
+  // 旧行为：门店中心 + 固定 z15.1（修复前的相机）
+  const legacy = inside({ lng: CITY_CENTER.lng, lat: CITY_CENTER.lat, zoom: 15.1 });
+  check(
+    '回归样例：旧的固定相机（门店中心 z15.1）确实框不住三家客户（否则这条样例失去意义）',
+    legacy.filter(Boolean).length < SHANGHAI.length,
+    `可见 ${legacy.filter(Boolean).length}/3`,
+  );
+
+  const bounds = [
+    [Math.min(...SHANGHAI.map((p) => p.lng)), Math.min(...SHANGHAI.map((p) => p.lat))],
+    [Math.max(...SHANGHAI.map((p) => p.lng)), Math.max(...SHANGHAI.map((p) => p.lat))],
+  ];
+  const fit = cameraForBounds(bounds, CARD, 44, 14);
+  const fitted = inside(fit, 0);
+  check(
+    'cameraForBounds(44px padding, maxZoom 14) 把三家客户全部框进 1088×440',
+    fitted.every(Boolean),
+    `可见 ${fitted.filter(Boolean).length}/3，camera=${JSON.stringify(fit)}`,
+  );
+  check('fit 后 zoom 不超过上限 14', fit.zoom <= 14 + 1e-9, `zoom=${fit.zoom}`);
+  check('fit 后 zoom 在合理区间（> 10，否则等于没放大）', fit.zoom > 10, `zoom=${fit.zoom}`);
+}
+
+// ---------------------------------------------------------------- 4. 单点 / 重合点：不得无限放大
+{
+  const single = cameraForBounds(
+    [
+      [121.4737, 31.2304],
+      [121.4737, 31.2304],
+    ],
+    CARD,
+    44,
+    14,
+  );
+  check(
+    '单点：zoom 被压到上限 14，且坐标有限',
+    single.zoom === 14 && Number.isFinite(single.lng) && Number.isFinite(single.lat),
+    JSON.stringify(single),
+  );
+  const merged = cameraForBounds(
+    [
+      [121.47, 31.23],
+      [121.47, 31.23],
+    ],
+    { width: 316, height: 300 },
+    44,
+    14,
+  );
+  check('390 画布上的重合点同样被 14 压住', merged.zoom <= 14 && merged.zoom > 10, JSON.stringify(merged));
+  check('clampZoom 上限 17 / 下限 1.2', clampZoom(99) === 17 && clampZoom(-5) === 1.2, `${clampZoom(99)} / ${clampZoom(-5)}`);
+}
+
+// ---------------------------------------------------------------- 5. 锚点缩放与平移
+{
+  const camera = { lng: CITY_CENTER.lng, lat: CITY_CENTER.lat, zoom: 14 };
+  const anchor = { x: 820, y: 120 };
+  const before = unprojectPoint(anchor.x, anchor.y, camera, CARD);
+  const zoomed = zoomCameraAt(camera, 15.4, anchor, CARD);
+  const after = projectPoint(before.lng, before.lat, zoomed, CARD);
+  check(
+    '以光标为锚点缩放：锚点下的经纬度停在原像素（误差 < 1e-6）',
+    Math.abs(after.x - anchor.x) < 1e-6 && Math.abs(after.y - anchor.y) < 1e-6,
+    `before=${JSON.stringify(before)} after=${after.x},${after.y}`,
+  );
+
+  const moved = panCamera(camera, 100, -40);
+  const centerAfter = projectPoint(camera.lng, camera.lat, moved, CARD);
+  check(
+    '平移 (100,-40) 后原中心点正好右移 100px、上移 40px',
+    Math.abs(centerAfter.x - (CARD.width / 2 + 100)) < 1e-6 && Math.abs(centerAfter.y - (CARD.height / 2 - 40)) < 1e-6,
+    JSON.stringify(centerAfter),
+  );
+}
+
+console.log(`\n通过 ${passed} 项，失败 ${failed} 项`);
+process.exit(failed === 0 ? 0 : 1);

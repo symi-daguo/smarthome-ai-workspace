@@ -609,21 +609,38 @@ export function MapCard({
           <Button size="small" onClick={cancelPick}>取消</Button>
         </div>
       ) : null}
-      {/* 地图内左下角的源署名：MapLibre 自带的 attribution 之外再给一句可读的中文说明 */}
+      {/*
+        地图源署名。
+        - 3D：叠在地图左下角（MapLibre 自己也有一份 attribution，这句是给人看的中文说明）；
+        - 2D：改成画布**下方**的静态条（1.7.17 验收项：叠在左下角会压住标记名与图例，
+          390 上尤其明显）。静态条不遮任何标记，且不会随拖动跑。
+      */}
       <div
-        style={{
-          position: 'absolute',
-          left: 8,
-          bottom: 8,
-          padding: '2px 8px',
-          borderRadius: 6,
-          background: isDark ? 'rgba(8,8,10,.62)' : 'rgba(255,255,255,.78)',
-          color: t.colorTextTertiary,
-          fontSize: 10,
-          lineHeight: 1.6,
-          pointerEvents: 'none',
-          maxWidth: 'calc(100% - 120px)',
-        }}
+        style={
+          webgl2
+            ? {
+                position: 'absolute',
+                left: 8,
+                bottom: 8,
+                padding: '2px 8px',
+                borderRadius: 6,
+                background: isDark ? 'rgba(8,8,10,.62)' : 'rgba(255,255,255,.78)',
+                color: t.colorTextTertiary,
+                fontSize: 10,
+                lineHeight: 1.6,
+                pointerEvents: 'none',
+                maxWidth: 'calc(100% - 120px)',
+              }
+            : {
+                padding: '4px 10px',
+                borderTop: `1px solid ${t.colorBorderSecondary}`,
+                color: t.colorTextTertiary,
+                fontSize: 10,
+                lineHeight: 1.6,
+                background: 'transparent',
+              }
+        }
+        className={webgl2 ? undefined : 'warroom-map-attribution-inline'}
       >
         {!webgl2 ? (
           <>

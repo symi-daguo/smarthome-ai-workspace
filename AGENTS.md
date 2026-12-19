@@ -11,13 +11,13 @@
 ```bash
 pnpm typecheck && pnpm build && pnpm smoke && pnpm check:docs && pnpm check:brand \
   && pnpm check:release-signing \
-  && pnpm check:templates && pnpm check:pptx && pnpm check:plan-html
+  && pnpm check:templates && pnpm check:pptx && pnpm check:plan-html && pnpm check:map
 ```
 
 **这道清单必须与 CI 的 gate job 完全一致** —— 少一道就会变成
 「本地全绿、CI 全红」，而 CI 是唯一能证明仓库真的能构建的地方。
 CI 的 gate job 跑的是：typecheck → check:docs → check:brand →
-**check:release-signing** → **check:templates && check:pptx && check:plan-html** →
+**check:release-signing** → **check:templates && check:pptx && check:plan-html && check:map** →
 build → smoke → check:backup。
 2026-10-26 本地清单少了 `check:templates` / `check:pptx` 两道，
 删掉 `/vip` 路由后那条「关键入口都在生效代码里」的断言失效，
@@ -53,6 +53,7 @@ build → smoke → check:backup。
 pnpm check:templates        # 交付模板纯逻辑回归（零新增依赖，Node 24 原生类型剥离）
 pnpm check:pptx            # 阴影参数的 XML 层检查
 pnpm check:plan-html       # 单文件离线 HTML：零外链 / src 全 data: / 转义 / 体积与降级
+pnpm check:map            # 地图投影纯逻辑：墨卡托往返 / fitBounds 首屏样例 / 锚点缩放
 pnpm --filter @app/web check:pptx-render   # 前两页的**本机真实渲染**自证
 ```
 

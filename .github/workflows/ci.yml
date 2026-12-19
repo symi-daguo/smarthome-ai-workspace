@@ -108,7 +108,7 @@ jobs:
         #   2. PPTX 阴影参数不能被 pptxgenjs 原地污染（污染后 PowerPoint 整块不显示）
         #   3. 单文件离线 HTML（1.5.0）：零外链、src 全 data:、区域×模式一一对应、
         #      恶意标题被转义、无 narration、体积上限与超预算降级
-        run: pnpm check:templates && pnpm check:pptx && pnpm check:plan-html
+        run: pnpm check:templates && pnpm check:pptx && pnpm check:plan-html && pnpm check:map
 
       - name: 构建
         run: pnpm --filter @app/api build && pnpm --filter @app/web build
