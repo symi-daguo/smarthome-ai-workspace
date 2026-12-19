@@ -1,0 +1,65 @@
+=== 登录接口原始响应（3080）===
+HTTP/1.1 201 Created
+X-Powered-By: Express
+Vary: Origin
+Access-Control-Allow-Credentials: true
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:
+X-RateLimit-Limit: 10
+X-RateLimit-Remaining: 9
+X-RateLimit-Reset: 60
+x-request-id: 1ec5b3e6-2d0c-458d-93c8-4c52e044c19e
+Content-Type: application/json; charset=utf-8
+Content-Length: 1047
+
+=== 响应体（脱敏）===
+{
+ "token": "<227字符已收到>",
+ "user": {
+  "id": "b8f837b6-d3af-4b2a-a941-9fc2feb6dcff",
+  "phone": "13700001234",
+  "displayName": "平台管理员",
+  "avatarColor": null,
+  "avatarUrl": "",
+  "isServiceAccount": false,
+  "activeTenantId": "67b7f2da-d092-4a3e-b04a-d09831f050b9",
+  "memberships": [
+   {
+    "tenantId": "67b7f2da-d092-4a3e-b04a-d09831f050b9",
+    "tenantName": "平台运营",
+    "plan": "ENTERPRISE",
+    "roleKey": "super_admin",
+    "permissions": [
+     "platform:billing:manage",
+     "platform:audit:view",
+     "tenant:member:manage",
+     "tenant:role:assign",
+     "tenant:billing:view",
+     "tenant:token:grant",
+     "quote:read",
+     "quote:write",
+     "quote:delete",
+     "order:read",
+     "order:write",
+     "order:delete",
+     "content:read",
+     "content:generate",
+     "content:extract",
+     "content:delete",
+     "knowledge:read",
+     "knowledge:manage",
+     "knowledge:delete",
+     "benchmark:read",
+     "benchmark:write",
+     "benchmark:delete",
+     "cs:read",
+     "cs:write",
+     "cs:delete"
+    ]
+   }
+  ]
+ }
+}

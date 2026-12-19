@@ -1,0 +1,14 @@
+=== 平台预览代理日志（端口策略）===
+2026-12-19T15:51:41.142165+08:00  INFO preview_proxy::config: Preview proxy config loaded enabled=true addr=[::]:18000 public_addr=Some([::]:16000) requires_auth=true
+2026-12-19T15:51:41.142969+08:00  INFO preview_proxy::port_policy: Dynamic preview port list loaded config="PREVIEW_PROXY_RESERVED_PORTS" source="default" ports=[8080, 8999, 9001, 9002, 16000, 19090, 19091, 40005]
+2026-12-19T15:51:41.142979+08:00  INFO preview_proxy::port_policy: Dynamic preview port list loaded config="PREVIEW_PROXY_ALLOWED_PORTS" source="default" ports=[9003]
+2026-12-19T15:51:41.142982+08:00  INFO preview_proxy::port_policy: Dynamic preview sliding cache TTL loaded config="PREVIEW_PROXY_PORT_CACHE_TTL_SECS" source="default" seconds=60
+2026-12-19T15:51:41.142985+08:00  INFO preview_proxy::port_policy: Dynamic preview low ports denied source="built-in" denied_range="1-1023"
+2026-12-19T15:51:41.147833+08:00  INFO preview_proxy::proxy: Preview proxy listening on: [::]:18000
+2026-12-19T15:51:41.148001+08:00  INFO preview_proxy::proxy: Preview proxy public port listening on: [::]:16000
+2026-12-19T15:51:41.148958+08:00  INFO preview_proxy::proxy: Preview proxy started in dual-port mode with auth auth_port=[::]:18000 public_port=Some([::]:16000)
+
+=== 400 原因 ===
+2026-12-19T17:34:09.922980+08:00 ERROR preview_proxy::proxy: [preview-proxy] No valid port found for request: / (default_port: None, registered_ports: [])
+2026-12-19T17:34:15.264509+08:00 ERROR preview_proxy::proxy: [preview-proxy] No valid port found for request: /previewer-tools/previewer-tools.2b49e356.umd.js (default_port: None, registered_ports: [])
+2026-12-19T17:34:19.482705+08:00 ERROR preview_proxy::proxy: [preview-proxy] No valid port found for request: / (default_port: None, registered_ports: [])
