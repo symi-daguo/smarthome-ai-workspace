@@ -44,22 +44,70 @@ fi
 
 echo ""
 echo "=== 3. 容器日志（应有上限，防无限增长）==="
+# 跳过 ≠ 通过：未运行的容器根本没被检查过，此时再打印「上限均为 10m × 2」
+# 就是给假结论（host 模式/容器没起时会同时出现「三项跳过」和「上限均正常」）。
+CHECKED=0
+SKIPPED=0
 MISSING=0
 for s in api web db; do
   CFG=$(docker inspect "aisaas-$s-1" --format '{{.HostConfig.LogConfig.Type}} {{json .HostConfig.LogConfig.Config}}' 2>/dev/null)
   if [ -z "$CFG" ]; then
-    note "aisaas-$s-1 未运行，跳过"
+    note "aisaas-$s-1 未运行：skipped（未检查，不给结论）"
+    SKIPPED=$((SKIPPED + 1))
     continue
   fi
+  CHECKED=$((CHECKED + 1))
   case "$CFG" in
     *max-size*) ok "aisaas-$s 日志已设上限：$CFG" ;;
     *) warn "aisaas-$s 日志未设上限（$CFG）——长期运行会悄悄撑满磁盘"; MISSING=1 ;;
   esac
 done
-[ "$MISSING" = 0 ] && note "上限均为 10m × 2，三容器合计不超过 60MB"
+if [ "$MISSING" != 0 ]; then
+  : # 上面已经逐项 warn，结论不再重复
+elif [ "$SKIPPED" -gt 0 ] && [ "$CHECKED" -gt 0 ]; then
+  note "已检查 ${CHECKED} 个容器（上限 10m × 2），${SKIPPED} 个未运行 skipped —— 未运行的不给结论"
+elif [ "$SKIPPED" -gt 0 ]; then
+  note "三个容器都未运行（skipped）：容器日志上限未检查，不能当作通过"
+  note "容器部署请先 docker compose up -d 再体检；host 模式见下一条 nginx 轮转"
+else
+  note "三个容器均设上限 10m × 2，合计不超过 60MB"
+fi
 
 echo ""
-echo "=== 4. 备份留盘（应有份数上限）==="
+echo "=== 4. nginx 访问日志轮转（host 模式）==="
+# 两种部署口径完全不同：
+#   - 容器：nginx 日志走 docker json-file 驱动，上限由上一条的 10m × 2 兜住，不需要 logrotate；
+#   - host：宿主直装 nginx 时 /var/log/nginx/access.log 是**无上限追加**，
+#     实测约 514KB/h ≈ 4.4GB/年，磁盘满时没有任何日志指向它。
+# 这里只判「轮转配置存在且覆盖了实际日志目录」，不猜别的。
+NGINX_LOG_DIR="${NGINX_LOG_DIR:-/var/log/nginx}"
+LOGROTATE_DIR="${LOGROTATE_DIR:-/etc/logrotate.d}"
+if docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^aisaas-web-1$'; then
+  ok "容器部署：nginx 日志由 docker 日志驱动轮转（见上一条），无需 logrotate"
+else
+  ROTATE_CONF=""
+  for f in "$LOGROTATE_DIR/aisaas-nginx" "$LOGROTATE_DIR/nginx"; do
+    if [ -f "$f" ]; then ROTATE_CONF="$f"; break; fi
+  done
+  if [ -z "$ROTATE_CONF" ]; then
+    warn "未找到 nginx 日志轮转配置（${LOGROTATE_DIR}/aisaas-nginx）—— host 模式 access.log 会无限增长（约 514KB/h ≈ 4.4GB/年）"
+    note "安装仓库自带配置："
+    note "  sudo cp deploy/logrotate/aisaas-nginx.conf ${LOGROTATE_DIR}/aisaas-nginx"
+    note "  sudo logrotate -d ${LOGROTATE_DIR}/aisaas-nginx"
+  elif grep -q "$NGINX_LOG_DIR" "$ROTATE_CONF" 2>/dev/null; then
+    ok "轮转配置存在且覆盖 ${NGINX_LOG_DIR}：${ROTATE_CONF}"
+  else
+    warn "轮转配置 ${ROTATE_CONF} 没有覆盖 ${NGINX_LOG_DIR} —— 该目录下的日志不会被轮转"
+  fi
+  if [ -f "${NGINX_LOG_DIR}/access.log" ]; then
+    note "当前 access.log：$(du -h "${NGINX_LOG_DIR}/access.log" 2>/dev/null | cut -f1)"
+  else
+    note "${NGINX_LOG_DIR}/access.log 不存在（未装 nginx 或日志写在别处，可用 NGINX_LOG_DIR 指定）"
+  fi
+fi
+
+echo ""
+echo "=== 5. 备份留盘（应有份数上限）==="
 # 真实部署路径在容器卷里：aisaas-api-1:/repo/uploads/backups。
 # 原先读的是宿主 apps/api/uploads/backups —— 那是**开发目录**，
 # 线上真正占着几百 MB 的是 api-uploads 命名卷，两边完全不是一个地方，
@@ -80,7 +128,7 @@ else
 fi
 
 echo ""
-echo "=== 5. 产物占用 vs 配额 ==="
+echo "=== 6. 产物占用 vs 配额 ==="
 # 同上：占用必须读容器卷 /repo/uploads（宿主 apps/api/uploads 只是开发目录）
 if docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^aisaas-api-1$'; then
   UP=$(docker exec aisaas-api-1 sh -c 'du -sm /repo/uploads 2>/dev/null | cut -f1' 2>/dev/null | tr -d ' ')
@@ -98,7 +146,7 @@ else
 fi
 
 echo ""
-echo "=== 6. 数据库体积与增长最快的表 ==="
+echo "=== 7. 数据库体积与增长最快的表 ==="
 if docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^aisaas-db-1$'; then
   docker exec aisaas-db-1 sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "
     SELECT pg_size_pretty(pg_database_size(current_database())) AS 库体积;"' 2>/dev/null | sed 's/^/  /'
@@ -112,10 +160,12 @@ else
 fi
 
 echo ""
-echo "=== 7. 容器内存 ==="
+echo "=== 8. 容器内存 ==="
 if command -v docker >/dev/null 2>&1; then
   docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}' 2>/dev/null \
     | grep -E 'NAME|aisaas-' || note "容器未运行"
+else
+  note "未安装 docker：容器内存未检查（skipped，不给结论）"
 fi
 
 echo ""

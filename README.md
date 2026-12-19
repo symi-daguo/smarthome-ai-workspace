@@ -220,14 +220,29 @@ bash deploy/upgrade.sh         # 备份 → 构建 → 迁移 → 重启 → 健
 
 顺序是固定的：**先备份数据库与 uploads 卷**，再跑 `prisma migrate deploy`，最后重启并验健康。
 备份会写一份 manifest（版本 / 迁移条数 / 表数 / 逐表行数 / SHA256），恢复时先回读
-`pg_restore --list` 再逐表对账，对不上就以非零退出码报错。
+`pg_restore --list` 再逐表对账 —— 行数、`_prisma_migrations` 迁移条数任一不符都以非零退出码报错。
 任何一步失败会**自动回滚**（按快照恢复数据、按镜像 ID 退回旧版本、再验一次健康）。
 退出码：`0` 成功 / `1` 已回滚到升级前 / `2` 需要人工介入（现场信息会打印出来）。
 代码与镜像已在别处构建好时用 `bash deploy/upgrade.sh --no-build`。
 
-> 1.7.14 只加固备份/恢复脚本与文档，**没有数据库迁移**。升级前仍先跑一次
-> `pnpm ops:backup`；宿主直接装数据库的部署用 `BACKUP_DB_MODE=host` +
-> `DATABASE_URL` + `UPLOADS_DIR`，口径见 [运维手册](./docs/deployment/运维手册.md)。
+宿主直接装 PostgreSQL（不走 Docker）的部署也用同一个脚本，只是多几个变量：
+
+```bash
+BACKUP_DB_MODE=host \
+DATABASE_URL='postgresql://smarthome:口令@127.0.0.1:5432/smarthome' \
+UPLOADS_DIR=/srv/smarthome/uploads \
+API_RESTART_CMD='systemctl restart aisaas-api' \
+bash deploy/upgrade.sh
+```
+
+host 模式的顺序与容器模式一致（备份 → 构建 → 迁移 → 重启 → 健康检查），
+回滚时**数据能自动回退、代码不能** —— 脚本会打印升级前的 `git rev-parse --short HEAD`，
+让你手工退回。两种模式的完整口径见 [运维手册](./docs/deployment/运维手册.md)。
+
+> **1.7.16 有数据库迁移**（`20261219100000_tenant_city_project_location`：`Tenant` 门店城市 5 列 +
+> `Project` 项目级坐标 4 列，只加可空列、不回填、不清空客户数据）。
+> 升级前务必先跑一次 `pnpm ops:backup`（或让 `deploy/upgrade.sh` 的第 1 步完成备份），
+> 桌面端在应用内升级同理 —— 先备份自己的 pgdata 目录再迁移。
 
 > 回滚的定义是「回到升级前那一刻」：升级**期间**新写入的数据会一起回退。
 > 所以升级挑没人在用的时段做，别在客户正在出方案时升级。

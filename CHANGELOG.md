@@ -45,11 +45,61 @@
 #### 验证
 
 - 门禁：typecheck / check:docs / check:brand / check:templates / check:plan-html / check:pptx /
-  build / smoke 全绿；smoke **1209/1209**，新增城市持久化、项目坐标、多房屋映射、
+  build / smoke 全绿；smoke **1215/1215**，新增城市持久化、项目坐标、多房屋映射、
   跨城搜索与 `fitBounds` 纯逻辑断言。
 - 能力清单 229 → **234 条**（21 组，30 个破坏性操作），README / Agent 接入指南 / 协作流程同批对齐。
 - 真实 Chrome（WebGL2）1440 / 390、明暗主题、干净 profile 城市恢复验证；截图与证据在交付说明中，
   不写入仓库。
+
+### 同版收口：E2E 必红项与运维缺口
+
+本批与上面同一版本、同一基线（`0950e2f`），不新增版本号、不改数据模型。
+
+#### `check:backup` 在 CI 口径必红
+
+- 根因：`backup-full.sh` / `restore-full.sh` 的模式判定是「`BACKUP_DB_MODE` 为空 → `auto` →
+  有 `DATABASE_URL` 就走 host」。本机没有 `DATABASE_URL`，auto 落到 docker、假 docker 全部生效；
+  CI 里 `DATABASE_URL` 一定存在（服务容器），auto 就落到 host —— 于是 9 个 docker 用例
+  拿着假 dump 去喂**真实的 `pg_restore`**、去连**真实数据库**，实测 20/57。
+- 修法：用例自己声明模式，不靠「环境里恰好没设什么」这种巧合 —— `apps/api/test/backup-scripts.mjs`
+  的 `runScript` 默认 `BACKUP_DB_MODE=docker`，并从继承环境里剥掉 `DATABASE_URL` / `PG*`。
+- 新增 2 条自证：`DATABASE_URL` 存在时仍必须走 docker（不拿真实 `pg_restore` 读假 dump）；
+  再把自己整套跑一遍（子进程带 `DATABASE_URL`）必须同样全过。实测 **61/61**，
+  本机与「带 `DATABASE_URL` 的 CI 口径」两种环境都是 61/61。
+
+#### 接单解析：场景与系统不再恒为空，失败给业务码
+
+- `chatObject()` 原先把非字符串一律 `String()`：数组 `["lighting"]` 被拍成 `"lighting"`、
+  对象被拍成 `"[object Object]"`，接单解析的 `scenes` / `systems` 往下走
+  `Array.isArray` / `typeof === 'object'` 判定必然不过 —— 接口 200、字段全空，
+  销售在接单页永远看不到客户说过的场景与系统。
+  现在按层级收敛（`normalizeObjectFields`）：顶层字符串 trim、顶层数字/布尔转字符串
+  （`area` / `budgetMin` 这类文本槽位不丢），数组与对象**递归保留结构**、内部丢 null。
+- 接单解析上游返回非 JSON 时不再冒泡成 500：`mapIntakeError` 翻成 502
+  `LLM_JSON_PARSE_FAILED`（模型没回 JSON，重试或换模型）与 502 `LLM_JSON_TRUNCATED`
+  （输出撞长度上限，减内容或换输出上限更高的模型）；Key 未配置等已有业务异常（503）原样透传。
+  失败仍走幂等释放、不扣额度。
+- smoke 新增 6 条纯函数断言（数组/对象保留、数字与 null 收敛、三种错误码映射）。
+
+#### 运维：日志轮转、体检结论、恢复对账、host 升级
+
+- **host 模式 nginx 日志轮转**：容器部署的 nginx 日志由 docker 驱动兜住（`10m × 2`），
+  宿主直装时 `access.log` 是无上限追加（实测约 514KB/h ≈ 4.4GB/年）。新增
+  `deploy/logrotate/aisaas-nginx.conf`（按天轮转、留 14 份、压缩、`postrotate` 发 `USR1` 重开日志），
+  运维手册写清容器 / host 两套口径与安装命令。
+- **`scripts/ops-check.sh` 不再给假结论**：容器没在跑时，第 3 项原来逐项「跳过」后
+  仍打印「上限均为 10m × 2」；现在如实显示 `skipped（未检查，不给结论）`。
+  新增第 4 项「nginx 访问日志轮转」（容器模式说明由 docker 驱动轮转；host 模式核对配置
+  是否存在且覆盖 `NGINX_LOG_DIR`，缺配置时给出安装命令），原第 4–7 项顺延为 5–8。
+- **`scripts/restore-full.sh` 第五道自证**：恢复后比对 `_prisma_migrations` 条数与
+  `manifest.database.migrations`，不一致以退出码 1 收尾；旧版清单没有该字段时
+  明确打印「跳过条数比对」，不假装校验过。补 2 条行为级断言。
+- **`deploy/upgrade.sh` 支持 host 模式**：`BACKUP_DB_MODE=host` + `DATABASE_URL` + `UPLOADS_DIR`，
+  顺序仍是先备份 → 构建 → `prisma migrate deploy` → 重启 api → 健康检查；
+  重启方式用 `API_RESTART_CMD`（缺省回落到 systemd 单元）且**在备份之前**就校验，
+  避免「备份与迁移都做完才发现没法重启」。健康检查默认探 3080，回滚时数据自动回退、
+  代码需手工退回（会打印升级前的 `git rev-parse --short HEAD`）。
+- 能力清单条数不变（本批没有新增接口）。README / 使用指南 / 架构说明 / 运维手册同批对齐。
 
 ## [1.7.15] - 2026-12-18
 

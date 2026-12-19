@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { NestFactory } from '@nestjs/core';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { AppModule } from '../src/app.module.js';
 import { SCENE_KEYS } from '../src/orders/orders.schemas.js';
 import { IdempotencyService } from '../src/common/idempotency.service.js';
@@ -14,7 +15,8 @@ import { TokenService } from '../src/billing/token.service.js';
 import { CanvasService } from '../src/canvas/canvas.service.js';
 import { PrismaService } from '../src/prisma/prisma.module.js';
 import { resolveMinimaxVideoModel } from '../src/media/video-provider.js';
-import { buildUserContent, extractJsonValue, classifyJsonFailure, resolveChatModel, isTruncatedOutput } from '../src/llm/llm.service.js';
+import { buildUserContent, extractJsonValue, classifyJsonFailure, resolveChatModel, isTruncatedOutput, normalizeObjectFields } from '../src/llm/llm.service.js';
+import { mapIntakeError } from '../src/orders/orders.service.js';
 import { DEFAULT_CHAT_MODEL } from '../src/llm/llm.constants.js';
 import { providerKeyOf, scopeOf } from '../src/llm/llm-options.js';
 import { markCharged, isChargedError } from '../src/media/media.service.js';
@@ -2545,6 +2547,64 @@ async function main(): Promise<void> {
       && classifyJsonFailure('以上是分析结果') === 'LLM_JSON_PARSE_FAILED'
       && classifyJsonFailure('') === 'LLM_JSON_PARSE_FAILED',
   );
+
+  // 纯函数：chatObject 的字段收敛（1.7.16）。
+  // 原先非字符串一律 String()：数组被拍成 "lighting"、对象被拍成 "[object Object]"，
+  // 接单解析的 scenes / systems 再往下走 Array.isArray 判定就恒为空 ——
+  // 销售在接单页永远看不到客户说过的场景与系统（接口 200、字段全空，日志里看不出来）。
+  {
+    const parsed = normalizeObjectFields<Record<string, unknown>>({
+      scenes: ['lighting', ' security '],
+      systems: { lighting: { need: 'yes', area: ' 客厅 ', detail: null } },
+      area: 120,
+      budgetMin: 0,
+      empty: null,
+      note: '  带换行\n',
+    });
+    check(
+      'chatObject 保留数组结构（接单预填的 scenes 不再恒为空）',
+      Array.isArray(parsed.scenes) && (parsed.scenes as string[]).join(',') === 'lighting,security',
+      JSON.stringify(parsed.scenes),
+    );
+    check(
+      'chatObject 保留对象结构（systems 三态不被拍成 [object Object]）',
+      typeof parsed.systems === 'object'
+        && (parsed.systems as { lighting?: { need?: string; area?: string } }).lighting?.need === 'yes'
+        && (parsed.systems as { lighting?: { area?: string } }).lighting?.area === '客厅',
+      JSON.stringify(parsed.systems),
+    );
+    check(
+      'chatObject 顶层数字仍转字符串、null 直接丢弃、字符串 trim',
+      parsed.area === '120' && parsed.budgetMin === '0' && !('empty' in parsed) && parsed.note === '带换行',
+      JSON.stringify(parsed),
+    );
+  }
+
+  // 纯函数：接单解析失败的业务码（1.7.16）。
+  // 原先 chatObject 抛普通 Error → Nest 兜底 500，销售只看到「服务器内部错误」，
+  // 既不知道该不该重试，也不知道该改什么。
+  {
+    const parseErr = mapIntakeError(new Error('LLM_JSON_PARSE_FAILED')) as { getStatus?: () => number; getResponse?: () => { code?: string } };
+    const truncErr = mapIntakeError(new Error('LLM_JSON_TRUNCATED')) as { getStatus?: () => number; getResponse?: () => { code?: string } };
+    const keyErr = mapIntakeError(
+      new ServiceUnavailableException({ code: 'LLM_KEY_MISSING', message: '对话模型 API Key 未配置' }),
+    ) as { getStatus?: () => number; getResponse?: () => { code?: string } };
+    check(
+      '上游非 JSON 返回 502 业务码 LLM_JSON_PARSE_FAILED（不是 500）',
+      parseErr.getStatus?.() === 502 && parseErr.getResponse?.().code === 'LLM_JSON_PARSE_FAILED',
+      `status=${parseErr.getStatus?.()} code=${parseErr.getResponse?.().code}`,
+    );
+    check(
+      '输出被截断单独报 LLM_JSON_TRUNCATED（处置是减内容或换模型）',
+      truncErr.getStatus?.() === 502 && truncErr.getResponse?.().code === 'LLM_JSON_TRUNCATED',
+      `status=${truncErr.getStatus?.()} code=${truncErr.getResponse?.().code}`,
+    );
+    check(
+      '已是业务异常的（Key 缺失 503）原样透传，不被包成 502',
+      keyErr.getStatus?.() === 503 && keyErr.getResponse?.().code === 'LLM_KEY_MISSING',
+      `status=${keyErr.getStatus?.()} code=${keyErr.getResponse?.().code}`,
+    );
+  }
 
   // 纯函数：方案页序骨架。
   // 页序错了客户拿到手的交付物里就是乱的，接口返回里完全看不出来。

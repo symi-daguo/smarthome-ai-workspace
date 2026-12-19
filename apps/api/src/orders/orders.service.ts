@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, HttpException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { IdempotencyService } from '../common/idempotency.service.js';
 import { PrismaService } from '../prisma/prisma.module.js';
 import { CustomersService } from '../customers/customers.service.js';
@@ -42,6 +42,41 @@ export const STATUS_LABELS: Record<string, string> = {
 // AI 协助扣费额度（intake 解析 / 跟进建议各一次极短对话）
 const INTAKE_TOKENS = Number(process.env.BILLING_ORDER_INTAKE_TOKENS ?? 5);
 const FOLLOWUP_TOKENS = Number(process.env.BILLING_ORDER_FOLLOWUP_TOKENS ?? 5);
+
+/**
+ * 把接单解析的上游失败翻译成**业务码**。
+ *
+ * **修的是「模型没按 JSON 回 → 前端看到 500」**：`chatObject` 抛的是普通 `Error`，
+ * Nest 兜底成 500 Internal Server Error，销售只看到「服务器内部错误」，
+ * 既不知道能不能重试，也不知道该改什么。
+ *
+ * 三种处置完全不同，所以三种码必须分开：
+ * - `LLM_KEY_MISSING` 等**已经是 HttpException** 的（Key 没配 503、上游 503）原样透传 ——
+ *   它们已经带了对客户可读的 message，包一层反而把根因盖掉；
+ * - `LLM_JSON_TRUNCATED` → 502：输出被长度限制截断（描述太长或模型输出上限太低），
+ *   能重试但更该做的是缩短描述/换模型；
+ * - `LLM_JSON_PARSE_FAILED` → 502：模型压根没回 JSON，重试一次或换模型。
+ *
+ * 502 而不是 500：这是**上游返回不可用**，与「我们自己的代码崩了」不是一类问题。
+ * 导出供 smoke 直接断言，不需要真调模型。
+ */
+export function mapIntakeError(err: unknown): Error {
+  if (err instanceof HttpException) return err;
+  const message = err instanceof Error ? err.message : String(err);
+  if (message.includes('LLM_JSON_TRUNCATED')) {
+    return new BadGatewayException({
+      code: 'LLM_JSON_TRUNCATED',
+      message: '模型输出被长度限制截断了：描述太长或当前模型输出上限偏低。请精简描述后重试，或在「系统管理 → 模型配置」里换一个输出上限更高的模型。',
+    });
+  }
+  if (message.includes('LLM_JSON_PARSE_FAILED')) {
+    return new BadGatewayException({
+      code: 'LLM_JSON_PARSE_FAILED',
+      message: '模型没有按 JSON 格式返回内容，本次没有解析出任何字段。请重试；连续失败请在「系统管理 → 模型配置」里换一个对话模型。',
+    });
+  }
+  return new ServiceUnavailableException({ code: 'LLM_INTAKE_FAILED', message: `接单解析失败：${message}` });
+}
 
 @Injectable()
 export class OrdersService {
@@ -431,6 +466,11 @@ need 取 yes/no/maybe，只列客户明确提到的系统 key（${SYSTEM_KEYS.jo
 只输出客户真实说过的内容，绝不推测未提及的系统需求或场景。`,
       prompt: rawInput,
       rag: { tenantId, userId, scene: 'order-intake' },
+    }).catch((e: unknown) => {
+      // 上游没按 JSON 回时原先直接冒泡成 500，客户只看到「服务器内部错误」；
+      // 这里翻译成能指动作的业务码（见 mapIntakeError）。
+      this.logger.warn(`接单解析失败：${e instanceof Error ? e.message : String(e)}`);
+      throw mapIntakeError(e);
     });
 
     // 白名单过滤：模型偶尔会吐字典外的 key / 数组 / 值，直接当枚举写库会 500
