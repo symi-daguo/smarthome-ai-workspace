@@ -1,0 +1,263 @@
+{
+  "steps": [
+    "关闭首访使用说明弹窗",
+    "关闭首访使用说明弹窗"
+  ],
+  "checks": {
+    "webgl2_available": false,
+    "first_screen": {
+      "markers": 3,
+      "edgeMarkers": 0,
+      "rows": 3,
+      "markerLabels": [
+        "张伟（接单）",
+        "李秀兰（接单）",
+        "王建国（接单）"
+      ],
+      "has2d": true,
+      "svgLabel": "2D 客户地图（上海）",
+      "has3dCanvas": false,
+      "renderFailText": 0,
+      "webgl2RequiredText": 0,
+      "overflowX": 0,
+      "rowsText": [
+        "张伟 接单 南京西路 1266 号",
+        "李秀兰 接单 复兴西路 62 号",
+        "王建国 接单 衡山路 890 弄"
+      ],
+      "themeEvidence": {
+        "bodyBg": "rgb(246, 246, 247)",
+        "colorScheme": "light",
+        "matchedDark": false
+      }
+    },
+    "normal_marker_click": {
+      "marker": "张伟（接单）",
+      "pointId": "house:883627c1-1712-4e42-86f3-3fe4e9bc1c6a",
+      "hit": {
+        "x": 643,
+        "y": 502,
+        "topTag": "circle",
+        "topPointId": "house:883627c1-1712-4e42-86f3-3fe4e9bc1c6a"
+      },
+      "events": [
+        {
+          "type": "pointerdown",
+          "tag": "circle",
+          "pointId": "house:883627c1-1712-4e42-86f3-3fe4e9bc1c6a"
+        },
+        {
+          "type": "pointerup",
+          "tag": "circle",
+          "pointId": "house:883627c1-1712-4e42-86f3-3fe4e9bc1c6a"
+        },
+        {
+          "type": "click",
+          "tag": "circle",
+          "pointId": "house:883627c1-1712-4e42-86f3-3fe4e9bc1c6a"
+        }
+      ],
+      "card": {
+        "open": true,
+        "text": "张伟 接单 13700002003 南京西路 1266 号 · 静安区南京西路 1266 号 A 座 1801 房屋：未命名房屋 项目：还没有关联项目 8 段进度 下一步：补齐需求并邀请到店 建项目 报 价 方 案 点 位",
+        "width": 320
+      }
+    },
+    "blank_click_closes": {
+      "point": {
+        "x": 329,
+        "y": 828,
+        "tag": "svg"
+      },
+      "card": {
+        "open": false
+      }
+    },
+    "after_zoom3": {
+      "markers": 3,
+      "edgeMarkers": 2,
+      "rows": 3,
+      "markerLabels": [
+        "张伟（接单，在视野外，已折叠到边缘）",
+        "李秀兰（接单，在视野外，已折叠到边缘）",
+        "王建国（接单）"
+      ],
+      "has2d": true,
+      "svgLabel": "2D 客户地图（上海）",
+      "has3dCanvas": false,
+      "renderFailText": 0,
+      "webgl2RequiredText": 0,
+      "overflowX": 0,
+      "rowsText": [
+        "张伟 接单 南京西路 1266 号",
+        "李秀兰 接单 复兴西路 62 号",
+        "王建国 接单 衡山路 890 弄"
+      ],
+      "themeEvidence": {
+        "bodyBg": "rgb(246, 246, 247)",
+        "colorScheme": "light",
+        "matchedDark": false
+      }
+    },
+    "edge_marker_click": {
+      "marker": "张伟（接单，在视野外，已折叠到边缘）",
+      "pos": {
+        "x": 317,
+        "y": 442,
+        "topPointId": "house:883627c1-1712-4e42-86f3-3fe4e9bc1c6a"
+      },
+      "events": [
+        {
+          "type": "pointerdown",
+          "tag": "circle",
+          "pointId": "house:883627c1-1712-4e42-86f3-3fe4e9bc1c6a"
+        },
+        {
+          "type": "pointerup",
+          "tag": "circle",
+          "pointId": "house:883627c1-1712-4e42-86f3-3fe4e9bc1c6a"
+        },
+        {
+          "type": "click",
+          "tag": "circle",
+          "pointId": "house:883627c1-1712-4e42-86f3-3fe4e9bc1c6a"
+        }
+      ],
+      "card": {
+        "open": true,
+        "text": "张伟 接单 13700002003 南京西路 1266 号 · 静安区南京西路 1266 号 A 座 1801 房屋：未命名房屋 项目：还没有关联项目 8 段进度 下一步：补齐需求并邀请到店 建项目 报 价 方 案 点 位",
+        "width": 320
+      }
+    },
+    "desktop_dark": {
+      "markers": 3,
+      "edgeMarkers": 0,
+      "rows": 3,
+      "markerLabels": [
+        "张伟（接单）",
+        "李秀兰（接单）",
+        "王建国（接单）"
+      ],
+      "has2d": true,
+      "svgLabel": "2D 客户地图（上海）",
+      "has3dCanvas": false,
+      "renderFailText": 0,
+      "webgl2RequiredText": 0,
+      "overflowX": 0,
+      "rowsText": [
+        "张伟 接单 南京西路 1266 号",
+        "李秀兰 接单 复兴西路 62 号",
+        "王建国 接单 衡山路 890 弄"
+      ],
+      "themeEvidence": {
+        "bodyBg": "rgb(8, 8, 10)",
+        "colorScheme": "dark",
+        "matchedDark": true
+      }
+    },
+    "narrow_light_list": {
+      "overflowX": 0,
+      "segmented": [
+        "跟随",
+        "浅色",
+        "深色",
+        "客户列表 3",
+        "地图",
+        "近 7 天",
+        "近 30 天"
+      ],
+      "rows": 3
+    },
+    "narrow_light_map": {
+      "markers": 3,
+      "edgeMarkers": 0,
+      "rows": 0,
+      "markerLabels": [
+        "张伟（接单）",
+        "李秀兰（接单）",
+        "王建国（接单）"
+      ],
+      "has2d": true,
+      "svgLabel": "2D 客户地图（上海）",
+      "has3dCanvas": false,
+      "renderFailText": 0,
+      "webgl2RequiredText": 0,
+      "overflowX": 0,
+      "rowsText": [],
+      "themeEvidence": {
+        "bodyBg": "rgb(246, 246, 247)",
+        "colorScheme": "light",
+        "matchedDark": false
+      }
+    },
+    "narrow_dark_map": {
+      "markers": 3,
+      "edgeMarkers": 0,
+      "rows": 0,
+      "markerLabels": [
+        "张伟（接单）",
+        "李秀兰（接单）",
+        "王建国（接单）"
+      ],
+      "has2d": true,
+      "svgLabel": "2D 客户地图（上海）",
+      "has3dCanvas": false,
+      "renderFailText": 0,
+      "webgl2RequiredText": 0,
+      "overflowX": 0,
+      "rowsText": [],
+      "themeEvidence": {
+        "bodyBg": "rgb(8, 8, 10)",
+        "colorScheme": "dark",
+        "matchedDark": true
+      }
+    },
+    "console_errors_2d": {
+      "console": [],
+      "pageErrors": [],
+      "http4xx5xx": []
+    },
+    "webgl2_available_3d": true,
+    "3d_state": {
+      "canvas": {
+        "w": 1088,
+        "h": 396
+      },
+      "has3d": true,
+      "has2d": false,
+      "renderFailText": 0,
+      "webgl2RequiredText": 0,
+      "overflowX": 0,
+      "tileOk": 6,
+      "tileBad": []
+    },
+    "console_errors_3d": {
+      "console": [],
+      "pageErrors": []
+    }
+  },
+  "errors": [],
+  "logins": [
+    {
+      "label": "2d-1440",
+      "path": "/",
+      "tokenLen": 227
+    },
+    {
+      "label": "3d-1440",
+      "path": "/",
+      "tokenLen": 227
+    }
+  ],
+  "shots": [
+    "/opt/deploy/evidence-1718/01-2d-1440-light-firstscreen.png",
+    "/opt/deploy/evidence-1718/02-2d-1440-card-normal.png",
+    "/opt/deploy/evidence-1718/03-2d-1440-zoom3.png",
+    "/opt/deploy/evidence-1718/04-2d-1440-card-edge.png",
+    "/opt/deploy/evidence-1718/05-2d-1440-dark.png",
+    "/opt/deploy/evidence-1718/06-2d-390-light-list.png",
+    "/opt/deploy/evidence-1718/07-2d-390-light-map.png",
+    "/opt/deploy/evidence-1718/08-2d-390-dark-map.png",
+    "/opt/deploy/evidence-1718/09-3d-1440.png"
+  ]
+}

@@ -1,0 +1,88 @@
+=== 采集时间 ===
+2026-12-19T21:19:42+08:00
+
+=== 代码版本 ===
+git HEAD: 1d2a7ff6c74522804d318e9c266b4139a668c476
+branch: deploy/1.7.18
+VERSION: 1.7.18
+未提交改动文件数: 0
+package.json 版本: 1.7.18
+apps/api/package.json: 1.7.18
+apps/web/package.json: 1.7.18
+apps/desktop/package.json: 1.7.18
+
+=== API 启动日志 ===
+[startup] 智能家居 AI 工作台 1.7.18 env=production node=v24.24.0 listen=127.0.0.1:3080 db=127.0.0.1:5432/symi_preview_1718 llmKey=db-or-missing desktop=0 at=2026-12-19T13:10:45.408Z
+[startup] 环境变量未配置 LLM_API_KEY：对话/问诊/方案生成使用「模型配置」页保存的 Key；两者都没有时业务端点回 503（LLM_KEY_MISSING）
+
+=== 前端产物含 1.7.18 新增文案 ===
+app-1718/apps/web/dist/assets/Dashboard-DfH04NW2.js
+
+=== 5173 入口 ===
+HTTP/1.1 200 OK
+Server: nginx
+Date: Sat, 19 Dec 2026 13:19:43 GMT
+Content-Type: text/html
+Content-Length: 2429
+Last-Modified: Sat, 19 Dec 2026 13:08:30 GMT
+Connection: keep-alive
+ETag: "6b2681ce-97d"
+<title>智能家居 AI 工作台
+80:  <title>智能家居 AI 工作台
+8080: <title>智能家居 AI 工作台
+5173: <title>智能家居 AI 工作台
+
+=== health ===
+HTTP/1.1 200 OK
+Server: nginx
+Date: Sat, 19 Dec 2026 13:19:43 GMT
+{"status":"ok","uptime":540.415579544,"timestamp":"2026-12-19T13:19:43.630Z"}
+=== 登录（经 5173） ===
+HTTP 201
+token 长度: 227
+user: 13700001234 平台管理员
+
+=== .env 权限 ===
+-rw------- 1 trae trae 656 12月 19 21:10 app-1718/.env
+
+=== 监听端口 ===
+LISTEN 0      0            0.0.0.0:80         0.0.0.0:*   
+LISTEN 0      0            0.0.0.0:5173       0.0.0.0:*   
+LISTEN 0      0          127.0.0.1:5432       0.0.0.0:*   
+LISTEN 0      0          127.0.0.1:3080       0.0.0.0:*   
+LISTEN 0      0            0.0.0.0:8080       0.0.0.0:*   
+LISTEN 0      0              [::1]:5432             *:*   
+
+=== 进程 ===
+    PID    PPID   RSS     ELAPSED CMD
+  10963       1 22076       09:55 /usr/lib/postgresql/18/bin/postgres -D /var/lib/postgresql/18/main -c config_file=/etc/postgresql/18/main/postgresql.conf
+  10964   10963 13112       09:55 postgres: 18/main: io worker 0
+  10965   10963  5336       09:55 postgres: 18/main: io worker 1
+  10966   10963  5000       09:55 postgres: 18/main: io worker 2
+  10967   10963 23704       09:55 postgres: 18/main: checkpointer 
+  10968   10963  6060       09:55 postgres: 18/main: background writer 
+  10970   10963  8836       09:55 postgres: 18/main: walwriter 
+11512 /opt/node24/bin/node dist/src/main.js
+15909 /bin/bash --login -c export TRAE_CHAT_SESSION_ID='6b24cb4602865d62594537a4'; export TRAE_LANE='prod'; export TRAE_PROJECT_ID='rp_6af338b2232101542db2d442'; export TRAE_REGION='cn'; export TRAE_SANDBOX_NEW_PERMISSION='1'; export TRAE_USER_DATA_DIR='/data/user'; export TRAE_USER_MESSAGE_ID='6b267e54ff090ed756589e80'; export TRAE_USER_SCOPE='default'; export PATH='/app/bin':"$PATH"; export CI='true' GIT_TERMINAL_PROMPT='0' PAGER='cat' GIT_PAGER='cat' GIT_EDITOR='true' TERM='dumb'; export GIT_COMMITTER_NAME='trae-solo-agent [origin=trae_team]'; export GIT_COMMITTER_EMAIL='solo-agent@trae.ai'; cd /opt/deploy && { echo "=== 采集时间 ==="; date -Is echo; echo "=== 代码版本 ===" cd app-1718 && echo "git HEAD: $(git rev-parse HEAD)"; echo "branch: $(git rev-parse --abbrev-ref HEAD)"; echo "VERSION: $(cat VERSION)"; git status --porcelain | wc -l | xargs echo "未提交改动文件数:" echo "package.json 版本: $(python3 -c "import json;print(json.load(open('package.json'))['version'])")" for f in apps/api/package.json apps/web/package.json apps/desktop/package.json; do echo "$f: $(python3 -c "import json;print(json.load(open('$f'))['version'])")"; done cd .. echo; echo "=== API 启动日志 ==="; head -2 logs/api.log echo; echo "=== 前端产物含 1.7.18 新增文案 ===" grep -rl "已折叠到边缘" app-1718/apps/web/dist/assets | head -3 echo; echo "=== 5173 入口 ===" curl -s -D - -o /dev/null http://127.0.0.1:5173/ | head -8 curl -s http://127.0.0.1:5173/ | grep -o '<title>[^<]*' echo "80:  $(curl -s http://127.0.0.1:80/ | grep -o '<title>[^<]*')" echo "8080: $(curl -s http://127.0.0.1:8080/ | grep -o '<title>[^<]*')" echo "5173: $(curl -s http://127.0.0.1:5173/ | grep -o '<title>[^<]*')" echo; echo "=== health ==="; curl -s -i http://127.0.0.1:5173/api/health | head -3; curl -s http://127.0.0.1:5173/api/health echo; echo "=== 登录（经 5173） ===" PW=$(grep '^SEED_ADMIN_PASSWORD=' app-1718/.env | cut -d= -f2-) curl -s -o /tmp/login.json -w 'HTTP %{http_code}\n' -X POST http://127.0.0.1:5173/api/auth/login -H 'Content-Type: application/json' -d "{\"phone\":\"13700001234\",\"password\":\"$PW\"}" python3 -c "import json;d=json.load(open('/tmp/login.json'));print('token 长度:',len(d['token']));print('user:',d['user']['phone'],d['user']['displayName'])" echo; echo "=== .env 权限 ==="; ls -l app-1718/.env echo; echo "=== 监听端口 ==="; ss -tln | grep -E ':80 |:5173|:8080|:3080|:5432' echo; echo "=== 进程 ==="; ps -o pid,ppid,rss,etime,cmd -C nginx,postgres 2>/dev/null | head -8; pgrep -af 'dist/src/main.js' | head -2 echo; echo "=== 平台预览代理事实 ===" echo "PREVIEW_PROXY_PUBLIC_PORT=${PREVIEW_PROXY_PUBLIC_PORT:-16000} / PREVIEW_PROXY_PORT=${PREVIEW_PROXY_PORT:-18000}" curl -s -o /dev/null -w '16000 / -> %{http_code}\n' http://127.0.0.1:16000/ curl -s -o /dev/null -w '18000 / -> %{http_code}\n' http://127.0.0.1:18000/ sudo -n grep -i 'registered_ports' /var/log/tool/agent-tool-host.log | tail -2 echo "容器 PID1: $(cat /proc/1/comm) / cgroup: $(cat /proc/1/cgroup) / 容器运行时: $(which docker podman ctr nerdctl 2>/dev/null || echo none)" } > evidence-1718/entry-evidence.txt 2>&1; cat evidence-1718/entry-evidence.txt __tr_native_ec=$?; pwd -P >| '/var/log/tool/command-execution/21a4973d126abaad3ea2ab4e571bbb64/cwd.txt'; exit "$__tr_native_ec"
+
+=== 平台预览代理事实 ===
+PREVIEW_PROXY_PUBLIC_PORT=16000 / PREVIEW_PROXY_PORT=18000
+16000 / -> 400
+18000 / -> 401
+2026-12-19T21:19:17.586149+08:00  WARN preview_proxy::proxy: Preview auth rejected peer_addr=[::ffff:127.0.0.1]:35022 path=/registered_ports reason=no_cookie_header
+2026-12-19T21:19:43.945279+08:00 ERROR preview_proxy::proxy: [preview-proxy] No valid port found for request: / (default_port: None, registered_ports: [])
+容器 PID1: tini / cgroup: 0::/ / 容器运行时: none
+
+=== 进程（修正：去掉匹配到自身命令行的噪音） ===
+    PID    PPID   RSS     ELAPSED COMMAND
+  11512       1 199764      09:05 /opt/node24/bin/node dist/src/main.js
+    PID    PPID   RSS     ELAPSED COMMAND
+  11588       1  2760       08:45 nginx: master process nginx
+  11632   11588  2840       08:39 nginx: worker process
+  11633   11588  2840       08:39 nginx: worker process
+  11634   11588  2840       08:39 nginx: worker process
+  11635   11588  2840       08:39 nginx: worker process
+  11636   11588  2840       08:39 nginx: worker process
+postgres 主进程:
+    PID    PPID   RSS     ELAPSED COMMAND
+  10963       1 22076       10:00 /usr/lib/postgresql/18/bin/postgres -D /var/lib/postgresql/18/main -c config_file=/etc/postgresql/18/main/postgresql.conf
