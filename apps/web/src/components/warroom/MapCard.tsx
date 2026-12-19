@@ -302,14 +302,21 @@ export function MapCard({
   /** 城市视图里搜到的「其他城市」结果：不静默显示「没有匹配」 */
   const otherCities = useMemo(() => otherCityMatches(allItems, city, search), [allItems, city, search]);
 
-  const flyToCustomer = useCallback((item: MapCustomer) => {
+  /**
+   * 定位某位客户。
+   *
+   * `locate` 用于区分两种入口：
+   * - **搜索**（`locate = false`）：受相机控制权约束 —— 用户接管后只改选中与筛选，不动机位；
+   * - **列表行的定位按钮**（`locate = true`）：这是用户明确指定「去这里看」，永远跟随。
+   */
+  const flyToCustomer = useCallback((item: MapCustomer, locate = false) => {
     setSelectedId(item.pointId);
     /**
      * 搜索定位（1.7.18 口径）：用户手动拖拽/缩放接管相机后，搜索**只改选中与筛选结果**，
      * 不动机位，也不借搜索去切城市 —— 切城市只由用户显式操作（城市选择器 / 复位 / 全城）触发。
      * 这条与「KPI / pipeline / 阶段」同一条规则，见文件顶部相机控制权说明。
      */
-    if (userMovedRef.current) {
+    if (!locate && userMovedRef.current) {
       if (isNarrow) setMobilePanel('map');
       return;
     }
@@ -520,7 +527,7 @@ export function MapCard({
               <button
                 key={it.pointId}
                 type="button"
-                onClick={() => flyToCustomer(it)}
+                onClick={() => flyToCustomer(it, true)}
                 className="warroom-customer-row"
                 aria-pressed={active}
                 style={{
