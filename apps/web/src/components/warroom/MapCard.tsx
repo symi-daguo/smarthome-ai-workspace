@@ -28,7 +28,9 @@ import {
 import { useTheme } from '../../theme/ThemeProvider';
 import { useAuth } from '../../store/AuthContext';
 import { effectivePermissions } from '../../lib/permissions';
+import { hasWebgl2 } from '../../lib/mapCapability';
 import { LocationDialog, type LocationPoint } from './LocationDialog';
+import { Map2D } from './Map2D';
 import type { MapView } from './WarRoomMap';
 
 /**
@@ -218,6 +220,14 @@ export function MapCard({
   const [tileFallback, setTileFallback] = useState(false);
   const effectiveProvider: MapProviderMeta = tileFallback ? providerById('placeholder') : provider;
   const [mobilePanel, setMobilePanel] = useState<'list' | 'map'>('list');
+  /**
+   * WebGL2 能力（1.7.17）：决定走 MapLibre 3D 还是 SVG 2D。
+   *
+   * 先探测再决定渲染哪个组件 —— 3D 组件是 lazy 加载的，
+   * 不支持时**连 chunk 都不会拉**（maplibre-gl 约 1.2MB，拉下来只会换来一条报错）。
+   * 运行期也可能变（用户中途关掉硬件加速），所以留着 setWebgl2 给 3D 侧回退。
+   */
+  const [webgl2, setWebgl2] = useState(() => hasWebgl2());
   const [view, setView] = useState<MapView>(() => viewOf(city, [], false, 0));
   const [fitAll, setFitAll] = useState(false);
   /**
@@ -414,11 +424,11 @@ export function MapCard({
           <Button size="small" onClick={onSaveStoreCity}>建议门店城市：{suggestedCity.name}</Button>
         </Tooltip>
       ) : null}
-      <Tooltip title={reducedMotion ? '系统已开启「减少动态效果」，自动旋转不可用' : '开启后地图缓慢自转（默认关闭）'}>
+      <Tooltip title={!webgl2 ? '2D 地图不支持旋转（需要 WebGL2 才有 3D 视角）' : reducedMotion ? '系统已开启「减少动态效果」，自动旋转不可用' : '开启后地图缓慢自转（默认关闭）'}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: t.colorTextSecondary }}>
           <CompassOutlined />
           自动旋转
-          <Switch size="small" checked={autoRotate} disabled={reducedMotion} onChange={setAutoRotate} />
+          <Switch size="small" checked={webgl2 && autoRotate} disabled={!webgl2 || reducedMotion} onChange={setAutoRotate} />
         </span>
       </Tooltip>
       <Tooltip title="回到当前城市（或全国）视角">
@@ -525,38 +535,55 @@ export function MapCard({
 
   const mapArea = (
     <div style={{ position: 'relative', borderRadius: 12, overflow: 'hidden', border, background: MAP_THEME[mapTheme].ocean }}>
-      <Suspense
-        fallback={(
-          <div className="warroom-map-canvas" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Spin description="正在加载地图…">
-              <div style={{ width: 1, height: 1 }} />
-            </Spin>
-          </div>
-        )}
-      >
-        <WarRoomMap
+      {webgl2 ? (
+        <Suspense
+          fallback={(
+            <div className="warroom-map-canvas" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Spin description="正在加载地图…">
+                <div style={{ width: 1, height: 1 }} />
+              </Spin>
+            </div>
+          )}
+        >
+          <WarRoomMap
+            items={filtered}
+            selectedId={selectedId}
+            onSelect={(it) => setSelectedId(it?.pointId ?? null)}
+            provider={effectiveProvider}
+            mode={city ? 'city' : 'country'}
+            theme={mapTheme}
+            view={view}
+            city={city}
+            trailItems={trailItems}
+            autoRotate={autoRotate}
+            reducedMotion={reducedMotion}
+            onReady={() => setMapError(null)}
+            onError={(msg) => setMapError(msg)}
+            onUnsupported={() => setWebgl2(false)}
+            onTileFallback={() => {
+              setTileFallback(true);
+              // 降级后把本城客户整体框进视野：没有实景瓦片时，逐个街区看没有意义
+              setView((prev) => viewOf(city, items, true, prev.nonce + 1, true));
+            }}
+            pickMode={pickMode}
+            onPick={onMapPick}
+          />
+        </Suspense>
+      ) : (
+        <Map2D
           items={filtered}
           selectedId={selectedId}
           onSelect={(it) => setSelectedId(it?.pointId ?? null)}
-          provider={effectiveProvider}
           mode={city ? 'city' : 'country'}
           theme={mapTheme}
           view={view}
           city={city}
-          trailItems={trailItems}
-          autoRotate={autoRotate}
           reducedMotion={reducedMotion}
           onReady={() => setMapError(null)}
-          onError={(msg) => setMapError(msg)}
-          onTileFallback={() => {
-            setTileFallback(true);
-            // 降级后把本城客户整体框进视野：没有实景瓦片时，逐个街区看没有意义
-            setView((prev) => viewOf(city, items, true, prev.nonce + 1, true));
-          }}
           pickMode={pickMode}
           onPick={onMapPick}
         />
-      </Suspense>
+      )}
       {pickMode ? (
         <div
           style={{
@@ -598,7 +625,11 @@ export function MapCard({
           maxWidth: 'calc(100% - 120px)',
         }}
       >
-        {effectiveProvider.id === 'standard' ? attributionOf(effectiveProvider) : city && !tileFallback ? (
+        {!webgl2 ? (
+          <>
+            2D 示意底图由本机绘制（不加载第三方瓦片）· 全国轮廓 © Natural Earth（公有领域）
+          </>
+        ) : effectiveProvider.id === 'standard' ? attributionOf(effectiveProvider) : city && !tileFallback ? (
           <>
             城市底图 © <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>
             {' · '}数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a>
@@ -774,6 +805,20 @@ export function MapCard({
         />
       ) : null}
 
+      {/*
+        WebGL2 不可用（1.7.17）：不是「地图坏了」，而是「这台机器只能看 2D」。
+        提示条要一次说清三件事：现状（已切 2D）、原因（缺 WebGL2）、怎么拿到 3D（换浏览器/开硬件加速）。
+        不把这条放进 mapError —— 那是真失败，这里是可用降级。
+      */}
+      {!webgl2 ? (
+        <Alert
+          type="info"
+          showIcon
+          title="当前浏览器不支持 WebGL2，已切换 2D 地图"
+          description="3D 建筑需在支持 WebGL2 的 Chrome/Edge 打开硬件加速。2D 地图保留客户标记与名称、点选卡片、搜索、阶段筛选、跨城提示与补坐标，业务操作不受影响。"
+        />
+      ) : null}
+
       {tileFallback ? (
         <Alert
           type="warning"
@@ -896,7 +941,7 @@ export function MapCard({
           {!isNarrow && filtered.length > 0 ? (
             <Text type="secondary" style={{ fontSize: 12 }}>
               本店共 {total} 套房屋，当前显示 {filtered.length} 套 · 点击圆点或列表定位；圈越大代表该处客户越多。
-              {city ? ' 城市视图为 3D 街区，点「全城」可看全部客户。' : ''}
+              {city ? (webgl2 ? ' 城市视图为 3D 街区，点「全城」可看全部客户。' : ' 城市视图为 2D 简化底图，点「全城」可看全部客户。') : ''}
               {stageFilter ? ` 已按「${JOURNEY_LABELS[stageFilter]}」筛选。` : ''}
               {projectsUnlocated > 0 ? ` 另有 ${projectsUnlocated} 个项目未定位。` : ''}
             </Text>

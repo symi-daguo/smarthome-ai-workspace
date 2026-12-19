@@ -11,7 +11,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
 import { stageOf, STAGE_COLORS, type MapCustomer } from '../../lib/customerMap';
 import { CHINA_TEN_DASH_LINE } from '../../data/boundary/tenDashLine';
-import { layoutMapLabels, type MapLabelSpec } from '../../lib/mapLabels';
+import { COUNTRY_LABEL_SPECS, layoutMapLabels, type MapLabelSpec } from '../../lib/mapLabels';
+import { hasWebgl2 } from '../../lib/mapCapability';
 import {
   CHINA_OUTLINE_DATA,
   COUNTRY_BOUNDS,
@@ -68,6 +69,13 @@ interface WarRoomMapProps {
   reducedMotion: boolean;
   onReady: () => void;
   onError: (message: string) => void;
+  /**
+   * 运行期发现 WebGL2 不可用：交给上层切到 2D 地图。
+   *
+   * 不能走 `onError` —— 那会显示「地图渲染失败」，而事实上我们有可用的 2D 降级。
+   * 也不能静默返回空容器 —— 用户会看到一块什么都没有的区域。
+   */
+  onUnsupported?: () => void;
   /**
    * 城市底图不可达（离网 / 内网 / 瓦片源挂了）时回调。
    * 上层收到后切到本地示意底图并提示「暂无地图数据」，而不是留一块白屏。
@@ -238,31 +246,11 @@ function labelElement(text: string, theme: MapTheme, minor = false): HTMLDivElem
 }
 
 /**
- * 国家视图的定位标签。
+ * 国家视图的定位标签规格已移到 `lib/mapLabels.ts`（3D / 2D 降级共用同一份）。
  *
- * 用词按官方口径：台湾省 / 香港特别行政区 / 澳门特别行政区 / 海南省 / 南海诸岛，
- * 不写「地区」「国家」这类模糊措辞。
- *
- * **不再写固定像素偏移**：国尺度上港澳相距不到 5px，写死偏移会把香港标签
- * 整体推到台湾岛上（1.7.13 审查 B1）。这里只给真实经纬度与优先级，
- * 具体摆位由 `lib/mapLabels.ts` 按当前投影算，挤不下时错开并用引线连回原位。
+ * 历史原因记一笔：这份规格原在本文件里，2D 降级（1.7.17）要用同一批标签，
+ * 而从这里 import 会把整个 maplibre-gl 拖进 2D 那条路径 —— 于是搬到 lib。
  */
-const COUNTRY_LABEL_SPECS: MapLabelSpec[] = [
-  { key: 'taiwan', name: '台湾省', lng: 121.0, lat: 23.7, priority: 0 },
-  { key: 'hongkong', name: '香港特别行政区', lng: 114.1694, lat: 22.3193, priority: 1, minor: true },
-  { key: 'macao', name: '澳门特别行政区', lng: 113.5439, lat: 22.1987, priority: 2, minor: true },
-  { key: 'hainan', name: '海南省', lng: 109.8, lat: 19.2, priority: 3 },
-  { key: 'south-sea', name: '南海诸岛', lng: 112.0, lat: 7.6, priority: 4, minor: true },
-  { key: 'beijing', name: '北京', lng: 116.4074, lat: 39.9042, priority: 10 },
-  { key: 'shanghai', name: '上海', lng: 121.4737, lat: 31.2304, priority: 10 },
-  { key: 'guangzhou', name: '广州', lng: 113.2644, lat: 23.1291, priority: 10 },
-  { key: 'chengdu', name: '成都', lng: 104.0665, lat: 30.5723, priority: 10 },
-  { key: 'wuhan', name: '武汉', lng: 114.3054, lat: 30.5931, priority: 10 },
-  { key: 'xian', name: '西安', lng: 108.9398, lat: 34.3416, priority: 10 },
-  { key: 'shenyang', name: '沈阳', lng: 123.4315, lat: 41.8057, priority: 10 },
-  { key: 'urumqi', name: '乌鲁木齐', lng: 87.6168, lat: 43.8256, priority: 10 },
-  { key: 'lhasa', name: '拉萨', lng: 91.1409, lat: 29.6456, priority: 10 },
-];
 
 export function WarRoomMap({
   items,
@@ -278,6 +266,7 @@ export function WarRoomMap({
   reducedMotion,
   onReady,
   onError,
+  onUnsupported,
   onTileFallback,
   pickMode = false,
   onPick,
@@ -288,8 +277,8 @@ export function WarRoomMap({
   const storeMarkerRef = useRef<Marker | null>(null);
   const trailsRef = useRef<Array<{ points: number[][]; phase: number }>>([]);
   const styleReadyRef = useRef(false);
-  const callbacksRef = useRef({ onSelect, onError, onReady, onTileFallback });
-  callbacksRef.current = { onSelect, onError, onReady, onTileFallback };
+  const callbacksRef = useRef({ onSelect, onError, onReady, onTileFallback, onUnsupported });
+  callbacksRef.current = { onSelect, onError, onReady, onTileFallback, onUnsupported };
   const pickRef = useRef({ pickMode: Boolean(pickMode), onPick });
   pickRef.current = { pickMode: Boolean(pickMode), onPick };
   const itemsRef = useRef(items);
@@ -308,6 +297,18 @@ export function WarRoomMap({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
+
+    /**
+     * 构造 MapLibre 之前先确认这台机器真能画 WebGL2（1.7.17）。
+     *
+     * 顺序很重要：`new MapLibreMap()` 在缺 WebGL2 时**同步抛错**，
+     * 而且会顺带往控制台写一条 `WebGL2 is required` —— 那条报错被用户看到就是
+     * 「地图渲染失败」。先探测再构造，这条路径根本不会发生。
+     */
+    if (!hasWebgl2()) {
+      callbacksRef.current.onUnsupported?.();
+      return undefined;
+    }
 
     let map: MapLibreMap;
     try {

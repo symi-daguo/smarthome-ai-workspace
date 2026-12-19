@@ -1,0 +1,445 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { stageOf, type MapCustomer } from '../../lib/customerMap';
+import { JOURNEY_LABELS } from '../../lib/journey';
+import { STAGE_COLORS } from '../../lib/customerMap';
+import { CHINA_OUTLINE } from '../../data/chinaOutline';
+import { CHINA_TEN_DASH_LINE } from '../../data/boundary/tenDashLine';
+import { COUNTRY_LABEL_SPECS, layoutMapLabels, type MapLabelSpec } from '../../lib/mapLabels';
+import {
+  cameraForBounds,
+  clampZoom,
+  panCamera,
+  projectPoint,
+  unitOf,
+  unprojectPoint,
+  worldSizeOf,
+  zoomCameraAt,
+  type MapCamera,
+  type ViewportSize,
+} from '../../lib/mapProjection';
+import {
+  COUNTRY_BOUNDS,
+  MAP_THEME,
+  type MapTheme,
+  type CityPreset,
+  type MapMode,
+} from '../../lib/mapProviders';
+import type { MapView } from './WarRoomMap';
+
+/**
+ * 2D 降级地图（1.7.17）。
+ *
+ * 什么时候走这里：浏览器拿不到 `webgl2` 上下文（远程预览、老机器、关了硬件加速）。
+ * 3D 那条路径会直接抛「WebGL2 is required」，用户看到的是「地图渲染失败」；
+ * 而「看不到 3D 建筑」和「看不到自己的客户」是两件严重程度完全不同的事 ——
+ * 所以这里用 SVG 把**业务信息**全部保留：标记、名称、点选、筛选、搜索、补坐标、390 布局。
+ *
+ * 刻意不做的：3D 建筑挤出、俯仰与旋转、飞线彗星动画。这些依赖真实三维视图，
+ * 在平面画布上模仿只会得到一张看不出所以然的图。提示条会如实说明「已切 2D」。
+ *
+ * 实现上是「自己算投影」：墨卡托投影 + 相机（中心经纬度 + zoom），
+ * 几何数学都在 `lib/mapProjection.ts` 里（纯函数，可单独验算），
+ * 这里只负责画 SVG 与处理指针交互。
+ */
+
+interface Map2DProps {
+  /** 已按城市 / 阶段 / 搜索过滤后的客户 */
+  items: MapCustomer[];
+  selectedId: string | null;
+  onSelect: (item: MapCustomer | null) => void;
+  mode: MapMode;
+  theme: MapTheme;
+  view: MapView;
+  city: CityPreset | null;
+  reducedMotion: boolean;
+  onReady: () => void;
+  /** 「补坐标」选点模式：点地图只回报经纬度 */
+  pickMode?: boolean;
+  onPick?: (point: { longitude: number; latitude: number }) => void;
+}
+
+/** 客户名称估算宽度：中日韩字符按 11px，其余按 6px（不测 DOM，避免每帧 reflow） */
+function labelWidth(name: string): number {
+  let units = 0;
+  for (const ch of name) units += /[\u3400-\u9fff]/.test(ch) ? 1 : 0.55;
+  return units * 11 + 6;
+}
+
+/** MultiPolygon → SVG path（坐标用「单位世界」，再靠外层 transform 缩放） */
+function outlinePath(): string {
+  const parts: string[] = [];
+  for (const feature of CHINA_OUTLINE.features) {
+    for (const polygon of feature.geometry.coordinates) {
+      for (const ring of polygon) {
+        ring.forEach(([lng, lat], i) => {
+          const [x, y] = unitOf(lng, lat);
+          parts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(6)},${y.toFixed(6)}`);
+        });
+        parts.push('Z');
+      }
+    }
+  }
+  return parts.join('');
+}
+
+/** MultiLineString（十段线）→ SVG path */
+function tenDashPath(): string {
+  const parts: string[] = [];
+  for (const line of CHINA_TEN_DASH_LINE.geometry.coordinates) {
+    line.forEach(([lng, lat], i) => {
+      const [x, y] = unitOf(lng, lat);
+      parts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(6)},${y.toFixed(6)}`);
+    });
+  }
+  return parts.join('');
+}
+
+export function Map2D({
+  items,
+  selectedId,
+  onSelect,
+  mode,
+  theme,
+  view,
+  city,
+  reducedMotion,
+  onReady,
+  pickMode = false,
+  onPick,
+}: Map2DProps): React.ReactElement {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState<ViewportSize>({ width: 0, height: 0 });
+  const [camera, setCamera] = useState<MapCamera>({ lng: view.lng, lat: view.lat, zoom: view.zoom });
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
+
+  const colors = MAP_THEME[theme];
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
+
+  // 容器尺寸：投影要按真实像素算，尺寸为 0 时算出来的相机是离谱的
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return undefined;
+    const apply = (): void => {
+      const next = { width: el.clientWidth, height: el.clientHeight };
+      setSize((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // 2D 没有异步样式加载：首帧就是完整可交互状态
+  useEffect(() => {
+    readyRef.current();
+  }, []);
+
+  const fitCountry = useCallback((viewport: ViewportSize) => cameraForBounds(COUNTRY_BOUNDS, viewport, 28, 14), []);
+
+  /**
+   * 视口指令（城市切换 / 搜索 flyTo / KPI 与 pipeline 联动 / 复位）。
+   * 3D 侧走 `flyTo` / `fitBounds`，这里等价地重设相机 —— 交互结果一致，
+   * 只是没有飞行动画（`reducedMotion` 时 3D 本来也是瞬移）。
+   */
+  useEffect(() => {
+    if (size.width === 0 || size.height === 0) return;
+    if (view.bounds) {
+      setCamera(cameraForBounds(view.bounds, size, 28, 14));
+      return;
+    }
+    setCamera({ lng: view.lng, lat: view.lat, zoom: clampZoom(view.zoom) });
+  }, [view.nonce, view.bounds, size.width, size.height]);
+
+  /**
+   * 窗口尺寸变化后重新 fit（与 3D 一致）：固定 zoom 在 2560 宽屏会缩成一小块、
+   * 在 390 会超出画布。只对全国视图做，城市视图的相机是用户自己调过的。
+   */
+  useEffect(() => {
+    if (!city && size.width > 0 && size.height > 0) setCamera(fitCountry(size));
+    // 城市视图切换时也回到城市中心（避免沿用全国视图的 zoom 把城市拉成一团）
+    if (city && size.width > 0 && size.height > 0 && view.bounds === undefined) {
+      setCamera({ lng: view.lng, lat: view.lat, zoom: clampZoom(view.zoom) });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [size.width, size.height]);
+
+  // ---------- 指针交互：拖拽平移 / 滚轮与双击缩放 ----------
+  const dragRef = useRef<{ startX: number; startY: number; from: MapCamera; moved: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>): void => {
+    if (e.button !== 0) return;
+    dragRef.current = { startX: e.clientX, startY: e.clientY, from: cameraRef.current, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>): void => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+    setCamera(panCamera(drag.from, dx, dy));
+  };
+  const endDrag = (e: React.PointerEvent<SVGSVGElement>): void => {
+    if (!dragRef.current) return;
+    suppressClickRef.current = dragRef.current.moved;
+    dragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+  };
+
+  // 滚轮必须用原生监听（passive: false）：React 的 onWheel 是 passive，preventDefault 无效，
+  // 缩放时整页会跟着滚 —— 这是自研 2D 地图最典型的手感 bug。
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return undefined;
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const anchor = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      const delta = -e.deltaY * 0.0022;
+      const viewport = { width: rect.width, height: rect.height };
+      setCamera((prev) => zoomCameraAt(prev, prev.zoom + delta, anchor, viewport));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const zoomBy = (step: number): void => {
+    if (size.width === 0) return;
+    const anchor = { x: size.width / 2, y: size.height / 2 };
+    setCamera((prev) => zoomCameraAt(prev, prev.zoom + step, anchor, size));
+  };
+
+  const onClick = (e: React.MouseEvent<SVGSVGElement>): void => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const point = unprojectPoint(e.clientX - rect.left, e.clientY - rect.top, camera, size);
+    if (pickMode) onPick?.({ longitude: point.lng, latitude: point.lat });
+    else onSelect(null);
+  };
+
+  // ---------- 几何 ----------
+  const outline = useMemo(outlinePath, []);
+  const tenDash = useMemo(tenDashPath, []);
+  const world = worldSizeOf(camera.zoom);
+  const [centerX, centerY] = unitOf(camera.lng, camera.lat);
+  const offsetX = size.width / 2 - centerX * world;
+  const offsetY = size.height / 2 - centerY * world;
+
+  const toScreen = useCallback(
+    (lng: number, lat: number): [number, number] => {
+      const p = projectPoint(lng, lat, camera, size);
+      return [p.x, p.y];
+    },
+    [camera, size],
+  );
+
+  /** 国家视图标签：窄屏只留必显行政区划（与 3D 同一套规则） */
+  const countryLabels = useMemo(() => {
+    if (city || size.width === 0) return [];
+    const specs: MapLabelSpec[] = size.width < 640 ? COUNTRY_LABEL_SPECS.filter((s) => s.priority <= 4) : COUNTRY_LABEL_SPECS;
+    return layoutMapLabels(toScreen, specs, { width: size.width, height: size.height, zoom: camera.zoom });
+  }, [city, size.width, size.height, camera.zoom, toScreen]);
+
+  /** 标记 + 名称：名称只在「不重叠」时显示，避免 390 上糊成一片 */
+  const markers = useMemo(() => {
+    if (size.width === 0) return [];
+    const placedBoxes: Array<{ x: number; y: number; w: number; h: number }> = [];
+    const showNames = items.length <= 14;
+    return items.map((item) => {
+      const [x, y] = toScreen(item.longitude, item.latitude);
+      const visible = x > -40 && x < size.width + 40 && y > -40 && y < size.height + 40;
+      const selected = item.pointId === selectedId;
+      let showLabel = visible && (selected || showNames);
+      if (showLabel && !selected) {
+        const w = labelWidth(item.customerName);
+        const box = { x: x + 10, y: y - 9, w, h: 16 };
+        if (placedBoxes.some((b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h)) {
+          showLabel = false;
+        } else {
+          placedBoxes.push(box);
+        }
+      }
+      return { item, x, y, visible, selected, showLabel };
+    });
+  }, [items, selectedId, size.width, size.height, toScreen]);
+
+  const storeScreen = city ? toScreen(city.lng, city.lat) : null;
+  const cursor = pickMode ? 'crosshair' : dragRef.current ? 'grabbing' : 'grab';
+
+  return (
+    <div
+      ref={wrapRef}
+      className="warroom-map-canvas warroom-map-2d"
+      data-testid="warroom-map-2d"
+      style={{ background: colors.ocean }}
+    >
+      {size.width > 0 ? (
+        <svg
+          width={size.width}
+          height={size.height}
+          role="img"
+          aria-label={`2D 客户地图（${city ? city.name : '全国'}）`}
+          style={{ display: 'block', cursor, touchAction: 'none' }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onClick={onClick}
+          onDoubleClick={() => zoomBy(0.8)}
+        >
+          {/* 城市视图的街网格：只是「这是城市尺度」的视觉提示，不假装是真实路网 */}
+          {city ? (
+            <g stroke={colors.street} strokeWidth={1} shapeRendering="crispEdges">
+              {Array.from({ length: Math.ceil(size.height / 56) + 1 }, (_, i) => (
+                <line key={`h${i}`} x1={0} y1={i * 56} x2={size.width} y2={i * 56} />
+              ))}
+              {Array.from({ length: Math.ceil(size.width / 56) + 1 }, (_, i) => (
+                <line key={`v${i}`} x1={i * 56} y1={0} x2={i * 56} y2={size.height} />
+              ))}
+            </g>
+          ) : null}
+
+          {/* 中国轮廓 + 十段线：单位世界坐标，靠 transform 缩放（只算一次 path） */}
+          {!city ? (
+            <g transform={`translate(${offsetX} ${offsetY}) scale(${world})`}>
+              <path
+                d={outline}
+                fill={colors.land}
+                stroke={colors.landSide}
+                strokeWidth={1}
+                vectorEffect="non-scaling-stroke"
+                fillRule="evenodd"
+              />
+              <path
+                d={tenDash}
+                fill="none"
+                stroke={theme === 'dark' ? '#8A93C9' : '#3F4AB5'}
+                strokeWidth={1.5}
+                strokeOpacity={0.75}
+                vectorEffect="non-scaling-stroke"
+              />
+            </g>
+          ) : null}
+
+          {/* 城市中心 + 门店脉冲（3D 用 DOM 标记，这里用 SVG，同一套视觉语言） */}
+          {storeScreen && city ? (
+            <g>
+              <circle
+                cx={storeScreen[0]}
+                cy={storeScreen[1]}
+                r={26}
+                fill={colors.pulse}
+                className={reducedMotion ? undefined : 'warroom-store-2d-pulse'}
+              />
+              <circle cx={storeScreen[0]} cy={storeScreen[1]} r={6} fill="#3F4AB5" stroke="#FFFFFF" strokeWidth={2} />
+              <title>{`门店位置：${city.name}`}</title>
+            </g>
+          ) : null}
+
+          {/* 国家视图标签（含台湾省 / 香港 / 澳门 / 海南省 / 南海诸岛） */}
+          {countryLabels.map((label) => {
+            const [ax, ay] = toScreen(label.lng, label.lat);
+            const anchorVisible = ax >= 0 && ax <= size.width && ay >= 0 && ay <= size.height;
+            if (!anchorVisible) return null;
+            const [dx, dy] = label.offset;
+            return (
+              <g key={label.key}>
+                {label.leader ? (
+                  <line
+                    x1={ax}
+                    y1={ay}
+                    x2={ax + dx}
+                    y2={ay + dy}
+                    stroke={colors.label}
+                    strokeWidth={0.8}
+                    strokeDasharray="2 2"
+                    strokeOpacity={0.45}
+                  />
+                ) : null}
+                <text
+                  x={ax + dx}
+                  y={ay + dy}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fontSize={label.minor ? 9.5 : 12}
+                  fill={colors.label}
+                  stroke={colors.labelHalo}
+                  strokeWidth={2.4}
+                  paintOrder="stroke"
+                  style={{ userSelect: 'none' }}
+                >
+                  {label.name}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* 客户标记：阶段着色 + 名称 + 键盘可达（点选行为与 3D 完全一致） */}
+          {markers.map(({ item, x, y, visible, selected, showLabel }) => {
+            if (!visible) return null;
+            const stage = stageOf(item);
+            const radius = selected ? 8 : 6;
+            return (
+              <g
+                key={item.pointId}
+                data-point-id={item.pointId}
+                role="button"
+                tabIndex={0}
+                aria-label={`${item.customerName}（${JOURNEY_LABELS[stage]}）`}
+                style={{ cursor: 'pointer' }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (suppressClickRef.current) {
+                    suppressClickRef.current = false;
+                    return;
+                  }
+                  onSelect(item);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  e.preventDefault();
+                  onSelect(item);
+                }}
+              >
+                <title>{`${item.customerName} · ${JOURNEY_LABELS[stage]}`}</title>
+                {selected ? (
+                  <circle cx={x} cy={y} r={14} fill="none" stroke={theme === 'dark' ? '#FFFFFF' : '#121214'} strokeWidth={2} strokeOpacity={0.75} />
+                ) : null}
+                <circle cx={x} cy={y} r={radius} fill={STAGE_COLORS[stage]} stroke={theme === 'dark' ? '#0B0C10' : '#FFFFFF'} strokeWidth={2} />
+                {showLabel ? (
+                  <text
+                    x={x + 10}
+                    y={y + 4}
+                    fontSize={11}
+                    fill={colors.label}
+                    stroke={colors.labelHalo}
+                    strokeWidth={2.4}
+                    paintOrder="stroke"
+                    style={{ userSelect: 'none', pointerEvents: 'none' }}
+                  >
+                    {item.customerName}
+                  </text>
+                ) : null}
+              </g>
+            );
+          })}
+        </svg>
+      ) : null}
+
+      {/* 缩放控件：390 上没有滚轮，必须给按钮 */}
+      <div className="warroom-map-2d-controls">
+        <button type="button" aria-label="放大" onClick={() => zoomBy(0.7)}>＋</button>
+        <button type="button" aria-label="缩小" onClick={() => zoomBy(-0.7)}>－</button>
+      </div>
+      {!city ? (
+        <div className="warroom-map-2d-hint">全国视图 · 可拖动平移、滚轮或按钮缩放</div>
+      ) : null}
+    </div>
+  );
+}

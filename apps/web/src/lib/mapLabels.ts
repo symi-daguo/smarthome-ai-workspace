@@ -47,6 +47,33 @@ export interface LayoutViewport {
   zoom: number;
 }
 
+/**
+ * 国家视图的定位标签（3D 与 2D 降级共用同一份规格）。
+ *
+ * 用词按官方口径：台湾省 / 香港特别行政区 / 澳门特别行政区 / 海南省 / 南海诸岛，
+ * 不写「地区」「国家」这类模糊措辞。
+ *
+ * **不写固定像素偏移**：国尺度上港澳相距不到 5px，写死偏移会把香港标签
+ * 整体推到台湾岛上（1.7.13 审查 B1）。这里只给真实经纬度与优先级，
+ * 具体摆位由本文件的 `layoutMapLabels` 按当前投影算，挤不下时错开并用引线连回原位。
+ */
+export const COUNTRY_LABEL_SPECS: MapLabelSpec[] = [
+  { key: 'taiwan', name: '台湾省', lng: 121.0, lat: 23.7, priority: 0 },
+  { key: 'hongkong', name: '香港特别行政区', lng: 114.1694, lat: 22.3193, priority: 1, minor: true },
+  { key: 'macao', name: '澳门特别行政区', lng: 113.5439, lat: 22.1987, priority: 2, minor: true },
+  { key: 'hainan', name: '海南省', lng: 109.8, lat: 19.2, priority: 3 },
+  { key: 'south-sea', name: '南海诸岛', lng: 112.0, lat: 7.6, priority: 4, minor: true },
+  { key: 'beijing', name: '北京', lng: 116.4074, lat: 39.9042, priority: 10 },
+  { key: 'shanghai', name: '上海', lng: 121.4737, lat: 31.2304, priority: 10 },
+  { key: 'guangzhou', name: '广州', lng: 113.2644, lat: 23.1291, priority: 10 },
+  { key: 'chengdu', name: '成都', lng: 104.0665, lat: 30.5723, priority: 10 },
+  { key: 'wuhan', name: '武汉', lng: 114.3054, lat: 30.5931, priority: 10 },
+  { key: 'xian', name: '西安', lng: 108.9398, lat: 34.3416, priority: 10 },
+  { key: 'shenyang', name: '沈阳', lng: 123.4315, lat: 41.8057, priority: 10 },
+  { key: 'urumqi', name: '乌鲁木齐', lng: 87.6168, lat: 43.8256, priority: 10 },
+  { key: 'lhasa', name: '拉萨', lng: 91.1409, lat: 29.6456, priority: 10 },
+];
+
 /** 与 styles.css 的 `.warroom-city-label` / `--minor` 对齐 */
 const FONT_SIZE = 12;
 const MINOR_FONT_SIZE = 9.5;
