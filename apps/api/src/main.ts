@@ -97,8 +97,16 @@ async function bootstrap(): Promise<void> {
       origin: (origin, cb) => {
         // 无 Origin（curl / 服务端调用 / 同源 GET）不受 CORS 约束
         if (!origin) return cb(null, true);
-        if (corsOrigins.includes(origin)) return cb(null, true);
-        return cb(new Error(`CORS 拒绝来源 ${origin}；如需放行，请把该来源写进 CORS_ORIGIN（逗号分隔）`), false);
+        /**
+         * 不在白名单就**不回 CORS 头**，而不是抛错。
+         *
+         * 抛错会让 cors 中间件把它交给 Nest 的异常层 → 500：
+         *   - 同源 POST 也会带 `Origin`（浏览器规范要求），一旦白名单里没写自己这个来源
+         *     （例如页面在 127.0.0.1 而白名单写的是 localhost），同源登录直接 500 ——
+         *     把一个「策略判定」变成了「服务器故障」，且现场几乎无法归因；
+         *   - 跨源未授权本就不该有响应头，浏览器会拦下，服务端不需要再报一次错。
+         */
+        return cb(null, corsOrigins.includes(origin));
       },
       credentials: true,
     });
