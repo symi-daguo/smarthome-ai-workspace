@@ -53,6 +53,8 @@ interface Map2DProps {
   city: CityPreset | null;
   reducedMotion: boolean;
   onReady: () => void;
+  /** 用户手动平移/缩放（接管相机）：上层据此决定筛选/搜索是否还移动地图 */
+  onUserMove?: () => void;
   /** 「补坐标」选点模式：点地图只回报经纬度 */
   pickMode?: boolean;
   onPick?: (point: { longitude: number; latitude: number }) => void;
@@ -78,6 +80,8 @@ const CITY_FIT_MAX_ZOOM = 14;
 const EDGE_MARGIN = 24;
 /** 折叠标记贴边的内缩量 */
 const EDGE_INSET = 14;
+/** 拖拽判定阈值（像素）：位移超过它才算「拖地图」，否则仍按点击处理 */
+const DRAG_THRESHOLD = 4;
 
 /** MultiPolygon → SVG path（坐标用「单位世界」，再靠外层 transform 缩放） */
 function outlinePath(): string {
@@ -118,10 +122,13 @@ export function Map2D({
   city,
   reducedMotion,
   onReady,
+  onUserMove,
   pickMode = false,
   onPick,
 }: Map2DProps): React.ReactElement {
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const callbacksRef = useRef({ onUserMove });
+  callbacksRef.current = { onUserMove };
   const [size, setSize] = useState<ViewportSize>({ width: 0, height: 0 });
   const [camera, setCamera] = useState<MapCamera>({ lng: view.lng, lat: view.lat, zoom: view.zoom });
   const cameraRef = useRef(camera);
@@ -262,25 +269,55 @@ export function Map2D({
   const dragRef = useRef<{ startX: number; startY: number; from: MapCamera; moved: boolean } | null>(null);
   const suppressClickRef = useRef(false);
 
+  /**
+   * pointerdown 只记录起点，**不在这里 setPointerCapture**。
+   *
+   * 1.7.18 的阻断缺陷（B1）：原来一按下就 `svg.setPointerCapture(pointerId)`，
+   * 指针被重定向到 `<svg>`，随后的 `click` 目标也是 `<svg>` —— 标记 `<g>` 上的
+   * onSelect 永远不执行，反而命中 svg 的 onClick 把选中清空。
+   * 脚本派发 DOM `click`（不经指针）因此能过，真实鼠标却点不开卡片。
+   *
+   * 现在的分工：
+   * - 按下落在标记上 → 根本不启动平移（否则拖动阈值一到就吞掉这次 click）；
+   * - 位移超过阈值、**确认进入拖拽**时才捕获指针（拖到画布外仍能收到 pointermove）；
+   * - pointerup 释放捕获；拖拽后的那次 click 由 `suppressClickRef` 吃掉，不当成「点空白」。
+   */
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>): void => {
     if (e.button !== 0) return;
+    /**
+     * 新的一次交互先把「拖拽后的 click 抑制」清掉。
+     *
+     * 抑制标记只在同一次手势内有效（pointerup 置位 → 紧随其后的 click 消费）。
+     * 如果那次拖拽因为任何原因没派发 click（浏览器差异 / 指针在画布外抬起），
+     * 标记会一直留到下一次点击，把「点标记」当空白吞掉 —— 判据是「本次手势起点」，
+     * 所以在这里清零，而不是指望每次都有 click 来复位。
+     */
+    suppressClickRef.current = false;
+    const target = e.target as Element | null;
+    if (target?.closest?.('[data-point-id]')) return;
     dragRef.current = { startX: e.clientX, startY: e.clientY, from: cameraRef.current, moved: false };
-    e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e: React.PointerEvent<SVGSVGElement>): void => {
     const drag = dragRef.current;
     if (!drag) return;
     const dx = e.clientX - drag.startX;
     const dy = e.clientY - drag.startY;
-    if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+    if (!drag.moved) {
+      if (Math.abs(dx) + Math.abs(dy) <= DRAG_THRESHOLD) return; // 阈值内仍可能是「点击」
+      drag.moved = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
     setCamera(panCamera(drag.from, dx, dy));
   };
   const endDrag = (e: React.PointerEvent<SVGSVGElement>): void => {
-    if (!dragRef.current) return;
-    suppressClickRef.current = dragRef.current.moved;
-    if (dragRef.current.moved) userMovedRef.current = true; // 手动平移：之后筛选不再抢镜头
+    const drag = dragRef.current;
+    if (!drag) return;
     dragRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (!drag.moved) return; // 没位移 = 一次普通点击，交给 click 处理
+    userMovedRef.current = true; // 手动平移：接管相机
+    callbacksRef.current.onUserMove?.();
+    suppressClickRef.current = true; // 拖拽后浏览器补发的 click 不能当作「点空白」关卡片
   };
 
   // 滚轮必须用原生监听（passive: false）：React 的 onWheel 是 passive，preventDefault 无效，
@@ -290,7 +327,8 @@ export function Map2D({
     if (!el) return undefined;
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault();
-      userMovedRef.current = true; // 手动缩放：之后筛选不再抢镜头
+      userMovedRef.current = true; // 手动缩放：接管相机
+      callbacksRef.current.onUserMove?.();
       const rect = el.getBoundingClientRect();
       const anchor = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       const delta = -e.deltaY * 0.0022;
@@ -303,7 +341,8 @@ export function Map2D({
 
   const zoomBy = (step: number): void => {
     if (size.width === 0) return;
-    userMovedRef.current = true; // 手动缩放：之后筛选不再抢镜头
+    userMovedRef.current = true; // 手动缩放：接管相机
+    callbacksRef.current.onUserMove?.();
     const anchor = { x: size.width / 2, y: size.height / 2 };
     setCamera((prev) => zoomCameraAt(prev, prev.zoom + step, anchor, size));
   };
@@ -518,6 +557,11 @@ export function Map2D({
                 }}
               >
                 <title>{`${item.customerName} · ${JOURNEY_LABELS[stage]}${edge ? '（在视野外，已折叠到边缘）' : ''}`}</title>
+                {/*
+                  透明扩大命中区：圆点只有 6px，真实鼠标/手指很难精确点中；
+                  它同时让「按下点在这块区域」也走标记分支（不启动平移，click 不被吞）。
+                */}
+                <circle cx={x} cy={y} r={selected ? 16 : 13} fill="transparent" />
                 {selected ? (
                   <circle cx={x} cy={y} r={14} fill="none" stroke={theme === 'dark' ? '#FFFFFF' : '#121214'} strokeWidth={2} strokeOpacity={0.75} />
                 ) : null}

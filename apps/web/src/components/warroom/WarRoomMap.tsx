@@ -77,6 +77,13 @@ interface WarRoomMapProps {
    */
   onUnsupported?: () => void;
   /**
+   * 用户手动平移/缩放/旋转（接管相机）。1.7.18 起与 2D 降级同一口径：
+   * 上层据此决定「筛选与搜索是否还移动地图」。
+   * 只认 `originalEvent` 存在的事件 —— MapLibre 的程序化 flyTo 也会发 dragstart/zoomstart，
+   * 把它们当成「用户接管」会让相机永远停在第一次筛选的位置。
+   */
+  onUserMove?: () => void;
+  /**
    * 城市底图不可达（离网 / 内网 / 瓦片源挂了）时回调。
    * 上层收到后切到本地示意底图并提示「暂无地图数据」，而不是留一块白屏。
    */
@@ -267,6 +274,7 @@ export function WarRoomMap({
   onReady,
   onError,
   onUnsupported,
+  onUserMove,
   onTileFallback,
   pickMode = false,
   onPick,
@@ -277,8 +285,8 @@ export function WarRoomMap({
   const storeMarkerRef = useRef<Marker | null>(null);
   const trailsRef = useRef<Array<{ points: number[][]; phase: number }>>([]);
   const styleReadyRef = useRef(false);
-  const callbacksRef = useRef({ onSelect, onError, onReady, onTileFallback, onUnsupported });
-  callbacksRef.current = { onSelect, onError, onReady, onTileFallback, onUnsupported };
+  const callbacksRef = useRef({ onSelect, onError, onReady, onTileFallback, onUnsupported, onUserMove });
+  callbacksRef.current = { onSelect, onError, onReady, onTileFallback, onUnsupported, onUserMove };
   const pickRef = useRef({ pickMode: Boolean(pickMode), onPick });
   pickRef.current = { pickMode: Boolean(pickMode), onPick };
   const itemsRef = useRef(items);
@@ -340,6 +348,15 @@ export function WarRoomMap({
       callbacksRef.current.onReady();
     };
     map.on('style.load', onStyleLoad);
+
+    // 用户接管相机（1.7.18）：只认带 originalEvent 的事件，程序化 flyTo 不算
+    const notifyUserMove = (event: { originalEvent?: unknown }): void => {
+      if (event?.originalEvent) callbacksRef.current.onUserMove?.();
+    };
+    map.on('dragstart', notifyUserMove);
+    map.on('zoomstart', notifyUserMove);
+    map.on('rotatestart', notifyUserMove);
+    map.on('pitchstart', notifyUserMove);
 
     map.on('error', (event) => {
       const message = (event as unknown as { error?: { message?: string } }).error?.message;

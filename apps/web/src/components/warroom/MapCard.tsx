@@ -228,6 +228,20 @@ export function MapCard({
    * 运行期也可能变（用户中途关掉硬件加速），所以留着 setWebgl2 给 3D 侧回退。
    */
   const [webgl2, setWebgl2] = useState(() => hasWebgl2());
+  /**
+   * 相机控制权（1.7.18，3D 与 2D 同一口径）。
+   *
+   * - 切城市 / 复位 / 全城 / 补坐标选点：**始终**跟随，并把标记清零；
+   * - KPI / pipeline / 阶段 / 搜索：只在**未接管**时跟随；接管后只改筛选结果，不动机位；
+   * - 点标记、点折叠标记：不算接管，也不动机位。
+   *
+   * 3D 由 MapLibre 的 dragstart/zoomstart（带 originalEvent）上报，2D 由组件内部上报，
+   * 两边都落到这一个 ref，所以文档里只写一条规则。
+   */
+  const userMovedRef = useRef(false);
+  const markUserMove = useCallback(() => {
+    userMovedRef.current = true;
+  }, []);
   const [view, setView] = useState<MapView>(() => viewOf(city, [], false, 0));
   const [fitAll, setFitAll] = useState(false);
   /**
@@ -270,6 +284,7 @@ export function MapCard({
     setFitAll(false);
     // 换了城市，「附近没有预设城市」的提示就不再成立
     setFocusHint(null);
+    userMovedRef.current = false; // 切城市是显式导航：交还相机控制权
     const focus = pendingFocusRef.current;
     pendingFocusRef.current = null;
     setView((prev) => (
@@ -289,6 +304,15 @@ export function MapCard({
 
   const flyToCustomer = useCallback((item: MapCustomer) => {
     setSelectedId(item.pointId);
+    /**
+     * 搜索定位（1.7.18 口径）：用户手动拖拽/缩放接管相机后，搜索**只改选中与筛选结果**，
+     * 不动机位，也不借搜索去切城市 —— 切城市只由用户显式操作（城市选择器 / 复位 / 全城）触发。
+     * 这条与「KPI / pipeline / 阶段」同一条规则，见文件顶部相机控制权说明。
+     */
+    if (userMovedRef.current) {
+      if (isNarrow) setMobilePanel('map');
+      return;
+    }
     if (!city) {
       const target = cityOfPoint(item.longitude, item.latitude);
       setFocusHint(null);
@@ -332,6 +356,7 @@ export function MapCard({
   }, [filtered, flyToCustomer, otherCities, city, isNarrow]);
 
   const resetView = useCallback(() => {
+    userMovedRef.current = false; // 复位是显式导航
     setView((prev) => viewOf(city, items, true, prev.nonce + 1, fitAll));
   }, [city, items, fitAll]);
 
@@ -348,20 +373,21 @@ export function MapCard({
 
   const showAll = useCallback(() => {
     setFitAll(true);
+    userMovedRef.current = false; // 全城是显式导航
     setView((prev) => viewOf(city, items, true, prev.nonce + 1, true));
   }, [city, items]);
 
   /**
-   * KPI 卡与 pipeline 点击后的联动（1.7.16）。
+   * KPI 卡与 pipeline 点击后的联动（1.7.16；1.7.18 起受相机控制权约束）。
    *
-   * 只筛列表不移动地图，会出现「列表 3 条、地图还停在全城」的割裂；
-   * 所以每次阶段筛选变化都把匹配点整体框进视野（城市视图按本城点，全国视图按全国点）。
-   * 取消筛选时回到当前视图的基准（城市重心 / 全国全图），不是留在上一批点上。
+   * 未接管时把匹配点整体框进视野；**用户拖拽/缩放接管后只改筛选结果，不动机位**
+   * —— 否则「我刚拖到的那个街角」会在点一次阶段后被夺走。
    */
   const stageRef = useRef<JourneyStageKey | null>(stageFilter);
   useEffect(() => {
     if (stageRef.current === stageFilter) return;
     stageRef.current = stageFilter;
+    if (userMovedRef.current) return; // 已接管：只筛结果，不动相机
     if (!stageFilter) {
       setView((prev) => viewOf(city, itemsRef.current, true, prev.nonce + 1, fitAll));
       return;
@@ -380,10 +406,15 @@ export function MapCard({
     }));
   }, [stageFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // KPI「在跟客户」：清掉阶段筛选并把本视图的全部客户框进来
+  /**
+   * KPI「在跟客户」：清掉阶段筛选；相机口径与 pipeline / 搜索一致 ——
+   * 用户已接管时只改筛选结果，不动机位（否则等于绕过规则把镜头夺走）。
+   */
   useEffect(() => {
     if (focusAllNonce <= 0) return;
-    showAll();
+    setFitAll(true);
+    if (userMovedRef.current) return;
+    setView((prev) => viewOf(city, itemsRef.current, true, prev.nonce + 1, true));
   }, [focusAllNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const trailItems = useMemo(
@@ -560,9 +591,11 @@ export function MapCard({
             onReady={() => setMapError(null)}
             onError={(msg) => setMapError(msg)}
             onUnsupported={() => setWebgl2(false)}
+            onUserMove={markUserMove}
             onTileFallback={() => {
               setTileFallback(true);
               // 降级后把本城客户整体框进视野：没有实景瓦片时，逐个街区看没有意义
+              userMovedRef.current = false; // 系统级重新适配，不算用户接管
               setView((prev) => viewOf(city, items, true, prev.nonce + 1, true));
             }}
             pickMode={pickMode}
@@ -580,6 +613,7 @@ export function MapCard({
           city={city}
           reducedMotion={reducedMotion}
           onReady={() => setMapError(null)}
+          onUserMove={markUserMove}
           pickMode={pickMode}
           onPick={onMapPick}
         />
