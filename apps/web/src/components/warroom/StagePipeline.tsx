@@ -12,6 +12,8 @@ interface StagePipelineProps {
   onSelect: (stage: JourneyStageKey | null) => void;
   /** 地图数据里还没定位的房屋数：pipeline 只统计已定位的，必须说明口径 */
   unlocated: number;
+  /** 当前地图范围（城市名；null = 全国视图）：KPI 与 pipeline 同口径要写明 */
+  cityName: string | null;
 }
 
 /**
@@ -21,7 +23,7 @@ interface StagePipelineProps {
  * 数量是「当前已定位客户」按阶段归组的结果，点一段就筛选地图与列表，
  * 再点同一段取消筛选。未定位的房屋不进分布，卡片右下写明，避免数字对不上。
  */
-export function StagePipeline({ counts, active, onSelect, unlocated }: StagePipelineProps): ReactNode {
+export function StagePipeline({ counts, active, onSelect, unlocated, cityName }: StagePipelineProps): ReactNode {
   const { token } = useToken();
   return (
     <section
@@ -36,8 +38,9 @@ export function StagePipeline({ counts, active, onSelect, unlocated }: StagePipe
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
         <Text strong style={{ fontSize: 14 }}>交付 pipeline</Text>
         <Text type="secondary" style={{ fontSize: 12 }}>
-          按阶段看客户分布 · 点一段筛选地图{unlocated > 0 ? `（另有 ${unlocated} 套未定位，未计入）` : ''}
-          {active ? ' · 顶部 KPI 仍是全店口径，不随阶段筛选变化' : ''}
+          按阶段看{cityName ? ` ${cityName} ` : '全国'}的点位分布 · 点一段筛选地图并飞到匹配范围
+          {unlocated > 0 ? `（另有 ${unlocated} 套未定位，未计入）` : ''}
+          {active ? ' · 顶部 KPI 的「交付中」与这里同口径' : ''}
         </Text>
       </div>
       <div className="warroom-pipeline" role="list">
@@ -61,7 +64,7 @@ export function StagePipeline({ counts, active, onSelect, unlocated }: StagePipe
               <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                 <Text strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{JOURNEY_LABELS[stage]}</Text>
                 <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-                  {counts[stage]} 位
+                  {counts[stage]} 个
                 </Text>
               </span>
             </button>

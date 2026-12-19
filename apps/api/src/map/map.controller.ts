@@ -10,9 +10,11 @@ import { MapService } from './map.service.js';
 import {
   mapCustomersQuerySchema,
   mapImportSchema,
+  setCitySchema,
   setLocationSchema,
   type MapCustomersQueryDto,
   type MapImportDto,
+  type SetCityDto,
   type SetLocationDto,
 } from './map.schemas.js';
 
@@ -72,5 +74,57 @@ export class MapController {
     @Body(new ZodValidationPipe(mapImportSchema)) dto: MapImportDto,
   ) {
     return this.map.importLocations(user.activeTenantId as string, dto.rows);
+  }
+
+  /**
+   * 门店城市（1.7.16）：租户档案上的地图默认视口。
+   *
+   * 与房屋/项目坐标同一个权限口径（读 order:read、写 order:write），
+   * 不再只是一个浏览器本地设置 —— 换设备、重新登录、重启 API 后都还在。
+   */
+  @RequirePermissions('order:read')
+  @Get('map/city')
+  getCity(@CurrentUser() user: AuthProfile & { activeTenantId?: string }) {
+    return this.map.getCity(user.activeTenantId as string);
+  }
+
+  @RequirePermissions('order:write')
+  @Put('map/city')
+  setCity(
+    @CurrentUser() user: AuthProfile & { activeTenantId?: string },
+    @Body(new ZodValidationPipe(setCitySchema)) dto: SetCityDto,
+  ) {
+    return this.map.setCity(user.activeTenantId as string, dto);
+  }
+
+  /** 清空门店城市：地图回到全国视图（含台湾省），不是把视口留在上一座城市 */
+  @RequirePermissions('order:write')
+  @Delete('map/city')
+  clearCity(@CurrentUser() user: AuthProfile & { activeTenantId?: string }) {
+    return this.map.clearCity(user.activeTenantId as string);
+  }
+
+  /**
+   * 无房屋项目的项目级坐标（1.7.16）。
+   *
+   * 挂了房屋的项目走上面的房屋坐标接口；这里写挂了房屋的项目返回 400 PROJECT_HAS_HOUSE。
+   */
+  @RequirePermissions('order:write')
+  @Put('projects/:projectId/location')
+  setProjectLocation(
+    @CurrentUser() user: AuthProfile & { activeTenantId?: string },
+    @Param('projectId') projectId: string,
+    @Body(new ZodValidationPipe(setLocationSchema)) dto: SetLocationDto,
+  ) {
+    return this.map.setProjectLocation(user.activeTenantId as string, projectId, dto);
+  }
+
+  @RequirePermissions('order:write')
+  @Delete('projects/:projectId/location')
+  clearProjectLocation(
+    @CurrentUser() user: AuthProfile & { activeTenantId?: string },
+    @Param('projectId') projectId: string,
+  ) {
+    return this.map.clearProjectLocation(user.activeTenantId as string, projectId);
   }
 }

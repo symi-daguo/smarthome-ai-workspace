@@ -33,10 +33,13 @@ const DEMO_ROWS: Array<[string, string, string, string, string, number, number, 
 const items: MapCustomersResponse['items'] = DEMO_ROWS.map((row, index) => {
   const [name, community, address, project, stage, longitude, latitude, nextAction, tail] = row;
   return {
+    pointId: `house:demo-house-${index + 1}`,
+    source: 'house',
     customerId: `demo-customer-${index + 1}`,
     customerName: name,
     phone: `138000000${tail}`,
     houseId: `demo-house-${index + 1}`,
+    houseName: index % 3 === 0 ? '自住' : '',
     community,
     address,
     longitude,
@@ -49,9 +52,53 @@ const items: MapCustomersResponse['items'] = DEMO_ROWS.map((row, index) => {
   };
 });
 
+/** 两条无房屋项目的项目级点：用来演示「项目级坐标」与房屋点在同一个地图上 */
+const projectItems: MapCustomersResponse['projectItems'] = [
+  {
+    pointId: 'project:demo-project-extra-1',
+    source: 'project',
+    customerId: 'demo-customer-extra-1',
+    customerName: '许文',
+    phone: '13800000021',
+    houseId: null,
+    houseName: '',
+    community: '云栖小镇',
+    address: '',
+    longitude: 120.0881,
+    latitude: 30.1327,
+    projectId: 'demo-project-extra-1',
+    projectName: '云栖办公区智能改造',
+    stageCode: 'design',
+    stageName: null,
+    nextAction: '确认办公区网络与门禁点位',
+  },
+  {
+    pointId: 'project:demo-project-extra-2',
+    source: 'project',
+    customerId: 'demo-customer-extra-2',
+    customerName: '范晨',
+    phone: '13800000022',
+    houseId: null,
+    houseName: '',
+    community: '青山湖科技城',
+    address: '',
+    longitude: 119.8224,
+    latitude: 30.2458,
+    projectId: 'demo-project-extra-2',
+    projectName: '青山湖样板间',
+    stageCode: 'visit',
+    stageName: null,
+    nextAction: '约客户到样板间体验',
+  },
+];
+
 export const DEMO_MAP_CUSTOMERS: MapCustomersResponse = {
   items,
+  projectItems,
   located: items.length,
   unlocated: 6,
   total: items.length + 6,
+  projectsTotal: items.length + projectItems.length + 4,
+  projectsLocated: items.length + projectItems.length,
+  projectsUnlocated: 4,
 };

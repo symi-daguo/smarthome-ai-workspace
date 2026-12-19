@@ -24,7 +24,7 @@
  *
  * 退出码：0 全过 / 1 有断言失败。
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -57,6 +57,24 @@ const fakeDocker = join(binDir, 'docker');
 writeFileSync(fakeDocker, `#!/usr/bin/env bash\nexec "${process.execPath}" "${join(here, 'fake-docker.mjs')}" "$@"\n`);
 chmodSync(fakeDocker, 0o755);
 
+/**
+ * 继承环境里与「模式判定」相关的一切变量都要剥掉。
+ *
+ * **这是 CI 必红的根因**：两个脚本的模式判定是
+ * `DB_MODE="${BACKUP_DB_MODE:-auto}"` → auto 时「有 DATABASE_URL 就 host」。
+ * 本机没有 DATABASE_URL，auto 落到 docker、假 docker 全部生效；
+ * 而 CI 的口径里 DATABASE_URL 一定存在（服务容器），auto 就落到 host ——
+ * 于是用例拿着假 dump 去喂**真实的 pg_restore**、去连**真实数据库**，
+ * 9 个 docker 用例整批失败（实测 20/57）。
+ *
+ * 用例必须自己声明模式，不能靠「环境里恰好没设什么」这种巧合：
+ * 默认显式 `BACKUP_DB_MODE=docker`（个别用例用 env 参数覆盖成 host）。
+ */
+const INHERITED_ENV = { ...process.env };
+for (const key of ['DATABASE_URL', 'PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'PGOPTIONS', 'PGSSLMODE']) {
+  delete INHERITED_ENV[key];
+}
+
 /** 跑一次脚本，把 docker 调用记进 log，返回 { code, log, raw } */
 function runScript(script, args, env = {}) {
   const log = join(tmp, `docker-${Math.random().toString(36).slice(2)}.log`);
@@ -66,8 +84,9 @@ function runScript(script, args, env = {}) {
       cwd: repoRoot,
       encoding: 'utf8',
       env: {
-        ...process.env,
-        PATH: `${binDir}:${process.env.PATH ?? ''}`,
+        ...INHERITED_ENV,
+        BACKUP_DB_MODE: 'docker',
+        PATH: `${binDir}:${INHERITED_ENV.PATH ?? ''}`,
         FAKE_DOCKER_LOG: log,
         ...env,
       },
@@ -251,6 +270,37 @@ writeManifest();
   );
 }
 
+// ------------------------------------------- 6.5 迁移条数对账（schema 是否与快照同一版本）
+{
+  writeManifest();
+  const r = runScript('restore-full.sh', [srcDir, '--yes'], { FAKE_MIGRATIONS: '39' });
+  check(
+    '迁移条数不符时明确报错并非零退出',
+    r.code !== 0 && /迁移条数不符：清单记录 40 条，恢复后库内 39 条/.test(r.raw),
+    `退出码 ${r.code}\n${r.raw.slice(-400)}`,
+  );
+
+  // 旧版清单（没有 migrations 字段）：必须明确说「跳过」，不能假装校验过
+  writeFileSync(
+    join(srcDir, 'manifest.json'),
+    JSON.stringify({
+      schemaVersion: 1,
+      database: { tables: 3, rows: FIXTURE_ROWS },
+      pieces: {
+        db: { file: 'db.dump', sha256: sha(join(srcDir, 'db.dump')) },
+        uploads: { file: 'uploads.tar.gz', sha256: sha(join(srcDir, 'uploads.tar.gz')) },
+      },
+    }),
+  );
+  const legacy = runScript('restore-full.sh', [srcDir, '--yes']);
+  check(
+    '旧版清单没有迁移条数时明确跳过（不假装校验过）',
+    legacy.code === 0 && /跳过 _prisma_migrations 条数比对/.test(legacy.raw),
+    `退出码 ${legacy.code}\n${legacy.raw.slice(-400)}`,
+  );
+  writeManifest();
+}
+
 // ---------------------------------------------------------------- 7. 全量备份：manifest 字段 + 原子落盘
 const backupDir = join(tmp, 'hostbackups');
 mkdirSync(backupDir, { recursive: true });
@@ -423,6 +473,36 @@ esac`);
     `退出码 ${r.code}\n${r.raw}`,
   );
   check('校验不过时没有真的执行 pg_restore', !realRestore(r.log), JSON.stringify(realRestore(r.log) ?? []));
+}
+
+// ------------------------------------------- 12. CI 口径自证：DATABASE_URL 存在时也不能变 host
+{
+  writeManifest();
+  // 显式把 DATABASE_URL 塞进来（模拟 CI 的服务容器），并**不传**模式 —— 用例默认值必须仍然赢
+  const r = runScript('restore-full.sh', [srcDir, '--yes'], {
+    DATABASE_URL: 'postgresql://smarthome@127.0.0.1:5432/smarthome?schema=public',
+  });
+  check(
+    'DATABASE_URL 存在时仍按 docker 跑（不拿真实 pg_restore 读假 dump）',
+    r.code === 0 && Boolean(realRestore(r.log)),
+    `退出码 ${r.code}；docker 调用 ${r.log.length} 条\n${r.raw.slice(-400)}`,
+  );
+
+  // 真自证：把自己整套再跑一遍，父进程环境里带着 DATABASE_URL —— CI 口径下必须同样全过
+  if (!process.env.BACKUP_SCRIPTS_SELF_RUN) {
+    const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      timeout: 300_000,
+      env: { ...process.env, DATABASE_URL: 'postgresql://smarthome@127.0.0.1:5432/smarthome?schema=public', BACKUP_SCRIPTS_SELF_RUN: '1' },
+    });
+    const tail = `${child.stdout ?? ''}${child.stderr ?? ''}`.trim().split('\n').slice(-3).join(' | ');
+    check(
+      'CI 口径自证：DATABASE_URL 存在时整套用例仍全部通过',
+      child.status === 0 && /失败 0 项/.test(child.stdout ?? ''),
+      `退出码 ${child.status}；${tail}`,
+    );
+  }
 }
 
 /** 备份目录里按时间戳命名，找到其中一份 manifest.json */

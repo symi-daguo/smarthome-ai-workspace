@@ -11,6 +11,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { useNavigate } from 'react-router-dom';
 import { JOURNEY_LABELS, JOURNEY_STAGES, journeyIndex, type JourneyStageKey } from '../../lib/journey';
 import { nextStepOf, searchCustomers, STAGE_COLORS, stageOf, type MapCustomer } from '../../lib/customerMap';
+import { boundsOfPoints, boundsToLngLat, otherCityMatches } from '../../lib/mapFocus';
 import {
   CITY_PRESETS,
   CITY_VIEW,
@@ -62,6 +63,14 @@ interface MapCardProps {
   onStageFilter: (stage: JourneyStageKey | null) => void;
   provider: MapProviderMeta;
   providerFallback: string | null;
+  /** 门店城市正在保存（服务端持久化） */
+  citySaving: boolean;
+  /** 城市读取/保存失败的原因：读失败时按缓存显示，写失败已退回原值 */
+  cityError: string | null;
+  /** 未定位项目数（项目口径，与房屋 unlocated 分开） */
+  projectsUnlocated: number;
+  /** 外部要求把地图复位到「全部客户」的触发器（KPI 在跟客户） */
+  focusAllNonce: number;
   /** 全部已定位的房屋（不受城市 / 阶段 / 搜索筛选影响）；「补坐标」用它判断预填 */
   allItems: MapCustomer[];
   /** 坐标保存后回调：上层重新拉 `/api/map/customers`，标记立即更新 */
@@ -98,18 +107,13 @@ function boundsOf(city: CityPreset, items: MapCustomer[]): [[number, number], [n
   return [[minLng - padLng, minLat - padLat], [maxLng + padLng, maxLat + padLat]];
 }
 
-function centroidOf(city: CityPreset, items: MapCustomer[]): [number, number] {
-  if (items.length === 0) return [city.lng, city.lat];
-  const lng = items.reduce((sum, it) => sum + it.longitude, 0) / items.length;
-  const lat = items.reduce((sum, it) => sum + it.latitude, 0) / items.length;
-  return [lng, lat];
-}
-
 /**
  * 城市视图。
  *
- * 默认落在客户重心的 3D 街区视图（z14）：低一档就没有建筑挤出，3D 只剩一个平面。
- * 想看全城用工具条上的「全城」按钮 —— 那时只显示聚合圈，不假装有 3D 建筑。
+ * 进城市时落在**门店城市中心**的 3D 街区视图（z15 左右、pitch 52）：
+ * 这是「同一租户换设备 / 重新登录后地图仍以该城市为中心」的口径，
+ * 不因为客户分布偏向城西就把中心挪走（那样两台设备看到的中心还不一样）。
+ * 想看全部客户点「全城」（只显示聚合，不假装有 3D 建筑）。
  */
 function viewOf(city: CityPreset | null, items: MapCustomer[], animate: boolean, nonce: number, fitAll = false): MapView {
   if (!city) {
@@ -137,9 +141,7 @@ function viewOf(city: CityPreset | null, items: MapCustomer[], animate: boolean,
       bounds: boundsOf(city, items),
     };
   }
-  const [lng, lat] = centroidOf(city, items);
-  // 3D 建筑（OpenFreeMap liberty）从 z14 起才有挤出；z15 左右单体建筑才看得清
-  return { lng, lat, zoom: 15.1, pitch: CITY_VIEW.pitch, bearing: CITY_VIEW.bearing, animate, nonce };
+  return { lng: city.lng, lat: city.lat, zoom: 15.1, pitch: CITY_VIEW.pitch, bearing: CITY_VIEW.bearing, animate, nonce };
 }
 
 /** 8 段进度：小方块，当前段高亮；不用第二套图表库 */
@@ -191,6 +193,10 @@ export function MapCard({
   onStageFilter,
   provider,
   providerFallback,
+  citySaving,
+  cityError,
+  projectsUnlocated,
+  focusAllNonce,
   allItems,
   onLocationsChanged,
 }: MapCardProps): ReactNode {
@@ -220,9 +226,11 @@ export function MapCard({
    * 弹窗不销毁，已选的客户与房屋不会丢。
    */
   const [locOpen, setLocOpen] = useState(false);
+  const [locTarget, setLocTarget] = useState<'house' | 'project'>('house');
   const [pickMode, setPickMode] = useState(false);
   const [picked, setPicked] = useState<LocationPoint | null>(null);
-  const openLocation = useCallback(() => {
+  const openLocation = useCallback((target: 'house' | 'project' = 'house') => {
+    setLocTarget(target);
     setPicked(null);
     setLocOpen(true);
   }, []);
@@ -265,10 +273,12 @@ export function MapCard({
   }, [cityKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filtered = useMemo(() => searchCustomers(items, search), [items, search]);
-  const selected = useMemo(() => filtered.find((it) => it.houseId === selectedId) ?? null, [filtered, selectedId]);
+  const selected = useMemo(() => filtered.find((it) => it.pointId === selectedId) ?? null, [filtered, selectedId]);
+  /** 城市视图里搜到的「其他城市」结果：不静默显示「没有匹配」 */
+  const otherCities = useMemo(() => otherCityMatches(allItems, city, search), [allItems, city, search]);
 
   const flyToCustomer = useCallback((item: MapCustomer) => {
-    setSelectedId(item.houseId);
+    setSelectedId(item.pointId);
     if (!city) {
       const target = cityOfPoint(item.longitude, item.latitude);
       setFocusHint(null);
@@ -296,10 +306,20 @@ export function MapCard({
   }, [city, isNarrow, onCityChange]);
 
   const onSubmitSearch = useCallback(() => {
-    if (filtered.length === 0) return;
+    if (filtered.length === 0) {
+      /**
+       * 本城没命中但其他城市有：**不自动切城市**。
+       *
+       * 自动切会让人莫名「城市怎么变了」；改为保留当前城市并显示
+       * 「在其他城市还有 N 位」的提示与切换按钮（见下方 Alert），
+       * 由用户决定要不要切过去。搜索本身仍然不是静默无结果。
+       */
+      if (isNarrow && city && otherCities.length > 0) setMobilePanel('list');
+      return;
+    }
     // 多个命中时定位第一个，其余留在下方列表里，不静默丢掉搜索结果
     flyToCustomer(filtered[0]);
-  }, [filtered, flyToCustomer]);
+  }, [filtered, flyToCustomer, otherCities, city, isNarrow]);
 
   const resetView = useCallback(() => {
     setView((prev) => viewOf(city, items, true, prev.nonce + 1, fitAll));
@@ -320,6 +340,41 @@ export function MapCard({
     setFitAll(true);
     setView((prev) => viewOf(city, items, true, prev.nonce + 1, true));
   }, [city, items]);
+
+  /**
+   * KPI 卡与 pipeline 点击后的联动（1.7.16）。
+   *
+   * 只筛列表不移动地图，会出现「列表 3 条、地图还停在全城」的割裂；
+   * 所以每次阶段筛选变化都把匹配点整体框进视野（城市视图按本城点，全国视图按全国点）。
+   * 取消筛选时回到当前视图的基准（城市重心 / 全国全图），不是留在上一批点上。
+   */
+  const stageRef = useRef<JourneyStageKey | null>(stageFilter);
+  useEffect(() => {
+    if (stageRef.current === stageFilter) return;
+    stageRef.current = stageFilter;
+    if (!stageFilter) {
+      setView((prev) => viewOf(city, itemsRef.current, true, prev.nonce + 1, fitAll));
+      return;
+    }
+    const range = boundsOfPoints(filtered);
+    if (!range) return;
+    setView((prev) => ({
+      lng: (range.minLng + range.maxLng) / 2,
+      lat: (range.minLat + range.maxLat) / 2,
+      zoom: city ? CITY_VIEW.zoom : COUNTRY_VIEW.zoom,
+      pitch: city ? CITY_VIEW.pitch : COUNTRY_VIEW.pitch,
+      bearing: city ? CITY_VIEW.bearing : COUNTRY_VIEW.bearing,
+      animate: true,
+      nonce: prev.nonce + 1,
+      bounds: boundsToLngLat(range),
+    }));
+  }, [stageFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // KPI「在跟客户」：清掉阶段筛选并把本视图的全部客户框进来
+  useEffect(() => {
+    if (focusAllNonce <= 0) return;
+    showAll();
+  }, [focusAllNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const trailItems = useMemo(
     () => filtered.filter((it) => it.nextAction && it.nextAction.trim()).slice(0, 6),
@@ -371,7 +426,7 @@ export function MapCard({
       </Tooltip>
       {canWrite ? (
         <Tooltip title="给客户房屋写坐标：地图点选或手填经纬度，保存后标记立即刷新">
-          <Button size="small" icon={<EnvironmentOutlined />} onClick={openLocation} aria-label="补坐标">补坐标</Button>
+          <Button size="small" icon={<EnvironmentOutlined />} onClick={() => openLocation('house')} aria-label="补坐标">补坐标</Button>
         </Tooltip>
       ) : null}
       {city ? (
@@ -389,18 +444,26 @@ export function MapCard({
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={(
             <Text type="secondary" style={{ fontSize: 12 }}>
-              {search ? `没有匹配「${search}」的客户` : city ? `${city.name} 还没有已定位的客户` : '还没有已定位的客户'}
+              {search
+                ? `没有匹配「${search}」的客户`
+                : stageFilter
+                  // 阶段筛选筛空 ≠ 没有已定位客户：写错会让人以为地图数据丢了
+                  ? `${city ? `${city.name} ` : ''}没有处于「${JOURNEY_LABELS[stageFilter]}」阶段的客户`
+                  : city ? `${city.name} 还没有已定位的客户` : '还没有已定位的客户'}
             </Text>
           )}
           style={{ margin: '10px 0' }}
         >
+          {stageFilter ? (
+            <Button size="small" onClick={() => onStageFilter(null)}>清除阶段筛选</Button>
+          ) : null}
           {unlocated > 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
               <Text type="secondary" style={{ fontSize: 12 }}>
                 还有 {unlocated} 套房屋没有坐标，标上位置后就会出现在地图上
               </Text>
               {canWrite ? (
-                <Button size="small" icon={<EnvironmentOutlined />} onClick={openLocation} aria-label="补坐标">补坐标</Button>
+                <Button size="small" icon={<EnvironmentOutlined />} onClick={() => openLocation('house')} aria-label="补坐标">补坐标</Button>
               ) : (
                 <Text type="secondary" style={{ fontSize: 12 }}>需要「订单」写权限的成员来补坐标</Text>
               )}
@@ -411,10 +474,10 @@ export function MapCard({
         <div style={{ display: 'grid', gridTemplateColumns: isNarrow ? '1fr' : 'repeat(auto-fill, minmax(320px, 1fr))', gap: 8 }}>
           {filtered.map((it) => {
             const stage = stageOf(it);
-            const active = selectedId === it.houseId;
+            const active = selectedId === it.pointId;
             return (
               <button
-                key={it.houseId}
+                key={it.pointId}
                 type="button"
                 onClick={() => flyToCustomer(it)}
                 className="warroom-customer-row"
@@ -447,6 +510,7 @@ export function MapCard({
                   </span>
                   <Text type="secondary" style={{ display: 'block', fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {it.community || it.address || '未填小区'}
+                    {it.houseName ? ` · ${it.houseName}` : ''}
                     {it.projectName ? ` · ${it.projectName}` : ''}
                   </Text>
                 </span>
@@ -473,7 +537,7 @@ export function MapCard({
         <WarRoomMap
           items={filtered}
           selectedId={selectedId}
-          onSelect={(it) => setSelectedId(it?.houseId ?? null)}
+          onSelect={(it) => setSelectedId(it?.pointId ?? null)}
           provider={effectiveProvider}
           mode={city ? 'city' : 'country'}
           theme={mapTheme}
@@ -593,6 +657,11 @@ export function MapCard({
               {selected.community || '未填小区'}{selected.address ? ` · ${selected.address}` : ''}
             </Text>
             <Text style={{ fontSize: 12 }}>
+              {selected.source === 'project'
+                ? '位置：项目级坐标（该项目没有挂房屋）'
+                : `房屋：${selected.houseName || '未命名房屋'}`}
+            </Text>
+            <Text style={{ fontSize: 12 }}>
               项目：{selected.projectName || <Text type="secondary" style={{ fontSize: 12 }}>还没有关联项目</Text>}
             </Text>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
@@ -660,6 +729,16 @@ export function MapCard({
           <Tag color={demo ? 'orange' : undefined} style={{ marginInlineEnd: 0 }}>
             {demo ? '示例数据' : `已定位 ${located} · 未定位 ${unlocated}`}
           </Tag>
+          {!demo && projectsUnlocated > 0 ? (
+            <Tooltip title="无房屋项目可标项目级坐标；挂了房屋的项目请标那套房屋的位置">
+              <Button size="small" onClick={() => openLocation('project')} aria-label="标注项目位置">
+                项目未定位 {projectsUnlocated} 个
+              </Button>
+            </Tooltip>
+          ) : null}
+          {citySaving ? (
+            <Text type="secondary" style={{ fontSize: 11 }}>正在保存门店城市…</Text>
+          ) : null}
           {demo ? <Text type="secondary" style={{ fontSize: 12 }}>示例数据不参与业务写操作</Text> : null}
           <Tooltip
             title={`${effectiveProvider.note} 授权：${effectiveProvider.licensing}`}
@@ -676,6 +755,15 @@ export function MapCard({
           <Button size="small" type="link" onClick={() => onStageFilter(null)}>清除阶段筛选</Button>
         ) : null}
       </div>
+
+      {cityError ? (
+        <Alert
+          type="warning"
+          showIcon
+          title="门店城市没同步成功"
+          description={`${cityError}。地图按本机缓存显示；重新选择城市会再写一次服务端。`}
+        />
+      ) : null}
 
       {providerFallback ? (
         <Alert
@@ -725,6 +813,35 @@ export function MapCard({
           )}
           closable
           onClose={() => setFocusHint(null)}
+        />
+      ) : null}
+
+      {/*
+        城市视图搜索命中其他城市（1.7.16）：本城没搜到不代表系统里没有。
+        直接给出「在哪个城市、有几位」与一键切换，而不是显示一个没有匹配的空列表。
+      */}
+      {city && search.trim() && otherCities.length > 0 ? (
+        <Alert
+          type="info"
+          showIcon
+          title={`「${search.trim()}」在其他城市还有 ${otherCities.reduce((n, hit) => n + hit.count, 0)} 位`}
+          description={(
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {otherCities.slice(0, 3).map((hit) => (
+                <Button
+                  key={hit.city.key}
+                  size="small"
+                  onClick={() => {
+                    pendingFocusRef.current = { lng: hit.nearest.longitude, lat: hit.nearest.latitude };
+                    setSelectedId(hit.nearest.pointId);
+                    onCityChange(hit.city.key);
+                  }}
+                >
+                  切到{hit.city.name}（{hit.count} 位）
+                </Button>
+              ))}
+            </div>
+          )}
         />
       ) : null}
 
@@ -781,6 +898,7 @@ export function MapCard({
               本店共 {total} 套房屋，当前显示 {filtered.length} 套 · 点击圆点或列表定位；圈越大代表该处客户越多。
               {city ? ' 城市视图为 3D 街区，点「全城」可看全部客户。' : ''}
               {stageFilter ? ` 已按「${JOURNEY_LABELS[stageFilter]}」筛选。` : ''}
+              {projectsUnlocated > 0 ? ` 另有 ${projectsUnlocated} 个项目未定位。` : ''}
             </Text>
           ) : null}
           {demo ? (
@@ -794,6 +912,7 @@ export function MapCard({
         onSaved={onLocationsChanged}
         located={allItems}
         picked={picked}
+        allowProject={locTarget === 'project'}
         onRequestPick={() => {
           setLocOpen(false);
           setPickMode(true);

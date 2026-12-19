@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { NestFactory } from '@nestjs/core';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { AppModule } from '../src/app.module.js';
 import { SCENE_KEYS } from '../src/orders/orders.schemas.js';
 import { IdempotencyService } from '../src/common/idempotency.service.js';
@@ -14,7 +15,8 @@ import { TokenService } from '../src/billing/token.service.js';
 import { CanvasService } from '../src/canvas/canvas.service.js';
 import { PrismaService } from '../src/prisma/prisma.module.js';
 import { resolveMinimaxVideoModel } from '../src/media/video-provider.js';
-import { buildUserContent, extractJsonValue, classifyJsonFailure, resolveChatModel, isTruncatedOutput } from '../src/llm/llm.service.js';
+import { buildUserContent, extractJsonValue, classifyJsonFailure, resolveChatModel, isTruncatedOutput, normalizeObjectFields } from '../src/llm/llm.service.js';
+import { mapIntakeError } from '../src/orders/orders.service.js';
 import { DEFAULT_CHAT_MODEL } from '../src/llm/llm.constants.js';
 import { providerKeyOf, scopeOf } from '../src/llm/llm-options.js';
 import { markCharged, isChargedError } from '../src/media/media.service.js';
@@ -2545,6 +2547,64 @@ async function main(): Promise<void> {
       && classifyJsonFailure('以上是分析结果') === 'LLM_JSON_PARSE_FAILED'
       && classifyJsonFailure('') === 'LLM_JSON_PARSE_FAILED',
   );
+
+  // 纯函数：chatObject 的字段收敛（1.7.16）。
+  // 原先非字符串一律 String()：数组被拍成 "lighting"、对象被拍成 "[object Object]"，
+  // 接单解析的 scenes / systems 再往下走 Array.isArray 判定就恒为空 ——
+  // 销售在接单页永远看不到客户说过的场景与系统（接口 200、字段全空，日志里看不出来）。
+  {
+    const parsed = normalizeObjectFields<Record<string, unknown>>({
+      scenes: ['lighting', ' security '],
+      systems: { lighting: { need: 'yes', area: ' 客厅 ', detail: null } },
+      area: 120,
+      budgetMin: 0,
+      empty: null,
+      note: '  带换行\n',
+    });
+    check(
+      'chatObject 保留数组结构（接单预填的 scenes 不再恒为空）',
+      Array.isArray(parsed.scenes) && (parsed.scenes as string[]).join(',') === 'lighting,security',
+      JSON.stringify(parsed.scenes),
+    );
+    check(
+      'chatObject 保留对象结构（systems 三态不被拍成 [object Object]）',
+      typeof parsed.systems === 'object'
+        && (parsed.systems as { lighting?: { need?: string; area?: string } }).lighting?.need === 'yes'
+        && (parsed.systems as { lighting?: { area?: string } }).lighting?.area === '客厅',
+      JSON.stringify(parsed.systems),
+    );
+    check(
+      'chatObject 顶层数字仍转字符串、null 直接丢弃、字符串 trim',
+      parsed.area === '120' && parsed.budgetMin === '0' && !('empty' in parsed) && parsed.note === '带换行',
+      JSON.stringify(parsed),
+    );
+  }
+
+  // 纯函数：接单解析失败的业务码（1.7.16）。
+  // 原先 chatObject 抛普通 Error → Nest 兜底 500，销售只看到「服务器内部错误」，
+  // 既不知道该不该重试，也不知道该改什么。
+  {
+    const parseErr = mapIntakeError(new Error('LLM_JSON_PARSE_FAILED')) as { getStatus?: () => number; getResponse?: () => { code?: string } };
+    const truncErr = mapIntakeError(new Error('LLM_JSON_TRUNCATED')) as { getStatus?: () => number; getResponse?: () => { code?: string } };
+    const keyErr = mapIntakeError(
+      new ServiceUnavailableException({ code: 'LLM_KEY_MISSING', message: '对话模型 API Key 未配置' }),
+    ) as { getStatus?: () => number; getResponse?: () => { code?: string } };
+    check(
+      '上游非 JSON 返回 502 业务码 LLM_JSON_PARSE_FAILED（不是 500）',
+      parseErr.getStatus?.() === 502 && parseErr.getResponse?.().code === 'LLM_JSON_PARSE_FAILED',
+      `status=${parseErr.getStatus?.()} code=${parseErr.getResponse?.().code}`,
+    );
+    check(
+      '输出被截断单独报 LLM_JSON_TRUNCATED（处置是减内容或换模型）',
+      truncErr.getStatus?.() === 502 && truncErr.getResponse?.().code === 'LLM_JSON_TRUNCATED',
+      `status=${truncErr.getStatus?.()} code=${truncErr.getResponse?.().code}`,
+    );
+    check(
+      '已是业务异常的（Key 缺失 503）原样透传，不被包成 502',
+      keyErr.getStatus?.() === 503 && keyErr.getResponse?.().code === 'LLM_KEY_MISSING',
+      `status=${keyErr.getStatus?.()} code=${keyErr.getResponse?.().code}`,
+    );
+  }
 
   // 纯函数：方案页序骨架。
   // 页序错了客户拿到手的交付物里就是乱的，接口返回里完全看不出来。
@@ -10297,6 +10357,219 @@ async function main(): Promise<void> {
           delLoc.status === 200 && lightSnapCount === 0 && !!lightAudit
           && lightAudit.ok === true && lightAudit.snapshotId === null,
           `snaps=${lightSnapCount} audit=${JSON.stringify(lightAudit && { ok: lightAudit.ok, snap: lightAudit.snapshotId })}`,
+        );
+
+        // —— 门店城市（1.7.16）：租户档案持久化，不是浏览器本地设置 ——
+        interface MapPointDto {
+          pointId: string;
+          source: string;
+          customerId: string;
+          houseId: string | null;
+          houseName: string;
+          projectId: string | null;
+          longitude: number;
+          latitude: number;
+        }
+        interface MapPayloadDto {
+          items: MapPointDto[];
+          projectItems: MapPointDto[];
+          located: number;
+          unlocated: number;
+          total: number;
+          projectsTotal: number;
+          projectsLocated: number;
+          projectsUnlocated: number;
+        }
+
+        const cityEmpty = await request<{ city: null }>(base, '/api/map/city', authA);
+        check(
+          '门店城市未设置时返回 null（不编默认城市）',
+          cityEmpty.status === 200 && cityEmpty.body.city === null,
+          `status=${cityEmpty.status} body=${JSON.stringify(cityEmpty.body).slice(0, 120)}`,
+        );
+
+        const putCity = await request<{ city: { adcode: string; name: string } | null }>(base, '/api/map/city', {
+          ...authA,
+          method: 'PUT',
+          body: JSON.stringify({ adcode: '460100', name: '海口', longitude: 110.1999, latitude: 20.0444 }),
+        });
+        const getCity = await request<{ city: { adcode: string; name: string } | null }>(base, '/api/map/city', authA);
+        check(
+          '写门店城市后读回同一个 adcode / 名称（服务端持久化）',
+          putCity.status === 200 && putCity.body.city?.adcode === '460100'
+          && getCity.status === 200 && getCity.body.city?.adcode === '460100' && getCity.body.city?.name === '海口',
+          `put=${putCity.status} get=${getCity.status} adcode=${getCity.body.city?.adcode}`,
+        );
+
+        await request(base, '/api/map/city', {
+          ...authA,
+          method: 'PUT',
+          body: JSON.stringify({ adcode: '330100', name: '杭州', longitude: 120.1551, latitude: 30.2741 }),
+        });
+        const overwrittenCity = await request<{ city: { adcode: string } | null }>(base, '/api/map/city', authA);
+        check(
+          '重复写门店城市即覆盖（一个租户只保留一座）',
+          overwrittenCity.body.city?.adcode === '330100',
+          `adcode=${overwrittenCity.body.city?.adcode}`,
+        );
+
+        const badAdcode = await request(base, '/api/map/city', {
+          ...authA,
+          method: 'PUT',
+          body: JSON.stringify({ adcode: '4601', name: '海口', longitude: 110.2, latitude: 20.04 }),
+        });
+        const badCityCoord = await request(base, '/api/map/city', {
+          ...authA,
+          method: 'PUT',
+          body: JSON.stringify({ adcode: '460100', name: '海口', longitude: 200, latitude: 20 }),
+        });
+        check(
+          '门店城市非法 adcode / 越界坐标 400（不静默落库）',
+          badAdcode.status === 400 && badCityCoord.status === 400,
+          `codes=${badAdcode.status},${badCityCoord.status}`,
+        );
+
+        const viewerCityRead = await request(base, '/api/map/city', viewerAuth);
+        const viewerCityWrite = await request(base, '/api/map/city', {
+          ...viewerAuth,
+          method: 'PUT',
+          body: JSON.stringify({ adcode: '460100', name: '海口', longitude: 110.1999, latitude: 20.0444 }),
+        });
+        check(
+          '只读成员能读门店城市（200）但不能写（403）',
+          viewerCityRead.status === 200 && viewerCityWrite.status === 403,
+          `read=${viewerCityRead.status} write=${viewerCityWrite.status}`,
+        );
+
+        // 租户隔离：B 先清空自己的城市再写一座，A 的城市不受影响
+        await request(base, '/api/map/city', { ...authB, method: 'DELETE' });
+        const crossCityBefore = await request<{ city: null }>(base, '/api/map/city', authB);
+        await request(base, '/api/map/city', {
+          ...authB,
+          method: 'PUT',
+          body: JSON.stringify({ adcode: '440100', name: '广州', longitude: 113.2644, latitude: 23.1291 }),
+        });
+        const tenantACity = await request<{ city: { adcode: string } | null }>(base, '/api/map/city', authA);
+        check(
+          '门店城市按租户隔离：租户 B 写自己的城市不改租户 A',
+          crossCityBefore.body.city === null && tenantACity.body.city?.adcode === '330100',
+          `bBefore=${JSON.stringify(crossCityBefore.body.city)} a=${tenantACity.body.city?.adcode}`,
+        );
+
+        const delCity = await request(base, '/api/map/city', { ...authA, method: 'DELETE' });
+        const afterDelCity = await request<{ city: null }>(base, '/api/map/city', authA);
+        check(
+          '清空门店城市后读回 null（地图回全国视图）',
+          delCity.status === 200 && afterDelCity.body.city === null,
+          `del=${delCity.status} body=${JSON.stringify(afterDelCity.body)}`,
+        );
+
+        // —— 项目坐标与多房屋映射（1.7.16）——
+        const secondHouse = await request<{ id: string; name: string }>(base, `/api/customers/${gateCustomer.id}/houses`, {
+          ...authA,
+          method: 'POST',
+          body: JSON.stringify({ name: '二套', community: `冒烟二套房-${suffix}` }),
+        });
+        const secondProject = await request<{ id: string }>(base, '/api/projects', {
+          ...authA,
+          method: 'POST',
+          body: JSON.stringify({ customerId: gateCustomer.id, customerHouseId: secondHouse.body.id, name: `冒烟二套房项目-${suffix}` }),
+        });
+        const looseProject = await request<{ id: string }>(base, '/api/projects', {
+          ...authA,
+          method: 'POST',
+          body: JSON.stringify({ customerId: gateCustomer.id, name: `冒烟无房项目-${suffix}` }),
+        });
+        check(
+          '多房屋 / 无房屋项目准备成功',
+          secondHouse.status === 201 && secondProject.status === 201 && looseProject.status === 201,
+          `codes=${secondHouse.status},${secondProject.status},${looseProject.status}`,
+        );
+
+        const putFirst = await request(base, locationPath, {
+          ...authA, method: 'PUT', body: JSON.stringify({ longitude: 121.4737, latitude: 31.2304 }),
+        });
+        const putSecond = await request(base, `/api/customers/${gateCustomer.id}/houses/${secondHouse.body.id}/location`, {
+          ...authA, method: 'PUT', body: JSON.stringify({ longitude: 121.501, latitude: 31.211 }),
+        });
+        check(
+          '两套房屋各写一个不同的坐标（多房屋项目按房屋落点）',
+          putFirst.status === 200 && putSecond.status === 200,
+          `codes=${putFirst.status},${putSecond.status}`,
+        );
+
+        const beforeLoose = await request<MapPayloadDto>(base, '/api/map/customers', authA);
+        const unlocatedBefore = beforeLoose.body.projectsUnlocated;
+
+        const putLoose = await request(base, `/api/projects/${looseProject.body.id}/location`, {
+          ...authA, method: 'PUT', body: JSON.stringify({ longitude: 121.602, latitude: 31.302 }),
+        });
+        check(
+          '无房屋项目可写项目级坐标（200）',
+          putLoose.status === 200,
+          `status=${putLoose.status} body=${JSON.stringify(putLoose.body).slice(0, 160)}`,
+        );
+
+        const onHouseProject = await request<{ message?: string }>(base, `/api/projects/${gateProject.id}/location`, {
+          ...authA, method: 'PUT', body: JSON.stringify({ longitude: 121.47, latitude: 31.23 }),
+        });
+        check(
+          '挂房屋的项目不能写项目级坐标（400 PROJECT_HAS_HOUSE，避免两份坐标）',
+          onHouseProject.status === 400 && onHouseProject.body.message === 'PROJECT_HAS_HOUSE',
+          `status=${onHouseProject.status} message=${onHouseProject.body?.message}`,
+        );
+
+        const mappedPoints = await request<MapPayloadDto>(base, '/api/map/customers', authA);
+        const mine = [...mappedPoints.body.items, ...mappedPoints.body.projectItems]
+          .filter((p) => p.customerId === gateCustomer.id);
+        const firstPoint = mine.find((p) => p.houseId === gateHouse.id);
+        const secondPoint = mine.find((p) => p.houseId === secondHouse.body.id);
+        const loosePoint = mine.find((p) => p.source === 'project' && p.projectId === looseProject.body.id);
+        const projectIds = mine.map((p) => p.projectId).filter((id): id is string => typeof id === 'string');
+        check(
+          '多房屋项目按房屋各落一个点：点带房屋名与各自项目，同一个项目不重复挂',
+          mine.length === 3
+          && firstPoint?.projectId === gateProject.id && firstPoint?.houseName === gateHouse.name
+          && secondPoint?.projectId === secondProject.body.id && secondPoint?.houseName === '二套'
+          && projectIds.length === new Set(projectIds).size,
+          `points=${mine.length} first=${JSON.stringify(firstPoint)} second=${JSON.stringify(secondPoint)}`,
+        );
+        check(
+          '无房屋项目走项目级坐标：source=project、houseId=null，地图查得到',
+          Boolean(loosePoint) && loosePoint?.source === 'project' && loosePoint?.houseId === null
+          && loosePoint?.longitude === 121.602,
+          `loose=${JSON.stringify(loosePoint)}`,
+        );
+        check(
+          '项目定位计数：写项目级坐标后未定位项目 -1，且总数 = 已定位 + 未定位',
+          mappedPoints.body.projectsLocated >= 3
+          && mappedPoints.body.projectsUnlocated === unlocatedBefore - 1
+          && mappedPoints.body.projectsTotal === mappedPoints.body.projectsLocated + mappedPoints.body.projectsUnlocated,
+          `before=${unlocatedBefore} after=${mappedPoints.body.projectsUnlocated} located=${mappedPoints.body.projectsLocated} total=${mappedPoints.body.projectsTotal}`,
+        );
+
+        const viewerProjectPut = await request(base, `/api/projects/${looseProject.body.id}/location`, {
+          ...viewerAuth, method: 'PUT', body: JSON.stringify({ longitude: 121.6, latitude: 31.3 }),
+        });
+        const crossProjectPut = await request(base, `/api/projects/${looseProject.body.id}/location`, {
+          ...authB, method: 'PUT', body: JSON.stringify({ longitude: 121.6, latitude: 31.3 }),
+        });
+        const badProjectCoord = await request(base, `/api/projects/${looseProject.body.id}/location`, {
+          ...authA, method: 'PUT', body: JSON.stringify({ longitude: 121.6, latitude: 91 }),
+        });
+        check(
+          '项目坐标：只读 403 / 跨租户 404 / 越界 400',
+          viewerProjectPut.status === 403 && crossProjectPut.status === 404 && badProjectCoord.status === 400,
+          `codes=${viewerProjectPut.status},${crossProjectPut.status},${badProjectCoord.status}`,
+        );
+
+        const delProjectLoc = await request(base, `/api/projects/${looseProject.body.id}/location`, { ...authA, method: 'DELETE' });
+        const afterDelProject = await request<MapPayloadDto>(base, '/api/map/customers', authA);
+        check(
+          '清空项目级坐标后地图不再包含该项目点',
+          delProjectLoc.status === 200
+          && ![...afterDelProject.body.items, ...afterDelProject.body.projectItems].some((p) => p.projectId === looseProject.body.id),
+          `status=${delProjectLoc.status} remain=${afterDelProject.body.projectItems.length}`,
         );
 
         // 1.7.13 审查 S1：「本月客资」按创建时间；老单改一次不算新客资

@@ -2,7 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import { fetchMapCustomers, stageOf, type MapCustomer, type MapCustomersResponse } from './customerMap';
 import { DEMO_MAP_CUSTOMERS } from '../data/warRoomDemo';
-import { CITY_PRESETS, inferStoreCity, readStoreCity, writeStoreCity, type CityPreset, distanceKm } from './mapProviders';
+import { CITY_PRESETS, inferStoreCity, type CityPreset, distanceKm } from './mapProviders';
+import {
+  cityFromRecord,
+  clearTenantCity,
+  fetchTenantCity,
+  readCachedCity,
+  saveTenantCity,
+  writeCachedCity,
+  type StoreCityRecord,
+} from './storeCity';
 import type { JourneyStageKey } from './journey';
 
 /**
@@ -70,12 +79,12 @@ export function useCustomerMap(): {
 }
 
 /**
- * 门店城市。
+ * 门店城市（1.7.16 改为服务端持久化）。
  *
- * 默认值不写死「杭州」：先读该租户保存过的城市，没有就从本店已定位客户里取众数。
- * 保存也按 tenantId 隔离 —— 换租户不会沿用上一家门店的城市。
- * 后端租户档案目前没有地址/坐标字段（Tenant 模型无此列），
- * 所以这里先落在本机工作台配置里；等租户档案补上坐标，改成读档案即可。
+ * 事实源是租户档案（`/api/map/city`）：换干净浏览器、重新登录、重启 API 后，
+ * 同一租户的地图仍以同一座城市为中心。localStorage 只做首屏缓存与接口不可达兜底。
+ * 没有设置过城市时地图回全国视图（含台湾省），不按客户分布自动把视口带走；
+ * 推断出来的城市只作为「建议门店城市」展示。
  */
 export function useStoreCity(
   tenantId: string | null | undefined,
@@ -83,66 +92,113 @@ export function useStoreCity(
 ): {
   city: CityPreset | null;
   setCity: (key: string | null) => void;
-  /** 已保存的门店城市 key；null = 当前城市只是按客户分布推断的默认值 */
+  /** 已保存的门店城市 key；null = 未设置，地图回全国视图 */
   savedKey: string | null;
   /** 把当前推断出来的城市记为门店城市 */
   saveCity: () => void;
   suggested: CityPreset | null;
+  /** 正在读服务端城市（首屏展示缓存，不阻塞地图） */
+  loading: boolean;
+  /** 正在保存城市（按钮 loading 用） */
+  saving: boolean;
+  /** 读/写失败的原因：读失败时界面提示「按缓存显示」，写失败时退回原值 */
+  error: string | null;
 } {
-  const [cityKey, setCityKey] = useState<string | null>(null);
-  const [savedKey, setSavedKey] = useState<string | null>(null);
+  const [record, setRecord] = useState<StoreCityRecord | null>(null);
   const [suggested, setSuggested] = useState<CityPreset | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!tenantId) {
-      setCityKey(null);
-      setSavedKey(null);
+      setRecord(null);
       setSuggested(null);
-      return;
+      setLoading(false);
+      setError(null);
+      return undefined;
     }
-    const stored = readStoreCity(tenantId)?.key ?? null;
-    setCityKey(stored);
-    setSavedKey(stored);
+    // 先用本机缓存起图，再以服务端返回为准（服务端说「没有」就清缓存）
+    const cached = readCachedCity(tenantId);
+    setRecord(cached);
+    setLoading(true);
+    let alive = true;
+    fetchTenantCity()
+      .then((server) => {
+        if (!alive) return;
+        setRecord(server);
+        writeCachedCity(tenantId, server);
+        setError(null);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        // 接口不可达不等于「没有门店城市」：保留缓存并明确提示
+        setError(cached ? '门店城市这次没从服务端取到，先按本机缓存显示' : (e instanceof Error ? e.message : '门店城市没取到'));
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
   }, [tenantId]);
 
   useEffect(() => {
-    if (!items || items.length === 0) {
-      setSuggested(null);
-      return;
-    }
-    setSuggested(inferStoreCity(items));
+    setSuggested(items && items.length > 0 ? inferStoreCity(items) : null);
   }, [items]);
 
-  /**
-   * 只有**显式保存过**的城市才作为当前城市。
-   *
-   * 首屏默认是国家视图（含台湾）—— 这是需求里写死的口径；
-   * 按客户分布推断出来的城市只作为「建议」展示（见 suggested），
-   * 不自动把视口带走，否则用户永远看不到中国全图。
-   */
-  const city = useMemo(
-    () => (cityKey ? CITY_PRESETS.find((c) => c.key === cityKey) ?? null : null),
-    [cityKey],
-  );
+  const city = useMemo(() => cityFromRecord(record), [record]);
+  const savedKey = city?.key ?? null;
 
-  const setCity = useCallback(
-    (key: string | null): void => {
-      setCityKey(key);
-      setSavedKey(key);
-      if (tenantId) writeStoreCity(tenantId, key);
-    },
-    [tenantId],
-  );
+  /**
+   * 写城市：先乐观更新界面，再落服务端。
+   * 失败必须退回上一份记录 —— 否则下拉写着杭州、地图却在上海，
+   * 而且下次刷新又变回杭州，用户无法判断哪一次生效了。
+   */
+  const commit = useCallback(async (next: CityPreset | null): Promise<void> => {
+    if (!tenantId) return;
+    const prev = record;
+    const optimistic: StoreCityRecord | null = next
+      ? { adcode: next.adcode, name: next.name, longitude: next.lng, latitude: next.lat, updatedAt: prev?.updatedAt ?? null }
+      : null;
+    setRecord(optimistic);
+    writeCachedCity(tenantId, optimistic);
+    setSaving(true);
+    setError(null);
+    try {
+      if (next) {
+        const saved = await saveTenantCity(next);
+        if (saved) {
+          setRecord(saved);
+          writeCachedCity(tenantId, saved);
+        }
+      } else {
+        await clearTenantCity();
+      }
+    } catch (e) {
+      setRecord(prev);
+      writeCachedCity(tenantId, prev);
+      setError(e instanceof Error ? e.message : '门店城市没保存成功');
+    } finally {
+      setSaving(false);
+    }
+  }, [tenantId, record]);
+
+  const setCity = useCallback((key: string | null): void => {
+    if (!key) {
+      void commit(null);
+      return;
+    }
+    const preset = CITY_PRESETS.find((c) => c.key === key);
+    if (preset) void commit(preset);
+  }, [commit]);
 
   /** 把推断出来的城市显式保存为门店城市，并立刻切到该城市 */
   const saveCity = useCallback((): void => {
-    if (!suggested) return;
-    setCityKey(suggested.key);
-    setSavedKey(suggested.key);
-    if (tenantId) writeStoreCity(tenantId, suggested.key);
-  }, [suggested, tenantId]);
+    if (suggested) void commit(suggested);
+  }, [commit, suggested]);
 
-  return { city, setCity, savedKey, saveCity, suggested };
+  return { city, setCity, savedKey, saveCity, suggested, loading, saving, error };
 }
 
 /** 城市半径内的客户（selected 城市为 null 时返回全部） */
@@ -188,6 +244,12 @@ export function useWarRoomKpis(
   summary: PendingShape | null,
   mapData: MapCustomersResponse | null,
   granted: Set<string>,
+  /**
+   * 当前视图范围内的客户（城市视图 = 本城，全国视图 = 全部）。
+   * 「交付中」按它计数，保证与下方 pipeline 同口径；其他 KPI 仍是全店口径，
+   * 两个口径在卡片说明里写清楚，避免「KPI 3 单、pipeline 2 位」这种对不上。
+   */
+  scopeItems?: MapCustomer[] | null,
 ): { kpis: WarRoomKpis; loading: boolean } {
   const [following, setFollowing] = useState<number | null>(null);
   const [signed, setSigned] = useState<number | null>(null);
@@ -268,8 +330,9 @@ export function useWarRoomKpis(
   const kpis = useMemo<WarRoomKpis>(() => {
     const p = summary?.pending;
     const todoParts = [p?.leads, p?.quotes, p?.tasks].filter((n): n is number => typeof n === 'number');
-    const delivering = mapData
-      ? mapData.items.filter((it) => {
+    const scope = scopeItems ?? mapData?.items ?? null;
+    const delivering = scope
+      ? scope.filter((it) => {
         const stage = stageOf(it);
         return stage === 'engineering' || stage === 'acceptance';
       }).length
@@ -283,7 +346,7 @@ export function useWarRoomKpis(
       newLeads,
       conversion: newLeads && newLeads > 0 && signed !== null ? Math.round((signed / newLeads) * 100) : null,
     };
-  }, [summary, mapData, following, signed, newLeads]);
+  }, [summary, mapData, following, signed, newLeads, scopeItems]);
 
   return { kpis, loading };
 }

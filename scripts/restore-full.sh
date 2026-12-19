@@ -14,11 +14,12 @@
 #     bash scripts/restore-full.sh backups/full/20261024-120000 --yes
 #       # 宿主直连 PG（不走 docker compose）；脚本不会替你停 API 进程
 #
-# 恢复不是「把文件塞回去」就完事，四道自证缺一不可：
+# 恢复不是「把文件塞回去」就完事，五道自证缺一不可：
 #   1. sha256 对得上（文件没坏）
 #   2. pg_restore --list 能解析（dump 没被截断）
 #   3. 逐表行数对得上（数据真回来了，而不是「恢复命令返回 0」）
-#   4. 库里比备份多出来的对象要**明确告警**（--clean 只删 dump 内的对象，多余对象会留下）
+#   4. _prisma_migrations 条数与清单一致（schema 与快照同一版本）
+#   5. 库里比备份多出来的对象要**明确告警**（--clean 只删 dump 内的对象，多余对象会留下）
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
@@ -176,7 +177,7 @@ if [ "$ASSUME_YES" != 1 ]; then
   else
     note "宿主模式不会替你停进程：执行前请先停止 API 服务（否则会出现混合状态）"
   fi
-  note "恢复后会逐表比对行数；库中多出的表会逐一点名告警"
+  note "恢复后会逐表比对行数、比对 _prisma_migrations 迁移条数；库中多出的表会逐一点名告警"
   echo ""
   echo "确认无误后加 --yes 重跑："
   echo "  bash scripts/restore-full.sh ${SRC} --yes"
@@ -297,6 +298,38 @@ else
     fi
   fi
 fi
+
+# --- 6.5 迁移条数对账：schema 是不是「和快照那一刻同一个版本」---
+# 逐表行数能对上、但迁移条数对不上，说明恢复后的库缺了几条迁移（或多出几条）：
+# 这种情况下行数恰好一致完全可能（新增迁移多半只加可空列），启动后才会在
+# 「列不存在」上炸。运维手册把这条写成硬判据，脚本必须真的做，而不是只写在文档里。
+restore_migrations_check() {
+  local expect=""
+  if [ "$HAS_MANIFEST" = 1 ]; then
+    expect=$(node -e '
+      const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      const n = m.database && m.database.migrations;
+      process.stdout.write(Number.isFinite(n) ? String(n) : "");
+    ' "${SRC}/manifest.json")
+  fi
+  if [ -z "$expect" ]; then
+    warn "清单没有迁移条数（旧版备份），跳过 _prisma_migrations 条数比对 —— 只证明了恢复命令成功"
+    return 0
+  fi
+  local actual
+  actual=$(run_psql 'SELECT count(*) FROM "_prisma_migrations"' 2>/dev/null | head -1 | tr -d '[:space:]')
+  if [ -z "$actual" ]; then
+    warn "读不到 _prisma_migrations 条数，无法与清单比对（清单记录 ${expect} 条）"
+    return 1
+  fi
+  if [ "$actual" != "$expect" ]; then
+    warn "迁移条数不符：清单记录 ${expect} 条，恢复后库内 ${actual} 条 —— schema 与快照不是同一版本，不要投入生产"
+    return 1
+  fi
+  ok "迁移条数对账通过（${actual} 条，与清单一致）"
+  return 0
+}
+restore_migrations_check || RESTORE_FAILED=1
 
 # --- 7. 产物恢复（docker：一次性临时容器挂同一卷；host：直接解包到 UPLOADS_DIR）---
 if [ "$DB_MODE" = docker ]; then

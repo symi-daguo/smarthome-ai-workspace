@@ -1,6 +1,7 @@
 import {
   ArrowRightOutlined,
   DollarOutlined,
+  EnvironmentOutlined,
   FilePptOutlined,
   ReloadOutlined,
 } from '@ant-design/icons';
@@ -33,6 +34,7 @@ import { ProjectStageBar } from '../components/ProjectStageBar';
 import { ProjectDeliveryPanel } from '../components/ProjectDeliveryPanel';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
+import { LocationDialog } from '../components/warroom/LocationDialog';
 import { humanizeError } from '../lib/humanizeError';
 import { effectivePermissions } from '../lib/permissions';
 import { useAuth } from '../store/AuthContext';
@@ -58,6 +60,11 @@ interface ProjectDetail {
   revision: number;
   createdAt: string;
   updatedAt: string;
+  /**
+   * 项目位置（1.7.16）：挂了房屋时就是那套房屋的坐标，否则是项目级坐标。
+   * null 表示还没标注。
+   */
+  location: { longitude: number; latitude: number; source: string; updatedAt: string | null } | null;
   customer: { id: string; name: string; phone: string; wechat: string; city: string; community: string; intentLevel: string; needs: string } | null;
   house: { id: string; name: string; community: string; address: string; area: string; houseType: string; layout: unknown } | null;
   order: { id: string; customer: string; status: string; journeyStage: string } | null;
@@ -166,6 +173,13 @@ const PROFILE_LABELS: Record<string, string> = {
 function fmtDate(iso?: string | null): string {
   if (!iso) return '—';
   return formatTime(String(iso), 'ymd-hm');
+}
+
+/** 坐标来源的界面文案（与地图卡「已定位」同一套说法） */
+function locationSourceText(source: string): string {
+  if (source === 'manual') return '手工标注';
+  if (source === 'import') return '批量导入';
+  return '已标注';
 }
 
 function jsonText(value: unknown): string {
@@ -389,6 +403,8 @@ export function ProjectWorkspace(): ReactNode {
   const [quoteDenied, setQuoteDenied] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** 标注项目位置（1.7.16）：复用客户地图的 LocationDialog */
+  const [locOpen, setLocOpen] = useState(false);
 
   const load = useCallback(async (): Promise<void> => {
     if (!id) return;
@@ -550,6 +566,11 @@ export function ProjectWorkspace(): ReactNode {
                 点位布局
               </Button>
             ) : null}
+            {canWriteDelivery ? (
+              <Button icon={<EnvironmentOutlined />} onClick={() => setLocOpen(true)}>
+                标注位置
+              </Button>
+            ) : null}
             <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>刷新</Button>
             <Button onClick={() => navigate('/customers')}>回客户列表</Button>
           </Space>
@@ -609,6 +630,13 @@ export function ProjectWorkspace(): ReactNode {
                       { key: 'owner', label: '交付负责人', children: project.deliveryOwner || '—' },
                       { key: 'next', label: '下一步动作', children: project.nextAction || '—' },
                       { key: 'date', label: '计划日期', children: fmtDate(project.nextDate) },
+                      {
+                        key: 'location',
+                        label: '项目位置',
+                        children: project.location
+                          ? `${project.location.longitude.toFixed(5)}, ${project.location.latitude.toFixed(5)}（${locationSourceText(project.location.source)}）`
+                          : '未标注',
+                      },
                       { key: 'updated', label: '最近更新', children: fmtDate(project.updatedAt) },
                       { key: 'remark', label: '备注', children: project.remark || '—' },
                     ]}
@@ -854,6 +882,25 @@ export function ProjectWorkspace(): ReactNode {
             ),
           },
         ]}
+      />
+
+      <LocationDialog
+        open={locOpen}
+        onClose={() => setLocOpen(false)}
+        onSaved={() => void load()}
+        located={[]}
+        picked={null}
+        initialPoint={project?.location
+          ? { longitude: project.location.longitude, latitude: project.location.latitude }
+          : null}
+        project={project ? {
+          id: project.id,
+          name: project.name,
+          customerId: project.customer?.id ?? '',
+          customerName: project.customer?.name ?? '未关联客户',
+          houseId: project.house?.id ?? null,
+          houseName: [project.house?.name, project.house?.community].filter(Boolean).join(' · '),
+        } : null}
       />
     </div>
   );

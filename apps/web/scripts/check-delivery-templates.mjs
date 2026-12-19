@@ -840,5 +840,79 @@ check('PPTX 的页取自 deliverPages（不另起一份原始页序）',
 check('讲稿入口同样取自 deliverPages',
   /deliverPages\(plan\)\.pages\.forEach/.test(pptxSrc), 'planPptx.ts:1081');
 
+// —— 15. 看板与地图联动（1.7.16）：城市清单、fitBounds 范围与跨城搜索 ——
+// 这些是「点 KPI / pipeline 后地图飞到哪」「城市视图搜索会不会静默无结果」的纯逻辑，
+// 不启动浏览器也能验；浏览器验证负责真实渲染与相机，这一层负责数学与清单完整性。
+const { CITY_PRESETS } = await import('../src/lib/mapProviders.ts');
+const { boundsOfPoints, boundsToLngLat, otherCityMatches } = await import('../src/lib/mapFocus.ts');
+
+const adcodes = CITY_PRESETS.map((c) => c.adcode);
+check('城市清单 adcode 全是 6 位且不重复（租户档案按 adcode 识别城市）',
+  adcodes.every((a) => /^\d{6}$/.test(a)) && new Set(adcodes).size === adcodes.length,
+  `count=${adcodes.length}`);
+// 大陆 31 个省级行政区：每个省级代码（前两位 + 0000）至少有一个城市可选
+const PROVINCE_PREFIXES = ['11', '12', '13', '14', '15', '21', '22', '23', '31', '32', '33', '34',
+  '35', '36', '37', '41', '42', '43', '44', '45', '46', '50', '51', '52', '53', '54', '61', '62', '63', '64', '65'];
+const missingProvinces = PROVINCE_PREFIXES.filter((p) => !CITY_PRESETS.some((c) => c.adcode.startsWith(p)));
+check('大陆 31 个省级行政区首府/直辖市在城市清单里一个不少（1.7.16）',
+  missingProvinces.length === 0, missingProvinces.join(','));
+const hainan = ['460100', '460200', '460300', '460400'].filter((a) => CITY_PRESETS.some((c) => c.adcode === a));
+check('海南省补海口 / 三亚 / 三沙 / 儋州四城（三沙不能拿海口代替）',
+  hainan.length === 4, `hit=${hainan.join(',')}`);
+check('台湾省 / 香港特别行政区 / 澳门特别行政区仍在清单（省级代码 710000 / 810000 / 820000）',
+  ['710000', '810000', '820000'].every((a) => adcodes.includes(a)),
+  adcodes.filter((a) => ['710000', '810000', '820000'].includes(a)).join(','));
+
+const mkPoint = (overrides) => ({
+  pointId: overrides.pointId ?? `house:${overrides.houseId ?? 'x'}`,
+  source: overrides.source ?? 'house',
+  customerId: overrides.customerId ?? 'c1',
+  customerName: overrides.customerName ?? '客户',
+  phone: overrides.phone ?? '13800000000',
+  houseId: overrides.houseId ?? 'h1',
+  houseName: overrides.houseName ?? '',
+  community: overrides.community ?? '',
+  address: overrides.address ?? '',
+  longitude: overrides.longitude,
+  latitude: overrides.latitude,
+  projectId: overrides.projectId ?? null,
+  projectName: overrides.projectName ?? null,
+  stageCode: overrides.stageCode ?? 'design',
+  stageName: null,
+  nextAction: null,
+});
+
+check('空集合的 fitBounds 范围是 null（不飞到一个无意义的点）', boundsOfPoints([]) === null);
+const single = boundsOfPoints([{ longitude: 120.15, latitude: 30.27 }]);
+check('单点也给出非退化范围（否则 fitBounds 会拉到最大缩放）',
+  Boolean(single) && single.maxLng > single.minLng && single.maxLat > single.minLat);
+const clusterPoints = [
+  { longitude: 120.1, latitude: 30.2 },
+  { longitude: 120.3, latitude: 30.4 },
+  { longitude: 120.2, latitude: 30.3 },
+];
+const clusterBounds = boundsOfPoints(clusterPoints);
+check('多点的范围包住全部点（pipeline 筛选后整体入镜）',
+  clusterPoints.every((p) => p.longitude >= clusterBounds.minLng && p.longitude <= clusterBounds.maxLng
+    && p.latitude >= clusterBounds.minLat && p.latitude <= clusterBounds.maxLat));
+const lngLat = boundsToLngLat(clusterBounds);
+check('范围转成 MapLibre 的 [[西南], [东北]] 顺序',
+  lngLat[0][0] === clusterBounds.minLng && lngLat[0][1] === clusterBounds.minLat
+  && lngLat[1][0] === clusterBounds.maxLng && lngLat[1][1] === clusterBounds.maxLat);
+
+const hangzhou = CITY_PRESETS.find((c) => c.key === 'hangzhou');
+const cityPoints = [
+  mkPoint({ pointId: 'house:h1', customerId: 'c1', customerName: '王倩', longitude: 120.05, latitude: 30.28 }),
+  mkPoint({ pointId: 'house:h2', customerId: 'c2', customerName: '陈建国', longitude: 120.01, latitude: 30.38 }),
+  mkPoint({ pointId: 'house:h3', customerId: 'c3', customerName: '李明', longitude: 121.47, latitude: 31.23 }),
+];
+check('城市视图搜索命中其他城市时返回可切换的城市（不静默无结果）',
+  otherCityMatches(cityPoints, hangzhou, '李明').length === 1
+  && otherCityMatches(cityPoints, hangzhou, '李明')[0].city.key === 'shanghai');
+check('本城已命中的搜索不弹「其他城市」提示',
+  otherCityMatches(cityPoints, hangzhou, '王倩').length === 0);
+check('空关键字不产生跨城提示', otherCityMatches(cityPoints, hangzhou, '   ').length === 0);
+
+
 console.log(`\n小计: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

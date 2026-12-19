@@ -194,6 +194,48 @@ export function classifyJsonFailure(stripped: string): 'LLM_JSON_TRUNCATED' | 'L
   return /[{[]/.test(stripped) ? 'LLM_JSON_TRUNCATED' : 'LLM_JSON_PARSE_FAILED';
 }
 
+/**
+ * 把模型返回的 JSON 对象按**原结构**收敛成结果值。
+ *
+ * **修的是「数组/对象被 String() 拍平」**：原来只保留字符串，其余一律
+ * `String(value)` —— 数组 `["lighting"]` 变成 `"lighting"`、
+ * 对象变成 `"[object Object]"`。接单解析的 `scenes` / `systems` 恰好是这两种形状，
+ * 下游拿到字符串后 `Array.isArray` / `typeof === 'object'` 判定必然不过，
+ * 于是**恒为空**：销售在接单页永远看不到客户说过的场景与系统。
+ *
+ * 收敛规则（三个层级分别处理，不能一刀切）：
+ * - 顶层字符串 trim（模型常在值前后带换行）；
+ * - 顶层数字/布尔 `String()`（沿用旧行为：`area` / `budgetMin` 这类槽位是文本，
+ *   下游按 `typeof === 'string'` 取值，直接留数字会静默丢字段）；
+ * - 顶层数组/对象**递归保留结构**，只把内部字符串 trim、丢掉 null（不制造 'null' 字符串）。
+ *
+ * 导出供 smoke 直接断言：这段决定了「模型照要求给了数组」能不能真的落到业务字段上。
+ */
+export function normalizeObjectFields<T extends Record<string, unknown>>(parsed: Record<string, unknown>): T {
+  const deep = (value: unknown): unknown => {
+    if (typeof value === 'string') return value.trim();
+    if (Array.isArray(value)) return value.map(deep);
+    if (value && typeof value === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        if (v == null) continue;
+        out[k] = deep(v);
+      }
+      return out;
+    }
+    // 数组/对象内部的数字与布尔原样保留，交给调用方按需转换
+    return value;
+  };
+  const result = {} as T;
+  for (const [key, value] of Object.entries(parsed)) {
+    if (value == null) continue;
+    if (typeof value === 'string') (result as Record<string, unknown>)[key] = value.trim();
+    else if (typeof value === 'object') (result as Record<string, unknown>)[key] = deep(value);
+    else (result as Record<string, unknown>)[key] = String(value);
+  }
+  return result;
+}
+
 @Injectable()
 export class LlmService {
   private readonly logger = new Logger(LlmService.name);
@@ -459,7 +501,7 @@ export class LlmService {
       model: input.model ?? DEFAULT_CHAT_MODEL,
       maxTokens: 2048,
       rag: input.rag,
-      systemPrompt: `${input.systemPrompt}\n只返回一个 JSON 对象，不要输出 markdown 代码块、解释或多余文字。值为字符串，无法识别的字段给空字符串。`,
+      systemPrompt: `${input.systemPrompt}\n只返回一个 JSON 对象，不要输出 markdown 代码块、解释或多余文字。文本字段给字符串；字段本身是数组或对象（如场景列表、系统三态对象）时按其结构返回，不要拼成一句字符串；无法识别的字段给空字符串或留空。`,
       prompt: input.prompt,
     });
 
@@ -476,12 +518,7 @@ export class LlmService {
       throw new Error(classifyJsonFailure(stripped));
     }
     const parsed = JSON.parse(jsonText) as Record<string, unknown>;
-    const result = {} as T;
-    for (const [key, value] of Object.entries(parsed)) {
-      if (typeof value === 'string') (result as Record<string, string>)[key] = value.trim();
-      else if (value != null) (result as Record<string, string>)[key] = String(value);
-    }
-    return result;
+    return normalizeObjectFields<T>(parsed);
   }
 
   /**

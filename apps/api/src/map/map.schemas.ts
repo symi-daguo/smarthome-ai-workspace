@@ -47,6 +47,22 @@ export const mapCustomersQuerySchema = z.object({
 export type MapCustomersQueryDto = z.infer<typeof mapCustomersQuerySchema>;
 
 /**
+ * 门店城市（1.7.16）。
+ *
+ * adcode 固定 6 位数字：它是城市清单与租户档案之间唯一的稳定标识，
+ * 允许自由文本会让「杭州」和「杭州市」成为两座城市。
+ * 坐标按 WGS84 落库；入口仍接受三套坐标系，换算与服务层同一套函数。
+ */
+export const setCitySchema = z.object({
+  adcode: z.string().trim().regex(/^\d{6}$/, '行政区划代码应为 6 位数字'),
+  name: z.string().trim().min(1, '城市名称不能为空').max(40, '城市名称最多 40 字'),
+  longitude: longitudeSchema,
+  latitude: latitudeSchema,
+  coordinateSystem: coordinateSystemSchema,
+});
+export type SetCityDto = z.infer<typeof setCitySchema>;
+
+/**
  * 批量导入的一行。
  *
  * `houseId` 必须是 uuid：导入数据来自表格，写错一列（把小区名填进 id）时要报在那一行上，
