@@ -75,8 +75,14 @@
 - **默认同源**：留空就不注册 CORS 中间件（容器部署由 nginx 同源反代、本地开发由 vite 同源代理，
   两条路径都不需要跨域）；
 - `*` 只允许开发环境（反映任意来源并自动关闭 credentials）；**生产环境填 `*` 直接拒绝启动**；
+- 不在白名单的来源**只是不回 CORS 头**，不抛错：同源 POST 也会带 `Origin`（浏览器规范要求），
+  一旦白名单里没写自己这个来源（例如页面在 `127.0.0.1` 而白名单写的是 `localhost`），
+  抛错会把「策略判定」变成 500 —— 实测就是这么撞出来的，已改回「不回响应头、交给浏览器拦」；
 - 启动日志新增 `cors=same-origin|allowlist:N|any-dev`，改完一眼能看出生效了哪种；
-- `.env.example`、`docker-compose.yml`、[运维手册](docs/deployment/运维手册.md#跨域csp-与访问路径1719) 同批更新。
+- `.env.example`、`docker-compose.yml`、[运维手册](docs/deployment/运维手册.md#跨域csp-与访问路径1719) 同批更新；
+- 桌面端不再设 `CORS_ORIGIN: '*'`：桌面端只监听 `127.0.0.1`，前端由本地静态服务
+  **同源**给出 `/api`（`server.ts` 反代），本就不需要跨域；留着这个变量，
+  按上面的红线桌面端 API（跑 `NODE_ENV=production`）会拒绝启动。
 
 ### 一并收口的 5 项可后置
 
