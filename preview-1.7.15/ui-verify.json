@@ -1,0 +1,887 @@
+{
+  "base": "http://localhost:8080",
+  "startedAt": "2026-12-19T06:37:30.413Z",
+  "login": {
+    "agreed": true,
+    "pathname": "/",
+    "tokenLen": 227,
+    "status": "PASS"
+  },
+  "routes": [
+    {
+      "path": "/customers",
+      "name": "客户",
+      "pathname": "/customers",
+      "overflow": 0,
+      "textLen": 560,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/projects/6b62efd2-3dae-4b6f-9fed-ee2eed762e32",
+      "name": "项目工作区",
+      "pathname": "/projects/6b62efd2-3dae-4b6f-9fed-ee2eed762e32",
+      "overflow": -10,
+      "textLen": 545,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/quote",
+      "name": "报价",
+      "pathname": "/quote",
+      "overflow": -10,
+      "textLen": 1195,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/plan",
+      "name": "方案",
+      "pathname": "/plan",
+      "overflow": -10,
+      "textLen": 1565,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/device-layout",
+      "name": "点位布局",
+      "pathname": "/device-layout",
+      "overflow": -10,
+      "textLen": 1049,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/products",
+      "name": "产品中心",
+      "pathname": "/products",
+      "overflow": -10,
+      "textLen": 2657,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/knowledge",
+      "name": "知识库",
+      "pathname": "/knowledge",
+      "overflow": -10,
+      "textLen": 892,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/model-config",
+      "name": "模型配置",
+      "pathname": "/model-config",
+      "overflow": -10,
+      "textLen": 2179,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/audit",
+      "name": "审计中心",
+      "pathname": "/audit",
+      "overflow": 0,
+      "textLen": 630,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/tokens",
+      "name": "令牌",
+      "pathname": "/tokens",
+      "overflow": -10,
+      "textLen": 1546,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/quota",
+      "name": "额度",
+      "pathname": "/quota",
+      "overflow": -10,
+      "textLen": 870,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/tasks",
+      "name": "任务",
+      "pathname": "/tasks",
+      "overflow": 0,
+      "textLen": 310,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/team",
+      "name": "团队",
+      "pathname": "/team",
+      "overflow": -10,
+      "textLen": 1345,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/floorplan",
+      "name": "户型",
+      "pathname": "/floorplan",
+      "overflow": 0,
+      "textLen": 459,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/order",
+      "name": "接单",
+      "pathname": "/order",
+      "overflow": 0,
+      "textLen": 427,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    },
+    {
+      "path": "/canvas",
+      "name": "画布",
+      "pathname": "/canvas",
+      "overflow": 0,
+      "textLen": 321,
+      "loginWall": false,
+      "errText": 0,
+      "newConsoleErrors": 0
+    }
+  ],
+  "consoleErrors": [],
+  "map": {
+    "tileRequests": 6,
+    "tileStatus": {
+      "200": 6
+    },
+    "vectorTiles": 6,
+    "title": "工作台 · 智能家居 AI 工作台",
+    "h1": "智能家居 AI 工作台",
+    "webgl2": true,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "mapCanvases": 1,
+    "canvasSize": {
+      "w": 1088,
+      "h": 396
+    },
+    "overflow": -10,
+    "bodyText": "智能家居 AI 工作台 平台运营 接单与方案 工作台 开始接单 客户与项目 产品中心 智能报价 智能方案 AI 创作 AI 智能体 AI 画布 AI 生图 AI 生视频 设计与交付 平面图与点位 设备布局 智能灯光 页型配图 内容与工具 短视频工作台 智能百宝箱 我的知识库 我的作品 对标情报 内容提取 生成任务中心 系统管理 团队与接入 审计与快照 个人中心 模型配置 历史对话 暂无历史对话 平 平台管理员 设置 退出 搜索 跟随 浅色 深色 使用指引 平 平台管理员 下午好，平台管理员 平台运营 超级管理员 今天先从哪件事开始？ 2026 年 12 月 19 日 周六 更新于 14:37 ",
+    "canvasCount": 1,
+    "fallbackAlert": false,
+    "cityLabel": "",
+    "credits": true,
+    "pixelSample": 13494
+  },
+  "overflow": [],
+  "api": [
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/login",
+      "status": 201
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/map/customers",
+      "status": 200
+    },
+    {
+      "url": "/api/customers?limit=1",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/dashboard/summary",
+      "status": 200
+    },
+    {
+      "url": "/api/orders?from=2026-12-13&to=2026-12-19&page=1&pageSize=100",
+      "status": 200
+    },
+    {
+      "url": "/api/orders?createdFrom=2026-12-01&createdTo=2026-12-19&page=1&pageSize=1",
+      "status": 200
+    },
+    {
+      "url": "/api/quotes?from=2026-12-13&to=2026-12-19&limit=100",
+      "status": 200
+    },
+    {
+      "url": "/api/quotes?status=accepted&from=2026-12-01&to=2026-12-19&limit=1",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/customers?limit=20&offset=0",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/projects/6b62efd2-3dae-4b6f-9fed-ee2eed762e32",
+      "status": 200
+    },
+    {
+      "url": "/api/projects/6b62efd2-3dae-4b6f-9fed-ee2eed762e32/quotes",
+      "status": 200
+    },
+    {
+      "url": "/api/customers/0b9174da-6650-4536-84e8-86852d725986",
+      "status": 200
+    },
+    {
+      "url": "/api/projects/6b62efd2-3dae-4b6f-9fed-ee2eed762e32/completion-status",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/team/members/brief",
+      "status": 200
+    },
+    {
+      "url": "/api/products",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/team/members/brief",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/categories",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/products",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/categories",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/products?page=1&pageSize=20&scope=public",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/knowledge/docs?page=1&pageSize=20",
+      "status": 200
+    },
+    {
+      "url": "/api/knowledge/external",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/content/extractions/documents?page=1&pageSize=20",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/agent/audit?page=1&pageSize=50",
+      "status": 200
+    },
+    {
+      "url": "/api/team/members/brief",
+      "status": 200
+    },
+    {
+      "url": "/api/agent/snapshots?limit=50",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/tenants/current",
+      "status": 200
+    },
+    {
+      "url": "/api/tenants/current/tokens",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/storage",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/tenants/current/tokens/ledger",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/tasks?page=1&pageSize=20",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/team/members/brief",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/team/role-templates",
+      "status": 200
+    },
+    {
+      "url": "/api/agent/keys",
+      "status": 200
+    },
+    {
+      "url": "/api/team/members",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/team/service-accounts",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/team/members/brief",
+      "status": 200
+    },
+    {
+      "url": "/api/orders?page=1&pageSize=20",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/conversations",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/customers?limit=20&offset=0",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config",
+      "status": 200
+    },
+    {
+      "url": "/api/admin/model-config/profiles",
+      "status": 200
+    },
+    {
+      "url": "/api/plans",
+      "status": 200
+    },
+    {
+      "url": "/api/canvas/tasks",
+      "status": 200
+    },
+    {
+      "url": "/api/projects/6b62efd2-3dae-4b6f-9fed-ee2eed762e32",
+      "status": 200
+    },
+    {
+      "url": "/api/customers/0b9174da-6650-4536-84e8-86852d725986",
+      "status": 200
+    },
+    {
+      "url": "/api/projects/6b62efd2-3dae-4b6f-9fed-ee2eed762e32/quotes",
+      "status": 200
+    },
+    {
+      "url": "/api/projects/6b62efd2-3dae-4b6f-9fed-ee2eed762e32/completion-status",
+      "status": 200
+    },
+    {
+      "url": "/api/public/branding",
+      "status": 200
+    },
+    {
+      "url": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "url": "/api/public/quotes/59f5c61b-5ce8-43d4-bac9-3e1a8b82f9d3",
+      "status": 200
+    }
+  ],
+  "modalDismissed": "明白，开始使用",
+  "cityAction": "建议门店城市：上海",
+  "customerDrawer": {
+    "clicked": "新建客户",
+    "visible": false,
+    "text": "",
+    "fields": 6
+  },
+  "projectWorkspace": {
+    "pathname": "/projects/6b62efd2-3dae-4b6f-9fed-ee2eed762e32",
+    "tabs": [
+      "概览",
+      "需求",
+      "报价",
+      "交付"
+    ],
+    "hasQuoteTab": true,
+    "quoteNoVisible": true,
+    "hasPlanEntry": true,
+    "hasLayoutEntry": true,
+    "textLen": 545,
+    "quoteTabContent": {
+      "quoteNoVisible": true,
+      "totalVisible": true
+    }
+  },
+  "share": {
+    "pathname": "/share/quote/59f5c61b-5ce8-43d4-bac9-3e1a8b82f9d3",
+    "textLen": 598,
+    "hasQuoteNo": false,
+    "hasTotal": true,
+    "overflow": -10,
+    "snippet": "示例小区 601 全屋智能报价 官方指导价 客户：王建国 版本：第 1 版 报价日期：2026/12/19 共 33 件 设备清单 房间 产品 / 规格 单位 数量 单价（元） 小计（元） 玄关 智能网关（多协议） Zigbee 3.0 + 蓝牙 Mesh 台 1 899.00 899.00 客厅 智能开关（三键） 零火线 · 支持场景 只 8 219.00 1,752.00 客厅 智能筒灯（可调色温） 2700K-6500K · Ra"
+  },
+  "finishedAt": "2026-12-19T06:38:46.687Z",
+  "consoleErrorCount": 0
+}

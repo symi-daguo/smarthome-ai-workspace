@@ -1,0 +1,226 @@
+{
+  "base": "http://localhost:8080",
+  "createdAt": "2026-12-19T06:32:57.690Z",
+  "customers": [
+    {
+      "id": "0b9174da-6650-4536-84e8-86852d725986",
+      "name": "王建国",
+      "phone": "13900001001",
+      "city": "上海",
+      "created": false
+    },
+    {
+      "id": "fa3c2af8-3d5f-4d77-a0af-3e2e059ae09a",
+      "name": "李秀兰",
+      "phone": "13900001002",
+      "city": "上海",
+      "created": false
+    },
+    {
+      "id": "205b1c85-e402-4600-a040-a3f04a9693fe",
+      "name": "张伟",
+      "phone": "13900001003",
+      "city": "上海",
+      "created": false
+    },
+    {
+      "id": "f038d536-d20c-455d-8468-fa6c1a81ae6b",
+      "name": "陈晓梅",
+      "phone": "13900001004",
+      "city": "沧州",
+      "created": false
+    },
+    {
+      "id": "43baf44d-bd62-493a-aa82-bb4c92c157ae",
+      "name": "刘志强",
+      "phone": "13900001005",
+      "city": "沧州",
+      "created": false
+    }
+  ],
+  "projects": [
+    {
+      "id": "6b62efd2-3dae-4b6f-9fed-ee2eed762e32",
+      "name": "王建国 · 示例小区",
+      "customerName": "王建国",
+      "fromOrder": true
+    },
+    {
+      "id": "849246ed-4820-4013-b3b4-b250846c6247",
+      "name": "示例小区 8-1-802 全屋智能",
+      "customerId": "fa3c2af8-3d5f-4d77-a0af-3e2e059ae09a",
+      "customerName": "李秀兰",
+      "created": true
+    },
+    {
+      "id": "379c36a3-a27f-492b-b2cd-4e0b447b940d",
+      "name": "示例路 12 号两居改造",
+      "customerId": "205b1c85-e402-4600-a040-a3f04a9693fe",
+      "customerName": "张伟",
+      "created": true
+    },
+    {
+      "id": "0e44cd1a-9cdb-4bda-9232-7c53f9e4acaf",
+      "name": "示例小区 15-2-1101 大平层影音",
+      "customerId": "f038d536-d20c-455d-8468-fa6c1a81ae6b",
+      "customerName": "陈晓梅",
+      "created": true
+    }
+  ],
+  "orders": [
+    {
+      "id": "f10b11fd-2fac-483c-a141-6cf1c1556fac",
+      "customer": "王建国",
+      "projectId": "6b62efd2-3dae-4b6f-9fed-ee2eed762e32",
+      "status": "new",
+      "journeyStage": "intake"
+    }
+  ],
+  "quotes": [
+    {
+      "id": "c2eee7c2-b97c-48a9-9b50-5bc2c8e0ffc9",
+      "quoteNo": "Q202612190001",
+      "status": "issued",
+      "grandTotalCents": 1130700,
+      "itemCount": 8,
+      "shareToken": "59f5c61b-5ce8-43d4-bac9-3e1a8b82f9d3",
+      "sharePath": "/share/quote/59f5c61b-5ce8-43d4-bac9-3e1a8b82f9d3",
+      "shareUrl": "http://localhost:8080/share/quote/59f5c61b-5ce8-43d4-bac9-3e1a8b82f9d3",
+      "publicApi": "http://localhost:8080/api/public/quotes/59f5c61b-5ce8-43d4-bac9-3e1a8b82f9d3"
+    }
+  ],
+  "locations": [
+    {
+      "customerId": "0b9174da-6650-4536-84e8-86852d725986",
+      "customerName": "王建国",
+      "houseId": "5b1897d2-aa1e-44e9-8bd3-ab3877224b2c",
+      "longitude": 121.4737,
+      "latitude": 31.2304,
+      "coordinateSystem": "WGS84"
+    },
+    {
+      "customerId": "fa3c2af8-3d5f-4d77-a0af-3e2e059ae09a",
+      "customerName": "李秀兰",
+      "houseId": "bfb4c734-af76-45d1-bad2-ac7d337dc3b0",
+      "longitude": 121.4812,
+      "latitude": 31.2249,
+      "coordinateSystem": "WGS84"
+    },
+    {
+      "customerId": "205b1c85-e402-4600-a040-a3f04a9693fe",
+      "customerName": "张伟",
+      "houseId": "6f8b6b19-eaa7-4ef3-8dd4-70db09a48eca",
+      "longitude": 121.4623,
+      "latitude": 31.2371,
+      "coordinateSystem": "WGS84"
+    },
+    {
+      "customerId": "f038d536-d20c-455d-8468-fa6c1a81ae6b",
+      "customerName": "陈晓梅",
+      "houseId": "c47c9678-90dc-43b7-914b-ef2b5ce54c51",
+      "longitude": 116.8388,
+      "latitude": 38.3045,
+      "coordinateSystem": "WGS84"
+    },
+    {
+      "customerId": "43baf44d-bd62-493a-aa82-bb4c92c157ae",
+      "customerName": "刘志强",
+      "houseId": "808cf84a-42db-47e4-8e0e-a1b94356bc64",
+      "longitude": 116.8265,
+      "latitude": 38.3102,
+      "coordinateSystem": "WGS84"
+    }
+  ],
+  "map": {
+    "located": 5,
+    "unlocated": 0,
+    "total": 5,
+    "items": [
+      {
+        "customerId": "43baf44d-bd62-493a-aa82-bb4c92c157ae",
+        "customerName": "刘志强",
+        "phone": "13900001005",
+        "houseId": "808cf84a-42db-47e4-8e0e-a1b94356bc64",
+        "community": "示例路",
+        "address": "示例路 5 号院 6 号楼 302",
+        "longitude": 116.8265,
+        "latitude": 38.3102,
+        "projectId": null,
+        "projectName": null,
+        "stageCode": null,
+        "stageName": null,
+        "nextAction": null
+      },
+      {
+        "customerId": "f038d536-d20c-455d-8468-fa6c1a81ae6b",
+        "customerName": "陈晓梅",
+        "phone": "13900001004",
+        "houseId": "c47c9678-90dc-43b7-914b-ef2b5ce54c51",
+        "community": "示例小区",
+        "address": "示例小区 15 号楼 2 单元 1101",
+        "longitude": 116.8388,
+        "latitude": 38.3045,
+        "projectId": "0e44cd1a-9cdb-4bda-9232-7c53f9e4acaf",
+        "projectName": "示例小区 15-2-1101 大平层影音",
+        "stageCode": null,
+        "stageName": null,
+        "nextAction": null
+      },
+      {
+        "customerId": "205b1c85-e402-4600-a040-a3f04a9693fe",
+        "customerName": "张伟",
+        "phone": "13900001003",
+        "houseId": "6f8b6b19-eaa7-4ef3-8dd4-70db09a48eca",
+        "community": "示例路",
+        "address": "示例路 12 号 4 单元 501",
+        "longitude": 121.4623,
+        "latitude": 31.2371,
+        "projectId": "379c36a3-a27f-492b-b2cd-4e0b447b940d",
+        "projectName": "示例路 12 号两居改造",
+        "stageCode": null,
+        "stageName": null,
+        "nextAction": null
+      },
+      {
+        "customerId": "fa3c2af8-3d5f-4d77-a0af-3e2e059ae09a",
+        "customerName": "李秀兰",
+        "phone": "13900001002",
+        "houseId": "bfb4c734-af76-45d1-bad2-ac7d337dc3b0",
+        "community": "示例小区",
+        "address": "示例小区 8 号楼 1 单元 802",
+        "longitude": 121.4812,
+        "latitude": 31.2249,
+        "projectId": "849246ed-4820-4013-b3b4-b250846c6247",
+        "projectName": "示例小区 8-1-802 全屋智能",
+        "stageCode": null,
+        "stageName": null,
+        "nextAction": null
+      },
+      {
+        "customerId": "0b9174da-6650-4536-84e8-86852d725986",
+        "customerName": "王建国",
+        "phone": "13900001001",
+        "houseId": "5b1897d2-aa1e-44e9-8bd3-ab3877224b2c",
+        "community": "示例小区",
+        "address": "示例小区 3 号楼 2 单元 601",
+        "longitude": 121.4737,
+        "latitude": 31.2304,
+        "projectId": "6b62efd2-3dae-4b6f-9fed-ee2eed762e32",
+        "projectName": "王建国 · 示例小区",
+        "stageCode": "intake",
+        "stageName": "接单",
+        "nextAction": null
+      }
+    ]
+  },
+  "dashboardKeys": [
+    "generatedAt",
+    "today",
+    "tenant",
+    "metrics",
+    "recentPlans",
+    "recentQuotes",
+    "pending",
+    "activities"
+  ]
+}
