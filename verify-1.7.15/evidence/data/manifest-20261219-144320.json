@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 2,
+  "createdAt": "2026-12-19T06:43:21.552Z",
+  "appVersion": "1.7.15",
+  "mode": "host",
+  "database": {
+    "name": "smarthome",
+    "serverVersion": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "pgDumpVersion": "pg_dump (PostgreSQL) 18.7 (Debian 18.7-1.pgdg13+5)",
+    "migrations": 56,
+    "tables": 49,
+    "rows": {
+      "_prisma_migrations": 56,
+      "TokenLedger": 1,
+      "Permission": 25,
+      "User": 1,
+      "Membership": 1,
+      "Tenant": 1,
+      "RolePermission": 109,
+      "ExtractedField": 0,
+      "Role": 11,
+      "ExtractionJob": 0,
+      "ExtractionDeficiency": 0,
+      "ReviewConfirmation": 0,
+      "ExtractedDocument": 0,
+      "MediaAsset": 20,
+      "FloorplanLayout": 0,
+      "ModelSetting": 0,
+      "ModelProfile": 0,
+      "Product": 24,
+      "OrderNote": 0,
+      "CategoryDef": 39,
+      "FeedbackTicket": 0,
+      "LightingScene": 0,
+      "CustomAgent": 0,
+      "GenerationJob": 0,
+      "ImageConversation": 0,
+      "ImageTurn": 0,
+      "OrderRequest": 0,
+      "ApiKey": 0,
+      "AuditLog": 178,
+      "ChangeSnapshot": 0,
+      "KnowledgeDoc": 0,
+      "PlanPageImage": 0,
+      "IdempotencyRecord": 0,
+      "BenchmarkContent": 0,
+      "PlanProject": 0,
+      "BenchmarkAccount": 0,
+      "BenchmarkInsight": 0,
+      "QuoteItem": 0,
+      "QuoteFee": 0,
+      "Customer": 80,
+      "QuoteVersion": 0,
+      "CustomerHouse": 14,
+      "Quote": 0,
+      "ProjectCoordinationPoint": 14,
+      "ProjectPurchaseLine": 14,
+      "ProjectExecutionTask": 14,
+      "ProjectAcceptance": 5,
+      "ProjectAftersaleTicket": 4,
+      "Project": 14
+    }
+  },
+  "toc": {
+    "entries": 283,
+    "tableData": 49
+  },
+  "pieces": {
+    "db": {
+      "file": "db.dump",
+      "bytes": 279448,
+      "sha256": "bc021a5dccacd6cf6b7bc91e79f5d7129b1482abe68eb3e515fd9015f7e19766"
+    },
+    "uploads": {
+      "file": "uploads.tar.gz",
+      "bytes": 9009787,
+      "sha256": "15e9b1be1519a81219c5f74529f6f639139dfc7b8a3a9952d1d6c97abdac8740"
+    }
+  },
+  "excluded": [
+    "uploads/backups/（应用内 JSON 库快照，内容由 db.dump 覆盖）"
+  ],
+  "note": "恢复用 bash scripts/restore-full.sh <备份目录>；恢复时会先 pg_restore --list 回读，再逐表对账"
+}

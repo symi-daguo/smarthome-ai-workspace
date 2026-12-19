@@ -1,0 +1,4 @@
+ts,api_rss_kb,api_cpu_pct,api_fd,api_threads,ngx_rss_kb,ngx_cpu_pct,ngx_fd,pg_rss_kb,pg_cpu_pct,pg_fd,pg_procs,api_log_bytes,api_log_lines,api_log_errors,ngx_err_bytes,ngx_err_lines,ngx_err_errors,ngx_acc_bytes,pg_log_bytes,pg_log_errors,uploads_bytes,free_bytes,api_write_bytes,api_rchar_bytes,pg_write_bytes,ngx_write_bytes,wal_lsn,pg_temp_bytes,pg_db_bytes,diskstats_wsec,diskstats_rsec
+2026-12-19T06:29:36.063Z,197152,0.00,24,15,3200,0.00,13,127228,0.00,462,12,710,4,0,940,4,1,26975,701,0,9006369,1460238589952,0,0,0,0,32682424,0,11794111,0,0
+2026-12-19T06:30:06.477Z,223880,1.35,24,15,3308,0.03,13,130388,0.43,517,12,710,4,0,940,4,1,35075,701,0,9006369,1460302581760,0,0,0,0,32682424,0,11794111,0,0
+2026-12-19T06:30:36.845Z,226452,1.38,25,15,3308,0.10,13,152372,0.40,600,13,710,4,0,940,4,1,43175,701,0,9006369,1459992150016,0,0,0,0,32682424,0,11794111,0,0
