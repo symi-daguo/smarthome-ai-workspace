@@ -24,6 +24,7 @@ import { useAuth } from '../store/AuthContext';
 import { useTheme } from '../theme/ThemeProvider';
 import { useBranding } from '../lib/branding';
 import { BRAND_MARK_SRC } from '../components/BrandMark';
+import { LegalDocModal } from '../components/LegalDocModal';
 import { INK_SOLID } from '../theme/tokens';
 
 const { Title, Text, Paragraph } = Typography;
@@ -101,6 +102,8 @@ export function Login(): ReactNode {
   const branding = useBranding();
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [agreed, setAgreed] = useState(false);
+  /** 协议 / 隐私正文弹窗：null = 关闭（1.7.19，取代原来的 preventDefault 死链） */
+  const [legal, setLegal] = useState<'terms' | 'privacy' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loginForm] = Form.useForm();
@@ -120,6 +123,29 @@ export function Login(): ReactNode {
     }
     return true;
   };
+
+  /**
+   * 协议链接（1.7.19）。
+   *
+   * 原来的两个 `<a onClick={e => e.preventDefault()}>` 是死链：点下去什么都不发生，
+   * 却又能挡住登录。现在点开的是随前端分发的正文弹窗（`lib/legalDocs.ts`），
+   * 并且键盘可操作 —— `<a>` 没有 href 时不可聚焦，必须自己补 role / tabIndex。
+   */
+  const legalLink = (key: 'terms' | 'privacy', label: string): ReactNode => (
+    <a
+      role="button"
+      tabIndex={0}
+      style={{ cursor: 'pointer' }}
+      onClick={() => setLegal(key)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        setLegal(key);
+      }}
+    >
+      {label}
+    </a>
+  );
 
   const onLogin = async (values: { phone: string; password: string }): Promise<void> => {
     if (!guardAgreement()) return;
@@ -266,8 +292,8 @@ export function Login(): ReactNode {
                     <Checkbox checked={agreed} onChange={(e) => setAgreed(e.target.checked)} style={{ marginBottom: 16 }}>
                       <Text type="secondary" style={{ fontSize: 12 }}>
                         我已阅读并同意
-                        <a onClick={(e) => e.preventDefault()}>《用户协议》</a>与
-                        <a onClick={(e) => e.preventDefault()}>《隐私政策》</a>
+                        {legalLink('terms', '《用户协议》')}与
+                        {legalLink('privacy', '《隐私政策》')}
                       </Text>
                     </Checkbox>
                     <Button type="primary" htmlType="submit" block size="large" loading={loading}>
@@ -304,8 +330,8 @@ export function Login(): ReactNode {
                     <Checkbox checked={agreed} onChange={(e) => setAgreed(e.target.checked)} style={{ marginBottom: 16 }}>
                       <Text type="secondary" style={{ fontSize: 12 }}>
                         我已阅读并同意
-                        <a onClick={(e) => e.preventDefault()}>《用户协议》</a>与
-                        <a onClick={(e) => e.preventDefault()}>《隐私政策》</a>
+                        {legalLink('terms', '《用户协议》')}与
+                        {legalLink('privacy', '《隐私政策》')}
                       </Text>
                     </Checkbox>
                     <Button type="primary" htmlType="submit" block size="large" loading={loading}>
@@ -318,6 +344,7 @@ export function Login(): ReactNode {
           />
         </div>
       </section>
+      <LegalDocModal docKey={legal} onClose={() => setLegal(null)} />
     </div>
   );
 }

@@ -79,7 +79,9 @@ services:
       # 注册开关：closed（默认，只能管理员建号）| invite（校验邀请码）| open（谁都能注册）
       REGISTRATION_MODE: ${REGISTRATION_MODE:-closed}
       REGISTRATION_INVITE_CODE: ${REGISTRATION_INVITE_CODE:-}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      # 跨域来源白名单（逗号分隔）：**默认空 = 只允许同源**。
+      # 容器部署里 nginx 已经把 /api 同源反代，前端不需要跨域；写空才是最安全也最省事的配置。
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
       SEED_ADMIN_PHONE: ${SEED_ADMIN_PHONE:?生产必须设置 SEED_ADMIN_PHONE}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?生产必须设置 SEED_ADMIN_PASSWORD}
       # 模型网关 / 直连 MiniMax：env 由宿主机 .env 注入；未填时 LlmService 返回 503 LLM_KEY_MISSING
@@ -162,6 +164,9 @@ services:
       args:
         # 留空=官方源（CI/海外）；国内网络：NPM_REGISTRY=https://registry.npmmirror.com/ docker compose build
         NPM_REGISTRY: ${NPM_REGISTRY:-}
+        # CSP 里追加的底图域名（空格分隔，1.7.19）：默认空 = 只用开源瓦片域名。
+        # 用自建 / 持牌 WMTS 端点时填该端点域名，否则浏览器控制台会持续报 CSP 违规。
+        CSP_EXTRA_CONNECT_SRC: ${CSP_EXTRA_CONNECT_SRC:-}
     ports:
       - '5173:80'
     logging: *log-rotate

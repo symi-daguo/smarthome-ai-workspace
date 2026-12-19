@@ -51,6 +51,8 @@ const {
   zoomCameraAt,
 } = await import(join(WEB_SRC, 'lib', 'mapProjection.ts'));
 
+const { COUNTRY_BOUNDS } = await import(join(WEB_SRC, 'lib', 'mapProviders.ts'));
+
 let passed = 0;
 let failed = 0;
 function check(name, ok, detail = '') {
@@ -200,6 +202,104 @@ const CARD = { width: 1088, height: 440 };
     Math.abs(centerAfter.x - (CARD.width / 2 + 100)) < 1e-6 && Math.abs(centerAfter.y - (CARD.height / 2 - 40)) < 1e-6,
     JSON.stringify(centerAfter),
   );
+}
+
+// ---------------------------------------------------------------- 6. 同城点散开（1.7.19）
+{
+  const { spreadOverlaps, spreadRespectsGap, SPREAD_MIN_GAP } = await import(join(WEB_SRC, 'lib', 'mapSpread.ts'));
+
+  // 全国视图下三家上海客户的实际像素位置：先按国家视图相机投影，量出「重合到什么程度」
+  const countryCamera = cameraForBounds(COUNTRY_BOUNDS, CARD, 28, 14);
+  const projected = SHANGHAI.map((p, i) => {
+    const s = projectPoint(p.lng, p.lat, countryCamera, CARD);
+    return { id: `house:${i}`, x: s.x, y: s.y };
+  });
+  const maxPixelGap = Math.max(
+    ...projected.flatMap((a, i) => projected.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y))),
+  );
+  check(
+    '回归样例：全国视图下三家同城客户的像素距离 ≤ 1px（否则这条样例失去意义）',
+    maxPixelGap <= 1,
+    `最大像素距离 ${maxPixelGap.toFixed(3)}`,
+  );
+
+  const spread = spreadOverlaps(projected);
+  check('散开不改变点数（3 个点进、3 个点出）', spread.length === 3, `实际 ${spread.length}`);
+  check(
+    '散开后每两点都 ≥ 最小间距 30px（每个点都有独立的命中区）',
+    spreadRespectsGap(spread),
+    spread.map((s) => `${s.x.toFixed(1)},${s.y.toFixed(1)}`).join(' | '),
+  );
+  check(
+    '三个点被标记为同一重叠组（groupSize=3、spread=true）',
+    spread.every((s) => s.groupSize === 3 && s.spread === true),
+    JSON.stringify(spread.map((s) => s.groupSize)),
+  );
+  const centroid = (list) => ({
+    x: list.reduce((sum, p) => sum + p.x, 0) / list.length,
+    y: list.reduce((sum, p) => sum + p.y, 0) / list.length,
+  });
+  const before = centroid(projected);
+  const after = centroid(spread);
+  check(
+    '散开以组中心为圆心（组中心位移 < 0.01px，不会整体漂走）',
+    Math.abs(before.x - after.x) < 0.01 && Math.abs(before.y - after.y) < 0.01,
+    `before=${JSON.stringify(before)} after=${JSON.stringify(after)}`,
+  );
+
+  // 390 画布：散开后仍要留在画布内，否则「看得到」不成立
+  const NARROW = { width: 316, height: 300 };
+  const narrowCamera = cameraForBounds(COUNTRY_BOUNDS, NARROW, 28, 14);
+  const narrow = spreadOverlaps(
+    SHANGHAI.map((p, i) => {
+      const s = projectPoint(p.lng, p.lat, narrowCamera, NARROW);
+      return { id: `house:${i}`, x: s.x, y: s.y };
+    }),
+  );
+  check(
+    '390 画布上散开后的三个点都在画布内',
+    narrow.every((s) => s.x >= 0 && s.x <= NARROW.width && s.y >= 0 && s.y <= NARROW.height),
+    narrow.map((s) => `${s.x.toFixed(1)},${s.y.toFixed(1)}`).join(' | '),
+  );
+  check('390 画布上散开后同样满足最小间距', spreadRespectsGap(narrow), `min=${SPREAD_MIN_GAP}`);
+
+  // 城市视图（互不重叠）必须原样不动：城市视图的相机由 fitBounds 负责，不能错位
+  const cityCamera = cameraForBounds(
+    [
+      [Math.min(...SHANGHAI.map((p) => p.lng)), Math.min(...SHANGHAI.map((p) => p.lat))],
+      [Math.max(...SHANGHAI.map((p) => p.lng)), Math.max(...SHANGHAI.map((p) => p.lat))],
+    ],
+    CARD,
+    44,
+    14,
+  );
+  const citySpread = spreadOverlaps(
+    SHANGHAI.map((p, i) => {
+      const s = projectPoint(p.lng, p.lat, cityCamera, CARD);
+      return { id: `house:${i}`, x: s.x, y: s.y };
+    }),
+  );
+  check(
+    '城市视图（点已被 fitBounds 拉开）不做任何错位',
+    citySpread.every((s) => s.spread === false && s.groupSize === 1),
+    citySpread.map((s) => s.spread).join(','),
+  );
+
+  // 传递闭包：A–B 20px、B–C 20px、A–C 40px，三个点必须同组（否则会出现「两两检查都过、整体仍重叠」）
+  const chain = spreadOverlaps([
+    { id: 'a', x: 100, y: 100 },
+    { id: 'b', x: 120, y: 100 },
+    { id: 'c', x: 140, y: 100 },
+  ]);
+  check(
+    '链式相邻（A–B 20px、B–C 20px）也整体散开，且两两 ≥ 30px',
+    chain.every((s) => s.groupSize === 3) && spreadRespectsGap(chain),
+    chain.map((s) => `${s.x.toFixed(1)},${s.y.toFixed(1)}`).join(' | '),
+  );
+
+  // 单点不动：不能因为「附近没有别人」也挪位置
+  const single = spreadOverlaps([{ id: 'only', x: 42, y: 77 }]);
+  check('单点保持原位（不因散开逻辑被挪走）', single[0].x === 42 && single[0].y === 77 && single[0].spread === false);
 }
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`);

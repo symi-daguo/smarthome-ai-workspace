@@ -63,8 +63,15 @@ export async function startApi(opts: ApiOptions): Promise<ApiHandle> {
       SEED_ADMIN_PHONE: opts.adminPhone,
       SEED_ADMIN_PASSWORD: opts.adminPassword,
       UPLOAD_DIR: opts.uploadDir,
-      // 桌面单机场景：只监听本机，CORS 同源（前端由本地静态服务同源提供）
-      CORS_ORIGIN: '*',
+      /**
+       * 不设 CORS_ORIGIN（1.7.19）。
+       *
+       * 桌面端只监听 127.0.0.1，且前端由本地静态服务同源提供（`server.ts` 把 `/api`
+       * 反代到 API 进程），浏览器看到的来源与页面一致，**根本不需要跨域**。
+       * 这里原来写 `CORS_ORIGIN: '*'`，在「`*` 与 credentials 不能共存」这条红线下
+       * 已无意义：1.7.19 起生产环境（桌面端 API 也跑 `NODE_ENV=production`）
+       * 遇到 `*` 会拒绝启动 —— 留着这一个变量，装出来的桌面端会直接起不来。
+       */
       // 平台级模型配置留空由用户在界面里填（客户自备 key 是本项目的开源定位）
       MiniMax_API_KEY: process.env.MiniMax_API_KEY ?? '',
       LLM_BASE_URL: process.env.LLM_BASE_URL ?? '',

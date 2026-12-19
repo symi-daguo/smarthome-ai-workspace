@@ -837,6 +837,38 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
 }
 
 /*
+ * 全国视图客户标记（1.7.19）：DOM 圆点，画在 canvas 之上。
+ * 背景色由组件按阶段写入（STAGE_COLORS），这里只管尺寸、描边与选中态。
+ * 14px 圆点 + 2px 描边 = 18px 命中区；同城点最小间距 30px，不会误点到邻居。
+ */
+.warroom-country-dot {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid #ffffff;
+  background: #64748b;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(18, 18, 20, 0.28);
+  transition: box-shadow var(--app-transition), transform var(--app-transition);
+}
+
+html[data-theme='dark'] .warroom-country-dot {
+  border-color: #0b0c10;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+.warroom-country-dot.is-selected {
+  box-shadow: 0 0 0 4px rgba(63, 74, 181, 0.35);
+  transform: scale(1.15);
+}
+
+.warroom-country-dot:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+/*
  * 2D 降级地图（1.7.17）：没有 WebGL2 时的 SVG 地图。
  * 高度沿用 .warroom-map-canvas（桌面主视觉 / 手机 300px），
  * 这里只补「定位上下文、缩放控件、门店脉冲」——坐标全在 SVG 里，不需要绝对定位标记。

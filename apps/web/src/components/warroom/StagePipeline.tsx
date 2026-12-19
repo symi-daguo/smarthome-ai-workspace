@@ -40,7 +40,9 @@ export function StagePipeline({ counts, active, onSelect, unlocated, cityName }:
         <Text type="secondary" style={{ fontSize: 12 }}>
           按阶段看{cityName ? ` ${cityName} ` : '全国'}的点位分布 · 点一段筛选地图并飞到匹配范围
           {unlocated > 0 ? `（另有 ${unlocated} 套未定位，未计入）` : ''}
-          {active ? ' · 顶部 KPI 的「交付中」与这里同口径' : ''}
+          {/* 这句以前只在选中某段时追加（1.7.19 修 5px 抖动）：文字一长就会换行，
+              整块 pipeline 跟着上下跳 5px。口径说明常驻即可，选中态由边框与底色表达。 */}
+          {' · 顶部 KPI 的「交付中」与这里同口径'}
         </Text>
       </div>
       <div className="warroom-pipeline" role="list">

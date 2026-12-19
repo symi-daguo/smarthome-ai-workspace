@@ -5,6 +5,7 @@ import { STAGE_COLORS } from '../../lib/customerMap';
 import { CHINA_OUTLINE } from '../../data/chinaOutline';
 import { CHINA_TEN_DASH_LINE } from '../../data/boundary/tenDashLine';
 import { COUNTRY_LABEL_SPECS, layoutMapLabels, type MapLabelSpec } from '../../lib/mapLabels';
+import { spreadOverlaps } from '../../lib/mapSpread';
 import {
   cameraForBounds,
   clampZoom,
@@ -395,8 +396,21 @@ export function Map2D({
     if (size.width === 0) return [];
     const placedBoxes: Array<{ x: number; y: number; w: number; h: number }> = [];
     const showNames = items.length <= 14;
-    return items.map((item) => {
-      const [rawX, rawY] = toScreen(item.longitude, item.latitude);
+    /**
+     * 同城点散开（1.7.19）：先算投影，再把互相重合的点错开。
+     *
+     * 全国视图下一个城市只占 1–2 像素，同城客户完全重合 —— 后画的盖住先画的，
+     * 结果是「KPI 说 3 位，地图上只有 1 个」，被盖住的点连真实鼠标都点不到。
+     * 散开只在屏幕坐标上做，**不合并、不丢弃**，点数与筛选结果永远相等。
+     */
+    const projected = items.map((item) => {
+      const [x, y] = toScreen(item.longitude, item.latitude);
+      return { id: item.pointId, x, y };
+    });
+    const spread = spreadOverlaps(projected);
+    return items.map((item, i) => {
+      const rawX = spread[i].x;
+      const rawY = spread[i].y;
       const inView =
         rawX >= -EDGE_MARGIN && rawX <= size.width + EDGE_MARGIN && rawY >= -EDGE_MARGIN && rawY <= size.height + EDGE_MARGIN;
       const x = inView ? rawX : Math.min(size.width - EDGE_INSET, Math.max(EDGE_INSET, rawX));

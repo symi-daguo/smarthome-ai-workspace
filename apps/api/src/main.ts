@@ -66,32 +66,44 @@ async function bootstrap(): Promise<void> {
   // nginx 反代后限流按真实客户端 IP 计数（否则所有请求同算代理 IP，限流失效/误伤）
   app.set('trust proxy', 1);
 
-  // CORS 只影响「前端与 API 不同源」的情况：
-  //   - 容器部署时 nginx 把 /api 同源反代到 api 容器，因此**局域网访问不受 CORS 限制**，
-  //     团队成员用浏览器打开 http://<主机IP>:5173 即可，不需要改任何配置。
-  //   - 只有本地开发（vite 5173 直连 api 3080，跨源）才需要列出来源。
-  // 但同网段的另一台机器若要跑 vite dev 调试，主机名/IP 各不相同，
-  // 因此除 CORS_ORIGIN 外还放行所有局域网地址（RFC1918 + 本机回环）。
-  const allowlist = (process.env.CORS_ORIGIN ?? 'http://localhost:5173')
+  /**
+   * CORS（1.7.19 收紧）。
+   *
+   * 上一版放过「任意 IP 源 + credentials」：只要是 `http://<四段数字>` 就放行，
+   * 于是**同一内网里的任何页面**（包括别人电脑上的 dev server、被钓鱼页打开的内网地址）
+   * 都能带着用户 Cookie / 凭据跨源读接口。这条白名单太宽，等于没有白名单。
+   *
+   * 现在的口径：
+   *   - 默认**同源**：不注册 CORS 中间件。容器部署由 nginx 把 /api 同源反代，
+   *     本地开发由 vite 的 `server.proxy` 同源转发 —— 两条路径都不需要跨源。
+   *   - 真要跨源（前后端分域名 / 给外部工具直连）就把**完整来源**写进 `CORS_ORIGIN`（逗号分隔），
+   *     只认逐字匹配，不再按「像不像 IP」放行。
+   *   - `*` 在生产环境直接拒绝启动：通配来源 + credentials 会被浏览器判为非法组合，
+   *     等于「要么放行所有人，要么带上登录态的请求全失败」，两种都不是能上线的状态。
+   */
+  const corsOrigins = (process.env.CORS_ORIGIN ?? '')
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
-  const isLanOrigin = (origin: string): boolean => {
-    if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)) return false;
-    return true;
-  };
-  app.enableCors({
-    origin: (origin, cb) => {
-      // 无 Origin（同源、curl、服务端调用）直接放行
-      if (!origin) return cb(null, true);
-      if (allowlist.includes('*') || allowlist.includes(origin)) return cb(null, true);
-      // 开发态同网段调试：http://192.168.x.x:5173 / http://10.x.x.x:5173
-      if (/^https?:\/\/((\d{1,3}\.){3}\d{1,3}|\[[0-9a-fA-F:]+\])(:\d+)?$/.test(origin)) return cb(null, true);
-      if (isLanOrigin(origin)) return cb(null, true);
-      return cb(new Error(`CORS 拒绝来源 ${origin}；如需放行请在 CORS_ORIGIN 里加白名单`), false);
-    },
-    credentials: true,
-  });
+  const corsAllowAll = corsOrigins.includes('*');
+  if (corsAllowAll && IS_PROD) {
+    throw new Error('生产环境 CORS_ORIGIN 不允许 *：通配来源与 credentials 不能同时使用，请写明允许的来源');
+  }
+  if (corsAllowAll) {
+    // 仅开发：反映任意来源，但此时不能带凭据（浏览器安全模型规定）
+    app.enableCors({ origin: true, credentials: false });
+  } else if (corsOrigins.length > 0) {
+    app.enableCors({
+      origin: (origin, cb) => {
+        // 无 Origin（curl / 服务端调用 / 同源 GET）不受 CORS 约束
+        if (!origin) return cb(null, true);
+        if (corsOrigins.includes(origin)) return cb(null, true);
+        return cb(new Error(`CORS 拒绝来源 ${origin}；如需放行，请把该来源写进 CORS_ORIGIN（逗号分隔）`), false);
+      },
+      credentials: true,
+    });
+  }
+  const corsMode = corsAllowAll ? 'any-dev' : corsOrigins.length > 0 ? `allowlist:${corsOrigins.length}` : 'same-origin';
   app.setGlobalPrefix('api');
   // 请求体校验统一走 ZodValidationPipe（src/common/zod.pipe.ts），不引入 class-validator
 
@@ -127,6 +139,7 @@ async function bootstrap(): Promise<void> {
     `[startup] ${brandName()} ${APP_VERSION} env=${process.env.NODE_ENV ?? 'development'}`
     + ` node=${process.version} listen=${host}:${port} db=${dbTarget(process.env.DATABASE_URL)}`
     + ` llmKey=${keyFromEnv ? 'env' : 'db-or-missing'} desktop=${IS_DESKTOP ? '1' : '0'}`
+    + ` cors=${corsMode}`
     + ` at=${new Date().toISOString()}`,
   );
   if (!keyFromEnv) {

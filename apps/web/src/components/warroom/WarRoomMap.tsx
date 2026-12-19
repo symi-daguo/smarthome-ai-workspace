@@ -10,8 +10,10 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
 import { stageOf, STAGE_COLORS, type MapCustomer } from '../../lib/customerMap';
+import { JOURNEY_LABELS } from '../../lib/journey';
 import { CHINA_TEN_DASH_LINE } from '../../data/boundary/tenDashLine';
 import { COUNTRY_LABEL_SPECS, layoutMapLabels, type MapLabelSpec } from '../../lib/mapLabels';
+import { spreadOverlaps } from '../../lib/mapSpread';
 import { hasWebgl2 } from '../../lib/mapCapability';
 import {
   CHINA_OUTLINE_DATA,
@@ -119,6 +121,34 @@ function markersGeoJson(items: MapCustomer[]) {
       },
     })),
   };
+}
+
+/**
+ * 全国视图的标记位置（1.7.19）。
+ *
+ * 整座城市在全国视图里只有 1–2 像素宽，同城客户的标记完全重合：
+ * 聚合会把 3 个点收成 1 个圈（KPI 说 3 位、地图只画 1 个），
+ * 不聚合则后画的盖住先画的，被盖住的点连真实鼠标都点不到。
+ *
+ * 这里按**屏幕坐标**把重合的点错开（`lib/mapSpread.ts` 纯函数），
+ * 再反投影回经纬度交给 MapLibre —— 于是每个客户都有自己的标记与命中区，
+ * 点数恒等于筛选结果，与 KPI / 列表同数。
+ *
+ * 只在国家视图生效：城市视图的相机由 fitBounds 拉开点位，不需要也不该错位
+ * （那里错位会让标记偏离真实坐标几百米）。
+ */
+function countryMarkerPositions(map: MapLibreMap, items: MapCustomer[]): Map<string, [number, number]> {
+  const projected = items.map((it) => {
+    const p = map.project([it.longitude, it.latitude]);
+    return { id: it.pointId, x: p.x, y: p.y };
+  });
+  const spread = spreadOverlaps(projected);
+  const out = new Map<string, [number, number]>();
+  for (const sp of spread) {
+    const ll = map.unproject([sp.x, sp.y]);
+    out.set(sp.id, [ll.lng, ll.lat]);
+  }
+  return out;
 }
 
 /**
@@ -283,6 +313,15 @@ export function WarRoomMap({
   const mapRef = useRef<MapLibreMap | null>(null);
   const cityMarkersRef = useRef<Marker[]>([]);
   const storeMarkerRef = useRef<Marker | null>(null);
+  /**
+   * 全国视图的客户标记（1.7.19，DOM 标记）。
+   *
+   * 不能用 canvas 的 circle 层：全国视图有一块 220km 高的「国家板」挤出体，
+   * canvas 图层要过深度测试 —— 陆地上的标记会被板子挡住（实测上海 3 个点里
+   * 最上面那一个直接不显示，靠海的两个因为落在海岸线外侧才看得见）。
+   * DOM 标记永远画在 canvas 之上，既能看全，也能被真实鼠标点到。
+   */
+  const dotMarkersRef = useRef<Map<string, Marker>>(new Map());
   const trailsRef = useRef<Array<{ points: number[][]; phase: number }>>([]);
   const styleReadyRef = useRef(false);
   const callbacksRef = useRef({ onSelect, onError, onReady, onTileFallback, onUnsupported, onUserMove });
@@ -408,6 +447,8 @@ export function WarRoomMap({
       cityMarkersRef.current = [];
       storeMarkerRef.current?.remove();
       storeMarkerRef.current = null;
+      for (const dot of dotMarkersRef.current.values()) dot.remove();
+      dotMarkersRef.current.clear();
       styleReadyRef.current = false;
       map.remove();
       mapRef.current = null;
@@ -469,6 +510,81 @@ export function WarRoomMap({
     if (!map || !styleReadyRef.current) return;
     applyData(map, items, selectedId, city, trailItems, provider, mode);
   }, [items, selectedId, city, trailItems, provider, mode]);
+
+  /**
+   * 全国视图：客户标记用 DOM 标记渲染，并按当前缩放错开重合点（1.7.19）。
+   *
+   * 为什么不用 canvas 图层：
+   *   1. 国家视图有一块 220km 高的国家板（fill-extrusion），canvas 图层要过深度测试，
+   *      陆地上的圆点会被板子挡掉 —— 实测 3 个同城点只显示 2 个，第三个完全不见；
+   *   2. 同城客户在全国视图下的屏幕距离是 0–1px，不聚合就互相盖住、聚合就变成 1 个圈，
+   *      两种都与 KPI / 列表的「3 位」对不上。
+   * DOM 标记画在 canvas 之上（连地名标签也压不住），每个客户各有一个可点的圆点，
+   * 位置由 `countryMarkerPositions` 按屏幕距离错开后再反投影，缩放停止时重算一次。
+   */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return undefined;
+    if (mode !== 'country') {
+      for (const dot of dotMarkersRef.current.values()) dot.remove();
+      dotMarkersRef.current.clear();
+      return undefined;
+    }
+
+    const sync = (): void => {
+      const list = itemsRef.current;
+      const positions = countryMarkerPositions(map, list);
+      const alive = new Set<string>();
+      for (const it of list) {
+        const pos = positions.get(it.pointId);
+        if (!pos) continue;
+        alive.add(it.pointId);
+        const stage = stageOf(it);
+        let marker = dotMarkersRef.current.get(it.pointId);
+        if (!marker) {
+          const node = document.createElement('button');
+          node.type = 'button';
+          node.className = 'warroom-country-dot';
+          node.dataset.pointId = it.pointId;
+          // 压过同层的地名标签（两者都是 .maplibregl-marker，DOM 顺序不定）
+          node.style.zIndex = '2';
+          node.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const cur = itemsRef.current.find((x) => x.pointId === it.pointId) ?? null;
+            callbacksRef.current.onSelect(cur);
+          });
+          marker = new Marker({ element: node, anchor: 'center' }).setLngLat(pos).addTo(map);
+          dotMarkersRef.current.set(it.pointId, marker);
+        } else {
+          marker.setLngLat(pos);
+        }
+        const node = marker.getElement();
+        node.style.background = STAGE_COLORS[stage];
+        node.classList.toggle('is-selected', renderRef.current.selectedId === it.pointId);
+        const label = `${it.customerName}（${JOURNEY_LABELS[stage]}）`;
+        node.title = label;
+        node.setAttribute('aria-label', label);
+      }
+      // 数据变少 / 换城市视图后残留的点要清掉，否则会出现「点还在、列表里没有」
+      for (const [id, marker] of dotMarkersRef.current) {
+        if (alive.has(id)) continue;
+        marker.remove();
+        dotMarkersRef.current.delete(id);
+      }
+    };
+
+    sync();
+    map.on('zoomend', sync);
+    map.on('moveend', sync);
+    map.on('resize', sync);
+    return () => {
+      map.off('zoomend', sync);
+      map.off('moveend', sync);
+      map.off('resize', sync);
+      for (const dot of dotMarkersRef.current.values()) dot.remove();
+      dotMarkersRef.current.clear();
+    };
+  }, [mode, items, selectedId, theme]);
 
   // 视口目标（城市切换、搜索 flyTo、复位）
   useEffect(() => {
@@ -832,10 +948,18 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
   }
 
   if (!map.getSource(MARKERS_SOURCE)) {
+    /**
+     * 聚合**只在城市视图**开（1.7.19）。
+     *
+     * 全国视图下同城客户的屏幕距离是 0–1px，聚合会把 3 个点收成一个圈：
+     * 圆按 point_count 放大，却没有数字（离线不带 glyph），用户只看到「1 个」，
+     * 与 KPI / 列表的 3 位对不上，被收进圈里的点也点不开。国家视图因此改成
+     * 「不聚合 + 屏幕错位」（见 `countryMarkerPositions`），每个客户各有一个可点的标记。
+     */
     map.addSource(MARKERS_SOURCE, {
       type: 'geojson',
       data: markersGeoJson([]),
-      cluster: true,
+      cluster: mode === 'city',
       clusterRadius: 46,
       clusterMaxZoom: 15,
     });
@@ -906,13 +1030,18 @@ function applyData(
   mode: MapMode,
 ): void {
   const markers = map.getSource(MARKERS_SOURCE) as GeoJSONSource | undefined;
-  markers?.setData(markersGeoJson(items) as never);
+  /**
+   * 国家视图的客户点由 DOM 标记负责（`dotMarkers` effect）：canvas 圆点会被国家板深度遮挡，
+   * 而 DOM 标记永远在上层。这里把 canvas 源清空，避免同一客户被画两次。
+   * 城市视图仍走 canvas（有聚合、有街区块，点位已被 fitBounds 拉开）。
+   */
+  markers?.setData(markersGeoJson(mode === 'country' ? [] : items) as never);
 
   const selected = items.find((it) => it.pointId === selectedId);
   const selectedSource = map.getSource(SELECTED_SOURCE) as GeoJSONSource | undefined;
   selectedSource?.setData({
     type: 'FeatureCollection',
-    features: selected
+    features: selected && mode !== 'country'
       ? [{ type: 'Feature', geometry: { type: 'Point', coordinates: [selected.longitude, selected.latitude] }, properties: {} }]
       : [],
   } as never);
