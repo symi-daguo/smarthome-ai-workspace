@@ -1,0 +1,38 @@
+采集时间: 2026-12-19T22:30:27+08:00
+
+=== 1) 5173 / 版本 ===
+GET / -> 200
+<title>智能家居 AI 工作台
+[startup] 智能家居 AI 工作台 1.7.18 env=production node=v24.24.0 listen=127.0.0.1:3080 db=127.0.0.1:5432/symi_preview_1718 llmKey=db-or-missing desktop=0 at=2026-12-19T14:14:44.566Z
+
+=== 2) 预览代理解析 ===
+PREVIEW_PROXY_PORT=18000
+OPEN_PREVIEW_CDP_ENDPOINT=http://127.0.0.1:8088/v1/cdp
+PREVIEW_PROXY_PUBLIC_PORT=16000
+
+=== 3) registered_ports 实际值（日志原文） ===
+2026-12-19T22:05:28.464828+08:00 ERROR preview_proxy::proxy: [preview-proxy] No valid port found for request: /preview (default_port: None, registered_ports: [])
+2026-12-19T22:05:28.498379+08:00 ERROR preview_proxy::proxy: [preview-proxy] No valid port found for request: /preview (default_port: None, registered_ports: [])
+2026-12-19T22:06:25.817141+08:00 ERROR preview_proxy::proxy: [preview-proxy] No valid port found for request: / (default_port: None, registered_ports: [])
+2026-12-19T22:06:25.850267+08:00 ERROR preview_proxy::proxy: [preview-proxy] No valid port found for request: / (default_port: None, registered_ports: [])
+2026-12-19T22:06:25.881992+08:00 ERROR preview_proxy::proxy: [preview-proxy] No valid port found for request: / (default_port: None, registered_ports: [])
+2026-12-19T22:06:25.913872+08:00 ERROR preview_proxy::proxy: [preview-proxy] No valid port found for request: / (default_port: None, registered_ports: [])
+
+=== 4) 16000 / 18000 响应 ===
+16000 / -> 400
+18000 / -> 401
+18000 + Host + cookie -> 401
+
+=== 5) 浏览器里的 cookie（由 Chrome 自身解密，来源=云端快照） ===
+_preview_auth=hd_uZPP49s6MUJfMDsMGhb73Jk44St86nKE5HckwLWM  _preview_port=5173
+2026-12-19T14:02:04.526261Z  INFO browser_ctrl::persistence::snapshot: Snapshot import completed imported_count=9
+2026-12-19T14:02:04.527417Z  INFO browser_ctrl::persistence::service: Pulled and injected auth snapshot cookies=9 local_storage_origins=0 key=user-data/browser/3587074694342435/data.tar.gz
+
+=== 6) 注册通道鉴权（gRPC 9000） ===
+Failed to list services: rpc error: code = Unauthenticated desc = SPK auth failed: missing x-sandbox-peer-auth header
+
+=== 7) 注册端点探测（18000） ===
+/register          401
+/preview/sessions  401
+/ports             401
+/preview           401
