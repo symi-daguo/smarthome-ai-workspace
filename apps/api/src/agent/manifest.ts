@@ -178,6 +178,12 @@ export const OP_PERMISSIONS: Record<string, string[]> = {
   'DELETE /api/customers/{customerId}/houses/{houseId}/location': ['order:write'],
   'GET /api/map/customers': ['order:read'],
   'POST /api/map/customers/import': ['order:write'],
+  // 1.7.16：门店城市持久化在租户档案；无房屋项目的项目级坐标。
+  'GET /api/map/city': ['order:read'],
+  'PUT /api/map/city': ['order:write'],
+  'DELETE /api/map/city': ['order:write'],
+  'PUT /api/projects/{projectId}/location': ['order:write'],
+  'DELETE /api/projects/{projectId}/location': ['order:write'],
   'POST /api/projects': ['order:write'],
 
   'GET /api/plans': ['content:read'],
@@ -540,7 +546,8 @@ export const MANIFEST: ManifestGroup[] = [
     name: '客户与项目',
     about: '客户档案 → 房屋 → 项目的目录、11 节点阶段准入，以及交付链记录（水电点位 / 采购 / 安装调试 / 验收 / 售后）。'
       + '客户 / 房屋 / 项目可直接建档（1.7.9，手机号在本租户内唯一，重复 409）；接单带手机号时自动建档并复用同一客户与项目。'
-      + '房屋可写入 WGS84 坐标并批量导入，地图列表按坐标取数（1.7.13）。'
+      + '房屋可写入 WGS84 坐标并批量导入，地图列表按坐标取数（1.7.13）；'
+      + '门店城市持久化在租户档案上，无房屋项目可写项目级坐标（1.7.16）。'
       + '阶段由记录实时算出，不靠人工标记；交付记录只增改、不物理删除。',
     ops: [
       { m: 'GET', p: '/api/customers', d: '客户目录（分页 + 关键字）：带房屋与项目摘要，关键字同时匹配姓名/手机号/小区', risk: R, q: { q: '关键字', limit: '1-100，默认 20', offset: '从 0 开始' } },
@@ -553,6 +560,11 @@ export const MANIFEST: ManifestGroup[] = [
       { m: 'DELETE', p: '/api/customers/{customerId}/houses/{houseId}/location', d: '清空房屋坐标（经纬度与来源一起置空）', risk: D },
       { m: 'GET', p: '/api/map/customers', d: '★ 客户地图列表：有坐标的房屋（客户 / 电话 / 小区 / 地址 / 坐标 / 项目 / 阶段 / 下一步）与 located、unlocated 计数；可按 ownerId、stage 筛选', risk: R, q: { ownerId: '选填，项目交付负责人', stage: '选填：intake|invite|visit|design|deal|engineering|acceptance|aftercare' } },
       { m: 'POST', p: '/api/map/customers/import', d: '批量导入坐标：rows[] 逐行校验，单行失败只进 failed 明细、不影响其他行；返回 success / failed 与计数', risk: W, q: { rows: '[{ houseId, longitude, latitude, coordinateSystem? }]，单次最多 500 行' } },
+      { m: 'GET', p: '/api/map/city', d: '门店城市（租户档案）：adcode / 名称 / WGS84 中心点；未设置时 city 为 null，地图回全国视图（含台湾省）', risk: R },
+      { m: 'PUT', p: '/api/map/city', d: '★ 写门店城市（一座租户只保留一座，重复写即覆盖）；adcode 为 6 位行政区划代码，坐标按 WGS84 落库', risk: W, q: { adcode: '6 位数字，如 460100', name: '城市名称', longitude: '-180 ~ 180', latitude: '-90 ~ 90', coordinateSystem: 'WGS84|GCJ02|BD09，默认 WGS84' } },
+      { m: 'DELETE', p: '/api/map/city', d: '清空门店城市：地图回到全国视图（含台湾省）', risk: D },
+      { m: 'PUT', p: '/api/projects/{projectId}/location', d: '★ 无房屋项目的项目级 WGS84 坐标；项目已挂房屋时返回 400 PROJECT_HAS_HOUSE，请改标房屋位置', risk: W, q: { longitude: '-180 ~ 180', latitude: '-90 ~ 90', coordinateSystem: 'WGS84|GCJ02|BD09，默认 WGS84' } },
+      { m: 'DELETE', p: '/api/projects/{projectId}/location', d: '清空无房屋项目的项目级坐标', risk: D },
       { m: 'POST', p: '/api/projects', d: '★ 给客户（可选再指定一套房屋）建项目。同一客户 + 同一房屋下重名返回 409 PROJECT_NAME_EXISTS；返回整行', risk: W, q: { customerId: '必填，本租户客户 id', customerHouseId: '选填，必须属于该客户', name: '必填，项目名称', type: '选填，住宅 / 别墅 / 商业…', remark: '选填' } },
       { m: 'GET', p: '/api/projects/{id}', d: '项目详情：客户 / 房屋 / 阶段 / 下一步（阶段由数据算出，不是人工标记）', risk: R },
       { m: 'GET', p: '/api/projects/{id}/completion-status', d: '★ 11 个节点的准入结果（valid + 人话 reason）：档案/方案/邀约/成交/交付准备/水电交底/采购/安装/调试/验收/售后', risk: R },

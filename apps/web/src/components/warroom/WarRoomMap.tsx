@@ -14,6 +14,7 @@ import { CHINA_TEN_DASH_LINE } from '../../data/boundary/tenDashLine';
 import { layoutMapLabels, type MapLabelSpec } from '../../lib/mapLabels';
 import {
   CHINA_OUTLINE_DATA,
+  COUNTRY_BOUNDS,
   COUNTRY_VIEW,
   MAP_THEME,
   buildMapStyle,
@@ -97,7 +98,7 @@ function markersGeoJson(items: MapCustomer[]) {
       type: 'Feature' as const,
       geometry: { type: 'Point' as const, coordinates: [it.longitude, it.latitude] },
       properties: {
-        houseId: it.houseId,
+        pointId: it.pointId,
         stage: stageOf(it),
         label: it.customerName,
       },
@@ -220,8 +221,8 @@ function buildTrails(city: CityPreset, items: MapCustomer[]) {
       const y = (1 - t) ** 2 * from[1] + 2 * (1 - t) * t * control[1] + t ** 2 * to[1];
       points.push([x, y]);
     }
-    lines.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: points }, properties: { id: it.houseId } });
-    paths.push({ id: it.houseId, points, phase: (index * 0.17) % 1 });
+    lines.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: points }, properties: { id: it.pointId } });
+    paths.push({ id: it.pointId, points, phase: (index * 0.17) % 1 });
   });
   return { lines, paths };
 }
@@ -372,8 +373,8 @@ export function WarRoomMap({
         });
         return;
       }
-      const houseId = String(hit.properties?.houseId ?? '');
-      const found = itemsRef.current.find((it) => it.houseId === houseId) ?? null;
+      const pointId = String(hit.properties?.pointId ?? '');
+      const found = itemsRef.current.find((it) => it.pointId === pointId) ?? null;
       callbacksRef.current.onSelect(found);
     });
 
@@ -477,6 +478,37 @@ export function WarRoomMap({
       essential: true,
     });
   }, [view.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * 全国视图在窗口尺寸变化后重新 fit。
+   *
+   * 固定 zoom 在 1440 上刚好，拉到 2560 就缩成中间一小块，缩到 390 又会超出画布；
+   * fitBounds 才能随画布比例铺满。防抖 120ms，拖动窗口时不会连续重算。
+   * 只对全国视图生效：城市视图的相机是用户自己调过的，resize 不该把他拉回城中心。
+   */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || mode !== 'country' || city) return undefined;
+    let timer = 0;
+    const onResize = (): void => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!mapRef.current) return;
+        map.fitBounds(COUNTRY_BOUNDS, {
+          padding: { top: 36, bottom: 28, left: 24, right: 24 },
+          pitch: COUNTRY_VIEW.pitch,
+          bearing: COUNTRY_VIEW.bearing,
+          duration: 0,
+          maxZoom: 14,
+        });
+      }, 120);
+    };
+    map.on('resize', onResize);
+    return () => {
+      window.clearTimeout(timer);
+      map.off('resize', onResize);
+    };
+  }, [mode, city]);
 
   // 城市标签与门店脉冲（DOM 标记，跟随主题重建）
   useEffect(() => {
@@ -858,7 +890,7 @@ function applyData(
   const markers = map.getSource(MARKERS_SOURCE) as GeoJSONSource | undefined;
   markers?.setData(markersGeoJson(items) as never);
 
-  const selected = items.find((it) => it.houseId === selectedId);
+  const selected = items.find((it) => it.pointId === selectedId);
   const selectedSource = map.getSource(SELECTED_SOURCE) as GeoJSONSource | undefined;
   selectedSource?.setData({
     type: 'FeatureCollection',

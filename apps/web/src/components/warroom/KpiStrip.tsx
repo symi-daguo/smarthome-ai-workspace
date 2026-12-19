@@ -23,6 +23,10 @@ interface KpiStripProps {
   today: string | null;
   delivering: { engineering: number; acceptance: number } | null;
   onStageFilter: (stage: JourneyStageKey | null) => void;
+  /** 点「在跟客户」：滚到地图、清筛选并把当前视图全部客户框进视野 */
+  onShowCustomers: () => void;
+  /** 当前地图范围（城市名；null = 全国视图），用于说明「交付中」按哪个口径计数 */
+  cityName: string | null;
 }
 
 interface CardDef {
@@ -54,7 +58,7 @@ function Value({ value }: { value: number | null }): ReactNode {
  * 的快照，编一个 +12% 会让门店按假趋势做决策。
  * 每张卡都可点，且落到**同样筛选条件**的列表：数字与列表对不上的入口等于陷阱。
  */
-export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStageFilter }: KpiStripProps): ReactNode {
+export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStageFilter, onShowCustomers, cityName }: KpiStripProps): ReactNode {
   const { token } = useToken();
   const navigate = useNavigate();
 
@@ -101,6 +105,9 @@ export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStage
 
   const body = (def: CardDef): ReactNode => {
     const value = kpis[def.key];
+    const hint = def.key === 'delivering'
+      ? `${cityName ? `${cityName}口径` : '全国视图口径'}：当前地图范围内处于工程 / 验收阶段的点位数量（与下方 pipeline 同口径）`
+      : def.hint;
     const number = (
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
         <Value value={value} />
@@ -135,7 +142,7 @@ export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStage
     if (def.key === 'todo') {
       return (
         <Dropdown menu={todoMenu} trigger={['click']} disabled={value === null}>
-          <button type="button" style={shell} title={def.hint}>
+          <button type="button" style={shell} title={hint}>
             {head}
             {number}
           </button>
@@ -145,29 +152,45 @@ export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStage
     if (def.key === 'delivering') {
       return (
         <Dropdown menu={deliveringMenu} trigger={['click']} disabled={value === null}>
-          <button type="button" style={shell} title={def.hint}>
+          <button type="button" style={shell} title={hint}>
             {head}
             {number}
           </button>
         </Dropdown>
       );
     }
-    const target = def.key === 'following'
-      ? '/customers'
-      : def.key === 'toQuote'
-        ? '/quote?status=issued'
-        : def.key === 'newLeads'
-          ? monthStart && today
-            ? `/order?createdFrom=${monthStart}&createdTo=${today}`
-            : '/order'
-          : monthStart && today
-            ? `/quote?status=accepted&from=${monthStart}&to=${today}`
-            : '/quote';
+    /**
+     * 在跟客户：不跳走，直接滚到地图、清掉阶段筛选，并把当前视图的全部客户框进视野。
+     * KPI 与地图是同一份数据，跳到客户页反而让人对不上「到底哪些在地图上」。
+     */
+    if (def.key === 'following') {
+      return (
+        <button
+          type="button"
+          style={shell}
+          title={hint}
+          disabled={value === null}
+          onClick={onShowCustomers}
+        >
+          {head}
+          {number}
+        </button>
+      );
+    }
+    const target = def.key === 'toQuote'
+      ? '/quote?status=issued'
+      : def.key === 'newLeads'
+        ? monthStart && today
+          ? `/order?createdFrom=${monthStart}&createdTo=${today}`
+          : '/order'
+        : monthStart && today
+          ? `/quote?status=accepted&from=${monthStart}&to=${today}`
+          : '/quote';
     return (
       <button
         type="button"
         style={shell}
-        title={def.hint}
+        title={hint}
         disabled={value === null}
         onClick={() => navigate(target)}
       >

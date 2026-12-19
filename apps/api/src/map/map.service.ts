@@ -1,19 +1,25 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { JOURNEY_LABELS, type JourneyStage } from '../orders/orders.schemas.js';
 import { PrismaService } from '../prisma/prisma.module.js';
 import { toWgs84 } from './coordinates.js';
 import {
   mapImportRowSchema,
   type MapCustomersQueryDto,
+  type SetCityDto,
   type SetLocationDto,
 } from './map.schemas.js';
 
 /** 地图列表里一行（对外字段与需求逐项对齐） */
-interface MapCustomerRow {
+interface MapPointRow {
+  /** 稳定主键：房屋点 house:<id>，项目级点 project:<id>；前端选择/聚合都靠它 */
+  pointId: string;
+  /** house = 房屋坐标；project = 无房屋项目的项目级坐标 */
+  source: 'house' | 'project';
   customerId: string;
   customerName: string;
   phone: string;
-  houseId: string;
+  houseId: string | null;
+  houseName: string;
   community: string;
   address: string;
   longitude: number | null;
@@ -26,6 +32,7 @@ interface MapCustomerRow {
   /** 仅用于 ownerId 筛选，不对外返回 */
   deliveryOwner: string;
 }
+
 
 /**
  * 客户地图（1.7.13）。
@@ -99,62 +106,182 @@ export class MapService {
   }
 
   /**
-   * 地图列表：只返回有坐标的房屋，同时给出 unlocated 计数。
+   * 读门店城市（1.7.16）。
    *
-   * `unlocated` 与 `items` 用同一批筛选条件计算（ownerId / stage 都生效），
-   * 否则会出现「筛了某个负责人，未标注数却是全店」的对不上。
+   * 四项任一为空都按「未设置」返回 null —— 不让「有名字没坐标」这类半截配置
+   * 把地图视口带到一个没有中心点的地方。
    */
-  async listCustomers(tenantId: string, q: MapCustomersQueryDto) {
-    const houses = await this.prisma.customerHouse.findMany({
-      where: { tenantId },
+  async getCity(tenantId: string) {
+    const t = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        cityAdcode: true,
+        cityName: true,
+        cityLongitude: true,
+        cityLatitude: true,
+        cityUpdatedAt: true,
+      },
+    });
+    if (!t) throw new NotFoundException('TENANT_NOT_FOUND');
+    return { city: tenantCityOf(t) };
+  }
+
+  /** 写门店城市：一个租户只保留一座，重复写即覆盖（与「门店档案」同一语义） */
+  async setCity(tenantId: string, dto: SetCityDto) {
+    const point = toWgs84(dto.longitude, dto.latitude, dto.coordinateSystem);
+    const saved = await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: {
+        cityAdcode: dto.adcode,
+        cityName: dto.name,
+        cityLongitude: point.longitude,
+        cityLatitude: point.latitude,
+        cityUpdatedAt: new Date(),
+      },
+      select: {
+        cityAdcode: true,
+        cityName: true,
+        cityLongitude: true,
+        cityLatitude: true,
+        cityUpdatedAt: true,
+      },
+    });
+    return { city: tenantCityOf(saved) };
+  }
+
+  /** 清空门店城市：地图回到全国视图（含台湾省），而不是沿用上一位使用者的城市 */
+  async clearCity(tenantId: string) {
+    await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: {
+        cityAdcode: null,
+        cityName: null,
+        cityLongitude: null,
+        cityLatitude: null,
+        cityUpdatedAt: null,
+      },
+    });
+    return { city: null };
+  }
+
+  /**
+   * 项目级坐标（1.7.16）：只允许**没有挂房屋**的项目。
+   *
+   * 挂了房屋的项目位置落在房屋上（`PUT /customers/:customerId/houses/:houseId/location`）：
+   * 两处都存会让「地图上这个项目到底在哪」出现两个答案。直接调本接口写挂了房屋的项目
+   * 返回 400 PROJECT_HAS_HOUSE，并在消息里指路，而不是静默写到项目列上。
+   */
+  async setProjectLocation(tenantId: string, projectId: string, dto: SetLocationDto) {
+    await this.mustOwnProjectWithoutHouse(tenantId, projectId);
+    const point = toWgs84(dto.longitude, dto.latitude, dto.coordinateSystem);
+    const locationUpdatedAt = new Date();
+    const saved = await this.prisma.project.update({
+      where: { id: projectId },
+      data: {
+        longitude: point.longitude,
+        latitude: point.latitude,
+        locationSource: 'manual',
+        locationUpdatedAt,
+      },
       select: {
         id: true,
         customerId: true,
-        community: true,
-        address: true,
         longitude: true,
         latitude: true,
-        customer: { select: { id: true, name: true, phone: true } },
+        locationSource: true,
+        locationUpdatedAt: true,
       },
-      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
     });
+    return {
+      projectId: saved.id,
+      customerId: saved.customerId,
+      longitude: saved.longitude,
+      latitude: saved.latitude,
+      locationSource: saved.locationSource,
+      locationUpdatedAt: saved.locationUpdatedAt,
+    };
+  }
 
-    // 一次取回这些客户的全部项目，再在内存里挑「房屋专属的最新项目」，
-    // 避免每套房屋单独查一次（地图页最常见的规模是几十到几百套）。
-    const customerIds = [...new Set(houses.map((h) => h.customerId))];
-    const projects = customerIds.length
-      ? await this.prisma.project.findMany({
-          where: { tenantId, customerId: { in: customerIds } },
-          select: {
-            id: true,
-            name: true,
-            customerId: true,
-            customerHouseId: true,
-            nextAction: true,
-            deliveryOwner: true,
-            updatedAt: true,
-            order: { select: { journeyStage: true } },
-          },
-          orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-        })
-      : [];
+  /** 清空项目级坐标：四个字段一起置空，不留半截状态 */
+  async clearProjectLocation(tenantId: string, projectId: string) {
+    await this.mustOwnProjectWithoutHouse(tenantId, projectId);
+    await this.prisma.project.update({
+      where: { id: projectId },
+      data: { longitude: null, latitude: null, locationSource: null, locationUpdatedAt: null },
+    });
+    return { projectId, cleared: true };
+  }
 
-    const byHouse = new Map<string, (typeof projects)[number]>();
-    const byCustomer = new Map<string, (typeof projects)[number]>();
+  /**
+   * 地图列表：房屋点 + 无房屋项目的项目级点。
+   *
+   * 口径（1.7.16）：
+   * - **点位按房屋落**：多房屋项目每套房屋各一个点，点里带房屋名与该房屋关联的项目；
+   * - **同一个项目不重复挂**：项目只在它 `customerHouseId` 指向的那套房屋上出现，
+   *   不再像 1.7.13 那样「项目没指定房屋就挂到该客户所有房屋」；
+   * - **无房屋项目**允许项目级坐标（`Project.longitude/latitude`），单独进 `projectItems`，
+   *   与房屋点在同一响应里返回，前端合成一份标记；
+   * - `located` / `unlocated` / `total` 始终是**房屋**口径（与卡片「已定位 N 套」一致），
+   *   项目另有 `projectsTotal` / `projectsLocated` / `projectsUnlocated`；
+   * - ownerId / stage 筛选对房屋点、项目点与未定位计数同时生效，避免「筛了某负责人，
+   *   未定位数却是全店」。
+   */
+  async listCustomers(tenantId: string, q: MapCustomersQueryDto) {
+    const [houses, projects] = await Promise.all([
+      this.prisma.customerHouse.findMany({
+        where: { tenantId },
+        select: {
+          id: true,
+          customerId: true,
+          name: true,
+          community: true,
+          address: true,
+          longitude: true,
+          latitude: true,
+          customer: { select: { id: true, name: true, phone: true, community: true } },
+        },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      }),
+      this.prisma.project.findMany({
+        where: { tenantId },
+        select: {
+          id: true,
+          name: true,
+          customerId: true,
+          customerHouseId: true,
+          nextAction: true,
+          deliveryOwner: true,
+          longitude: true,
+          latitude: true,
+          updatedAt: true,
+          customer: { select: { id: true, name: true, phone: true, community: true } },
+          customerHouse: { select: { id: true, name: true, community: true, address: true, longitude: true, latitude: true } },
+          order: { select: { journeyStage: true } },
+        },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      }),
+    ]);
+
+    const houseById = new Map(houses.map((h) => [h.id, h]));
+    /** 一套房屋只挂最近更新的一个项目：同一房屋下的历史项目位置相同，不重复出点 */
+    const projectByHouse = new Map<string, (typeof projects)[number]>();
     for (const p of projects) {
-      if (!byCustomer.has(p.customerId)) byCustomer.set(p.customerId, p);
-      if (p.customerHouseId && !byHouse.has(p.customerHouseId)) byHouse.set(p.customerHouseId, p);
+      if (p.customerHouseId && !projectByHouse.has(p.customerHouseId)) projectByHouse.set(p.customerHouseId, p);
     }
+    const stageOfProject = (p: (typeof projects)[number]): string => p.order?.journeyStage ?? '';
 
-    const rows: MapCustomerRow[] = houses.map((h) => {
-      const project = byHouse.get(h.id) ?? byCustomer.get(h.customerId) ?? null;
-      const stage = project?.order?.journeyStage ?? '';
+    const houseRows: MapPointRow[] = houses.map((h) => {
+      const project = projectByHouse.get(h.id) ?? null;
+      const stage = project ? stageOfProject(project) : '';
       return {
+        pointId: `house:${h.id}`,
+        source: 'house',
         customerId: h.customerId,
         customerName: h.customer.name,
         phone: h.customer.phone,
         houseId: h.id,
-        community: h.community,
+        houseName: h.name,
+        community: h.community || h.customer.community,
         address: h.address,
         longitude: h.longitude,
         latitude: h.latitude,
@@ -167,32 +294,79 @@ export class MapService {
       };
     });
 
-    const filtered = rows.filter(
-      (r) =>
-        (!q.ownerId || r.deliveryOwner === q.ownerId) &&
-        (!q.stage || r.stageCode === q.stage),
+    // 项目级点：没有挂房屋、且项目自己写了坐标。挂了房屋的项目位置落在房屋上，不在这里重复出点。
+    const projectRows: MapPointRow[] = projects
+      .filter((p) => !p.customerHouseId && p.longitude !== null && p.latitude !== null)
+      .map((p) => {
+        const stage = stageOfProject(p);
+        return {
+          pointId: `project:${p.id}`,
+          source: 'project',
+          customerId: p.customerId,
+          customerName: p.customer?.name ?? '',
+          phone: p.customer?.phone ?? '',
+          houseId: null,
+          houseName: '',
+          community: p.customerHouse?.community || p.customer?.community || '',
+          address: p.customerHouse?.address ?? '',
+          longitude: p.longitude,
+          latitude: p.latitude,
+          projectId: p.id,
+          projectName: p.name,
+          stageCode: stage || null,
+          stageName: stage ? (JOURNEY_LABELS[stage as JourneyStage] ?? stage) : null,
+          nextAction: p.nextAction || null,
+          deliveryOwner: p.deliveryOwner,
+        };
+      });
+
+    const matches = (r: MapPointRow): boolean =>
+      (!q.ownerId || r.deliveryOwner === q.ownerId) && (!q.stage || r.stageCode === q.stage);
+    const toPublic = (r: MapPointRow) => ({
+      pointId: r.pointId,
+      source: r.source,
+      customerId: r.customerId,
+      customerName: r.customerName,
+      phone: r.phone,
+      houseId: r.houseId,
+      houseName: r.houseName,
+      community: r.community,
+      address: r.address,
+      longitude: r.longitude,
+      latitude: r.latitude,
+      projectId: r.projectId,
+      projectName: r.projectName,
+      stageCode: r.stageCode,
+      stageName: r.stageName,
+      nextAction: r.nextAction,
+    });
+
+    const filteredHouses = houseRows.filter(matches);
+    const located = filteredHouses.filter((r) => r.longitude !== null && r.latitude !== null);
+
+    // 项目定位计数：挂房屋的项目看那套房屋有没有坐标；无房屋项目看自己的坐标。
+    const matchedProjects = projects.filter(
+      (p) =>
+        (!q.ownerId || p.deliveryOwner === q.ownerId) && (!q.stage || stageOfProject(p) === q.stage),
     );
-    const located = filtered.filter((r) => r.longitude !== null && r.latitude !== null);
+    const hasCoords = (lng: number | null, lat: number | null): boolean => lng !== null && lat !== null;
+    const projectsLocated = matchedProjects.filter((p) => {
+      if (p.customerHouseId) {
+        const house = houseById.get(p.customerHouseId);
+        return hasCoords(house?.longitude ?? null, house?.latitude ?? null);
+      }
+      return hasCoords(p.longitude, p.latitude);
+    }).length;
 
     return {
-      items: located.map((r) => ({
-        customerId: r.customerId,
-        customerName: r.customerName,
-        phone: r.phone,
-        houseId: r.houseId,
-        community: r.community,
-        address: r.address,
-        longitude: r.longitude,
-        latitude: r.latitude,
-        projectId: r.projectId,
-        projectName: r.projectName,
-        stageCode: r.stageCode,
-        stageName: r.stageName,
-        nextAction: r.nextAction,
-      })),
+      items: located.map(toPublic),
+      projectItems: projectRows.filter(matches).map(toPublic),
       located: located.length,
-      unlocated: filtered.length - located.length,
-      total: filtered.length,
+      unlocated: filteredHouses.length - located.length,
+      total: filteredHouses.length,
+      projectsTotal: matchedProjects.length,
+      projectsLocated,
+      projectsUnlocated: matchedProjects.length - projectsLocated,
     };
   }
 
@@ -266,4 +440,37 @@ export class MapService {
     });
     if (!house) throw new NotFoundException('CUSTOMER_HOUSE_NOT_FOUND');
   }
+
+  /**
+   * 项目级坐标的前置校验：项目属于当前租户，且**没有挂房屋**。
+   *
+   * 挂了房屋的项目必须先走房屋坐标接口；这里返回 400 并给出明确原因，
+   * 否则同一项目会在项目列与房屋列各存一份坐标，地图上到底信哪一个没有答案。
+   */
+  private async mustOwnProjectWithoutHouse(tenantId: string, projectId: string): Promise<void> {
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, tenantId },
+      select: { id: true, customerHouseId: true },
+    });
+    if (!project) throw new NotFoundException('PROJECT_NOT_FOUND');
+    if (project.customerHouseId) throw new BadRequestException('PROJECT_HAS_HOUSE');
+  }
+}
+
+/** Tenant 上的城市四列 → 对外结构；任一为空视为未设置（不让半截配置带偏视口） */
+function tenantCityOf(t: {
+  cityAdcode: string | null;
+  cityName: string | null;
+  cityLongitude: number | null;
+  cityLatitude: number | null;
+  cityUpdatedAt: Date | null;
+}): { adcode: string; name: string; longitude: number; latitude: number; updatedAt: Date | null } | null {
+  if (!t.cityAdcode || t.cityLongitude === null || t.cityLatitude === null) return null;
+  return {
+    adcode: t.cityAdcode,
+    name: t.cityName ?? '',
+    longitude: t.cityLongitude,
+    latitude: t.cityLatitude,
+    updatedAt: t.cityUpdatedAt,
+  };
 }

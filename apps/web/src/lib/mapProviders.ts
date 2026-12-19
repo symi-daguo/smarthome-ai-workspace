@@ -64,7 +64,12 @@ export const MAP_PROVIDERS: MapProviderMeta[] = [
   },
 ];
 
-const ENV = import.meta.env as unknown as Record<string, string | undefined>;
+/**
+ * 部署期环境变量。
+ * 用可选链兜底：`import.meta.env` 只存在 Vite 里，Node 端跑纯逻辑自检脚本时它是 undefined，
+ * 直接取属性会让「城市清单 / 范围计算」这类纯函数连导入都失败。
+ */
+const ENV = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {});
 
 /** 按 id 取底图源元信息（城市底图不可达时切回本地示意底图用） */
 export function providerById(id: MapProviderId): MapProviderMeta {
@@ -216,42 +221,70 @@ export const CHINA_OUTLINE_DATA = CHINA_OUTLINE;
 export interface CityPreset {
   key: string;
   name: string;
+  /** GB/T 2260 行政区划代码：租户档案与城市清单之间唯一的稳定标识（台湾省/港澳用省级代码） */
+  adcode: string;
   lng: number;
   lat: number;
 }
 
 /**
- * 城市预设（含台湾省与港澳）。
+ * 城市预设（含台湾省与港澳，1.7.16 补齐省级行政区与海南城市）。
  *
- * 这里只是「视口导航」的目标点，不是行政区划数据；最终底图由持牌源提供，
- * 城市列表也会按门店档案与客户分布收敛，不需要 370 条。 */
+ * 这里只是「视口导航」的目标点，不是行政区划数据；最终底图由持牌源提供。
+ * **大陆 31 个省级行政区的首府/直辖市一个不少**：少一个就意味着该省的门店
+ * 在城市下拉里选不到自己的城市，只能被迫选邻近城市（地图中心直接错到别的市）。
+ * 海南省除海口外补三亚、儋州、三沙 —— 三沙的视口在南海，不能拿海口代替。
+ */
 export const CITY_PRESETS: CityPreset[] = [
-  { key: 'beijing', name: '北京', lng: 116.4074, lat: 39.9042 },
-  { key: 'shanghai', name: '上海', lng: 121.4737, lat: 31.2304 },
-  { key: 'guangzhou', name: '广州', lng: 113.2644, lat: 23.1291 },
-  { key: 'shenzhen', name: '深圳', lng: 114.0579, lat: 22.5431 },
-  { key: 'hangzhou', name: '杭州', lng: 120.1551, lat: 30.2741 },
-  { key: 'nanjing', name: '南京', lng: 118.7969, lat: 32.0603 },
-  { key: 'suzhou', name: '苏州', lng: 120.5853, lat: 31.2989 },
-  { key: 'chengdu', name: '成都', lng: 104.0665, lat: 30.5723 },
-  { key: 'chongqing', name: '重庆', lng: 106.5516, lat: 29.563 },
-  { key: 'wuhan', name: '武汉', lng: 114.3054, lat: 30.5931 },
-  { key: 'xian', name: '西安', lng: 108.9398, lat: 34.3416 },
-  { key: 'changsha', name: '长沙', lng: 112.9388, lat: 28.2282 },
-  { key: 'zhengzhou', name: '郑州', lng: 113.6254, lat: 34.7466 },
-  { key: 'qingdao', name: '青岛', lng: 120.3826, lat: 36.0671 },
-  { key: 'shenyang', name: '沈阳', lng: 123.4315, lat: 41.8057 },
-  { key: 'kunming', name: '昆明', lng: 102.8329, lat: 24.8801 },
-  { key: 'xiamen', name: '厦门', lng: 118.0894, lat: 24.4798 },
-  { key: 'hefei', name: '合肥', lng: 117.2272, lat: 31.8206 },
-  { key: 'jinan', name: '济南', lng: 117.1205, lat: 36.651 },
-  { key: 'harbin', name: '哈尔滨', lng: 126.5349, lat: 45.8038 },
-  { key: 'urumqi', name: '乌鲁木齐', lng: 87.6168, lat: 43.8256 },
-  { key: 'lhasa', name: '拉萨', lng: 91.1409, lat: 29.6456 },
-  { key: 'taipei', name: '台北', lng: 121.5654, lat: 25.033 },
-  { key: 'hongkong', name: '香港', lng: 114.1694, lat: 22.3193 },
-  { key: 'macao', name: '澳门', lng: 113.5439, lat: 22.1987 },
+  { key: 'beijing', name: '北京', adcode: '110000', lng: 116.4074, lat: 39.9042 },
+  { key: 'tianjin', name: '天津', adcode: '120000', lng: 117.2008, lat: 39.0842 },
+  { key: 'shanghai', name: '上海', adcode: '310000', lng: 121.4737, lat: 31.2304 },
+  { key: 'chongqing', name: '重庆', adcode: '500000', lng: 106.5516, lat: 29.563 },
+  { key: 'shijiazhuang', name: '石家庄', adcode: '130100', lng: 114.5149, lat: 38.0428 },
+  { key: 'taiyuan', name: '太原', adcode: '140100', lng: 112.5489, lat: 37.8706 },
+  { key: 'hohhot', name: '呼和浩特', adcode: '150100', lng: 111.7492, lat: 40.8426 },
+  { key: 'shenyang', name: '沈阳', adcode: '210100', lng: 123.4315, lat: 41.8057 },
+  { key: 'changchun', name: '长春', adcode: '220100', lng: 125.3235, lat: 43.8171 },
+  { key: 'harbin', name: '哈尔滨', adcode: '230100', lng: 126.5349, lat: 45.8038 },
+  { key: 'nanjing', name: '南京', adcode: '320100', lng: 118.7969, lat: 32.0603 },
+  { key: 'hangzhou', name: '杭州', adcode: '330100', lng: 120.1551, lat: 30.2741 },
+  { key: 'hefei', name: '合肥', adcode: '340100', lng: 117.2272, lat: 31.8206 },
+  { key: 'fuzhou', name: '福州', adcode: '350100', lng: 119.2965, lat: 26.0745 },
+  { key: 'nanchang', name: '南昌', adcode: '360100', lng: 115.8582, lat: 28.6829 },
+  { key: 'jinan', name: '济南', adcode: '370100', lng: 117.1205, lat: 36.651 },
+  { key: 'zhengzhou', name: '郑州', adcode: '410100', lng: 113.6254, lat: 34.7466 },
+  { key: 'wuhan', name: '武汉', adcode: '420100', lng: 114.3054, lat: 30.5931 },
+  { key: 'changsha', name: '长沙', adcode: '430100', lng: 112.9388, lat: 28.2282 },
+  { key: 'guangzhou', name: '广州', adcode: '440100', lng: 113.2644, lat: 23.1291 },
+  { key: 'shenzhen', name: '深圳', adcode: '440300', lng: 114.0579, lat: 22.5431 },
+  { key: 'nanning', name: '南宁', adcode: '450100', lng: 108.3669, lat: 22.8172 },
+  { key: 'haikou', name: '海口', adcode: '460100', lng: 110.1999, lat: 20.0444 },
+  { key: 'sanya', name: '三亚', adcode: '460200', lng: 109.5081, lat: 18.2479 },
+  { key: 'sansha', name: '三沙', adcode: '460300', lng: 112.3387, lat: 16.831 },
+  { key: 'danzhou', name: '儋州', adcode: '460400', lng: 109.5768, lat: 19.5209 },
+  { key: 'chengdu', name: '成都', adcode: '510100', lng: 104.0665, lat: 30.5723 },
+  { key: 'guiyang', name: '贵阳', adcode: '520100', lng: 106.6302, lat: 26.6477 },
+  { key: 'kunming', name: '昆明', adcode: '530100', lng: 102.8329, lat: 24.8801 },
+  { key: 'lhasa', name: '拉萨', adcode: '540100', lng: 91.1409, lat: 29.6456 },
+  { key: 'xian', name: '西安', adcode: '610100', lng: 108.9398, lat: 34.3416 },
+  { key: 'lanzhou', name: '兰州', adcode: '620100', lng: 103.8343, lat: 36.0611 },
+  { key: 'xining', name: '西宁', adcode: '630100', lng: 101.7782, lat: 36.6171 },
+  { key: 'yinchuan', name: '银川', adcode: '640100', lng: 106.2309, lat: 38.4872 },
+  { key: 'urumqi', name: '乌鲁木齐', adcode: '650100', lng: 87.6168, lat: 43.8256 },
+  { key: 'suzhou', name: '苏州', adcode: '320500', lng: 120.5853, lat: 31.2989 },
+  { key: 'qingdao', name: '青岛', adcode: '370200', lng: 120.3826, lat: 36.0671 },
+  { key: 'xiamen', name: '厦门', adcode: '350200', lng: 118.0894, lat: 24.4798 },
+  // 台湾省 / 香港特别行政区 / 澳门特别行政区：用省级行政区划代码，名称按官方口径
+  { key: 'taipei', name: '台北', adcode: '710000', lng: 121.5654, lat: 25.033 },
+  { key: 'hongkong', name: '香港', adcode: '810000', lng: 114.1694, lat: 22.3193 },
+  { key: 'macao', name: '澳门', adcode: '820000', lng: 113.5439, lat: 22.1987 },
 ];
+
+/** 按 adcode 找城市（租户档案里存的是 adcode，不存展示名） */
+export function cityByAdcode(adcode: string | null | undefined): CityPreset | null {
+  if (!adcode) return null;
+  return CITY_PRESETS.find((c) => c.adcode === adcode) ?? null;
+}
 
 /** 国家视图：中国全图（含台湾省） */
 export const COUNTRY_VIEW = { lng: 105.5, lat: 24.0, zoom: 2.1, pitch: 18, bearing: 0 } as const;

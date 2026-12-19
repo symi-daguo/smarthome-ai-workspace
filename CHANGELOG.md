@@ -2,6 +2,55 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.7.16] - 2026-12-19
+
+### 地图与看板收口：门店城市上服务端、项目坐标可落、KPI 与地图同屏联动
+
+本版只动地图与首页看板，不改方案导出等其他线。**数据库只做增量迁移**（新增可空列，不回填、不清空）。
+
+#### 门店城市：从浏览器本地设置变成租户档案
+
+- `Tenant` 新增 `cityAdcode / cityName / cityLongitude / cityLatitude / cityUpdatedAt`；
+  迁移 `20261219100000_tenant_city_project_location` 只加可空列。
+- `GET /api/map/city`（order:read）、`PUT /api/map/city`（order:write）、
+  `DELETE /api/map/city`（order:write）：一个租户只保留一座，重复写即覆盖；
+  adcode 固定 6 位、坐标做范围校验，WGS84 落库。
+- 前端启动先读服务端，localStorage 只做首屏缓存与接口不可达兜底；服务端返回「未设置」会清缓存。
+  换干净浏览器 / 重新登录 / 重启 API 后仍以该城市为中心（z15 左右、pitch 52）。
+- 城市清单补齐大陆 31 个省级行政区的首府 / 直辖市，并新增海口、三亚、儋州、三沙；
+  台湾省 / 香港特别行政区 / 澳门特别行政区继续保留，按官方口径命名。
+
+#### 项目坐标：点位按房屋落，无房屋项目可标项目级坐标
+
+- 地图列表不再把「没指定房屋的项目」挂到该客户所有房屋上；多房屋项目每套房屋各一个点，
+  点带 `houseName`，同一个项目不重复挂。
+- `Project` 新增 `longitude / latitude / locationSource / locationUpdatedAt`；
+  `PUT/DELETE /api/projects/{projectId}/location`（order:write）只服务无房屋项目，
+  挂了房屋返回 400 `PROJECT_HAS_HOUSE`，避免同一项目存两份坐标。
+- `GET /api/map/customers` 新增 `projectItems` 与 `projectsTotal / projectsLocated / projectsUnlocated`；
+  `items` 仍是房屋口径（`located / unlocated / total` 语义不变）。
+- 项目工作区新增「标注位置」，复用补坐标弹窗；地图卡显示「未定位项目 N 个」并可一键补；
+  无房屋项目标完即在 `projectItems` 出现。房屋点新增 `pointId`（`house:<id>` / `project:<id>`），
+  前端选择与聚合用它做稳定 key。
+
+#### 看板联动
+
+- KPI 与 pipeline 点击除了筛选列表 / 地图，还会把匹配点整体框进视野
+  （单点用约 800 米最小外扩，避免 `fitBounds` 拉到最大缩放）；取消筛选回到当前视图基准。
+- 城市视图的「交付中」与本城 pipeline 同口径，卡片与 pipeline 说明里写明口径。
+- 城市视图搜索命中其他城市时提示「在其他城市还有 N 位」并可一键切换城市 + 飞过去，
+  不静默显示无结果。
+- 全国视图 resize 后重新 fit（防抖 120ms）；低缩放聚合保留；390 窄屏只留必显行政区划标签。
+
+#### 验证
+
+- 门禁：typecheck / check:docs / check:brand / check:templates / check:plan-html / check:pptx /
+  build / smoke 全绿；smoke **1209/1209**，新增城市持久化、项目坐标、多房屋映射、
+  跨城搜索与 `fitBounds` 纯逻辑断言。
+- 能力清单 229 → **234 条**（21 组，30 个破坏性操作），README / Agent 接入指南 / 协作流程同批对齐。
+- 真实 Chrome（WebGL2）1440 / 390、明暗主题、干净 profile 城市恢复验证；截图与证据在交付说明中，
+  不写入仓库。
+
 ## [1.7.15] - 2026-12-18
 
 ### 交付一致性与客户侧可读性：四端（工作台预览 / 分享页 / 离线 HTML / PPTX）逐页对齐

@@ -37,9 +37,14 @@ export function Dashboard(): ReactNode {
   const mapState = useCustomerMap();
   const [stageFilter, setStageFilter] = useState<JourneyStageKey | null>(null);
   const [trendDays, setTrendDays] = useState<7 | 30>(7);
+  /** 点 KPI「在跟客户」：清筛选并把当前视图的全部点框进地图 */
+  const [focusAllNonce, setFocusAllNonce] = useState(0);
 
-  const allItems = useMemo(() => mapState.data?.items ?? [], [mapState.data]);
-  const { city, setCity, savedKey, saveCity, suggested } = useStoreCity(summary?.tenant.id, allItems);
+  const allItems = useMemo(
+    () => [...(mapState.data?.items ?? []), ...(mapState.data?.projectItems ?? [])],
+    [mapState.data],
+  );
+  const { city, setCity, savedKey, saveCity, suggested, saving: citySaving, error: cityError } = useStoreCity(summary?.tenant.id, allItems);
   const provider = useMemo(() => resolveMapProvider(), []);
 
   const inCity = useMemo(() => customersInCity(allItems, city), [allItems, city]);
@@ -51,15 +56,15 @@ export function Dashboard(): ReactNode {
   const delivering = useMemo(() => {
     let engineering = 0;
     let acceptance = 0;
-    for (const it of allItems) {
+    for (const it of inCity) {
       const stage = stageOf(it);
       if (stage === 'engineering') engineering += 1;
       else if (stage === 'acceptance') acceptance += 1;
     }
     return { engineering, acceptance };
-  }, [allItems]);
+  }, [inCity]);
 
-  const { kpis, loading: kpiLoading } = useWarRoomKpis(summary, mapState.data, granted);
+  const { kpis, loading: kpiLoading } = useWarRoomKpis(summary, mapState.data, granted, inCity);
   const monthStart = summary?.today ? `${summary.today.slice(0, 8)}01` : null;
   const trend = useWarRoomTrend(trendDays, summary?.today ?? null, granted.has('order:read') || granted.has('quote:read'));
 
@@ -80,7 +85,13 @@ export function Dashboard(): ReactNode {
           monthStart={monthStart}
           today={summary?.today ?? null}
           delivering={delivering}
+          cityName={city?.name ?? null}
           onStageFilter={setStageFilter}
+          onShowCustomers={() => {
+            setStageFilter(null);
+            setFocusAllNonce((n) => n + 1);
+            document.getElementById('warroom-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
         />
 
         <div id="warroom-map" style={{ marginBottom: 14 }}>
@@ -99,17 +110,27 @@ export function Dashboard(): ReactNode {
             savedCityKey={savedKey}
             suggestedCity={suggested}
             onSaveStoreCity={saveCity}
+            citySaving={citySaving}
+            cityError={cityError}
             stageFilter={stageFilter}
             onStageFilter={setStageFilter}
             provider={provider.active}
             providerFallback={provider.fallbackReason}
+            projectsUnlocated={mapState.data?.projectsUnlocated ?? 0}
+            focusAllNonce={focusAllNonce}
             allItems={allItems}
             onLocationsChanged={mapState.reload}
           />
         </div>
 
         <div style={{ marginBottom: 14 }}>
-          <StagePipeline counts={counts} active={stageFilter} onSelect={setStageFilter} unlocated={mapState.data?.unlocated ?? 0} />
+          <StagePipeline
+            counts={counts}
+            active={stageFilter}
+            onSelect={setStageFilter}
+            unlocated={mapState.data?.unlocated ?? 0}
+            cityName={city?.name ?? null}
+          />
         </div>
 
         <div className="warroom-secondary">

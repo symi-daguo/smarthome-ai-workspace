@@ -57,8 +57,25 @@ model Tenant {
   // 默认 20 —— 行业经验值是设备价的 15%~25%，20% 居中。
   // 存在租户上而不是写死：每家门店的施工与调试成本不同，费率由门店自己定。
   installRate  Int      @default(20)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  /**
+   * 门店城市（1.7.16）：地图默认视口的唯一事实源。
+   *
+   * 之前只存在浏览器 localStorage 里，换一台干净设备、换浏览器或清缓存就丢，
+   * 同一租户的师傅各自看到不同的地图中心。现在落在租户上，前端启动读服务端，
+   * localStorage 只做首屏缓存与接口不可达时的兜底。
+   *
+   * adcode 用 GB/T 2260 行政区划代码（台湾省 710000 / 香港特别行政区 810000 /
+   * 澳门特别行政区 820000 用省级代码）；坐标为 WGS84 中心点，与房屋坐标同一套口径。
+   * 四项全为 null 表示未设置门店城市 —— 此时地图回全国视图（含台湾省），
+   * 不拿某位客户的坐标冒充门店位置。
+   */
+  cityAdcode    String?
+  cityName      String?
+  cityLongitude Float?
+  cityLatitude  Float?
+  cityUpdatedAt DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   memberships Membership[]
   ledgers     TokenLedger[]
@@ -1378,6 +1395,18 @@ model Project {
   nextDate   DateTime?
   deliveryOwner String @default("")
   remark       String @default("")
+  /**
+   * 项目级坐标（1.7.16）：只给**没有挂房屋**的项目用。
+   *
+   * 挂了房屋的项目，位置落在 `CustomerHouse` 上（点位按房屋落，多房屋项目每个点带房屋名）；
+   * 项目自己再存一份就会产生「同一项目两个坐标」的二义性，所以这里的四列
+   * 只在 `customerHouseId` 为空时写入，`Project + CustomerHouse` 合起来才是唯一真值。
+   * 坐标为 WGS84，与房屋坐标同口径；null 表示未标注。
+   */
+  longitude         Float?
+  latitude          Float?
+  locationSource    String?
+  locationUpdatedAt DateTime?
   revision     Int    @default(0)
   createdById  String?
   createdAt    DateTime @default(now())

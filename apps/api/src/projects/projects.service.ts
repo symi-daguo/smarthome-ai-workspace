@@ -100,7 +100,7 @@ export class ProjectsService {
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           },
           projects: {
-            select: { id: true, name: true, nextAction: true, nextDate: true, updatedAt: true },
+            select: { id: true, name: true, customerHouseId: true, nextAction: true, nextDate: true, updatedAt: true },
             orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
             take: PROJECT_SUMMARY_LIMIT,
           },
@@ -284,6 +284,11 @@ export class ProjectsService {
       revision: p.revision,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
+      /**
+       * 项目位置（1.7.16）：挂了房屋时就是那套房屋的坐标，否则是项目级坐标。
+       * 只回一处真值，不把「房屋有坐标、项目也有坐标」的冲突暴露给界面。
+       */
+      location: projectLocationOf(p),
       customer: p.customer,
       house: p.customerHouse,
       // 接单只是来源之一：null 表示这个项目不是从接单转来的
@@ -806,7 +811,10 @@ export class ProjectsService {
           select: { id: true, name: true, phone: true, wechat: true, city: true, community: true, intentLevel: true, needs: true },
         },
         customerHouse: {
-          select: { id: true, name: true, community: true, address: true, area: true, houseType: true, layout: true },
+          select: {
+            id: true, name: true, community: true, address: true, area: true, houseType: true, layout: true,
+            longitude: true, latitude: true, locationSource: true, locationUpdatedAt: true,
+          },
         },
         order: { select: { id: true, customer: true, status: true, journeyStage: true } },
         plans: {
@@ -882,4 +890,40 @@ export class ProjectsService {
     };
     return evaluateProjectGates(input);
   }
+}
+
+/**
+ * 项目位置（1.7.16）：一份真值。
+ *
+ * 挂了房屋的项目以房屋坐标为准（点位按房屋落），只有没有房屋的项目才看项目级坐标。
+ * 两处都写过的历史数据也不做「二选一猜测」——优先房屋，因为房屋是交付点位，
+ * 项目级坐标只服务无房屋项目。
+ */
+function projectLocationOf(p: {
+  longitude: number | null;
+  latitude: number | null;
+  locationSource: string | null;
+  locationUpdatedAt: Date | null;
+  customerHouse: {
+    longitude: number | null;
+    latitude: number | null;
+    locationSource: string | null;
+    locationUpdatedAt: Date | null;
+  } | null;
+}): { longitude: number; latitude: number; source: string; updatedAt: Date | null } | null {
+  const source = p.customerHouse
+    ? {
+        longitude: p.customerHouse.longitude,
+        latitude: p.customerHouse.latitude,
+        locationSource: p.customerHouse.locationSource,
+        locationUpdatedAt: p.customerHouse.locationUpdatedAt,
+      }
+    : p;
+  if (source.longitude === null || source.latitude === null) return null;
+  return {
+    longitude: source.longitude,
+    latitude: source.latitude,
+    source: source.locationSource ?? 'unknown',
+    updatedAt: source.locationUpdatedAt,
+  };
 }
