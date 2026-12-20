@@ -1,5 +1,4 @@
 import {
-  AttributionControl,
   Map as MapLibreMap,
   Marker,
   NavigationControl,
@@ -71,6 +70,11 @@ interface WarRoomMapProps {
   reducedMotion: boolean;
   onReady: () => void;
   onError: (message: string) => void;
+  /**
+   * 底图瓦片加载状态（1.7.20）：true = 正在拉瓦片，false = 已 idle。
+   * 只用来显示一条「加载底图…」提示，不参与布局。
+   */
+  onTilesChange?: (loading: boolean) => void;
   /**
    * 运行期发现 WebGL2 不可用：交给上层切到 2D 地图。
    *
@@ -303,6 +307,7 @@ export function WarRoomMap({
   reducedMotion,
   onReady,
   onError,
+  onTilesChange,
   onUnsupported,
   onUserMove,
   onTileFallback,
@@ -322,10 +327,12 @@ export function WarRoomMap({
    * DOM 标记永远画在 canvas 之上，既能看全，也能被真实鼠标点到。
    */
   const dotMarkersRef = useRef<Map<string, Marker>>(new Map());
+  /** 城市视图聚合圈里的数量（1.7.20）：DOM 文本，按 cluster_id 复用 */
+  const clusterCountRef = useRef<Map<string, Marker>>(new Map());
   const trailsRef = useRef<Array<{ points: number[][]; phase: number }>>([]);
   const styleReadyRef = useRef(false);
-  const callbacksRef = useRef({ onSelect, onError, onReady, onTileFallback, onUnsupported, onUserMove });
-  callbacksRef.current = { onSelect, onError, onReady, onTileFallback, onUnsupported, onUserMove };
+  const callbacksRef = useRef({ onSelect, onError, onReady, onTileFallback, onUnsupported, onUserMove, onTilesChange });
+  callbacksRef.current = { onSelect, onError, onReady, onTileFallback, onUnsupported, onUserMove, onTilesChange };
   const pickRef = useRef({ pickMode: Boolean(pickMode), onPick });
   pickRef.current = { pickMode: Boolean(pickMode), onPick };
   const itemsRef = useRef(items);
@@ -377,7 +384,15 @@ export function WarRoomMap({
     }
     mapRef.current = map;
     map.addControl(new NavigationControl({ showCompass: true, visualizePitch: true }), 'top-right');
-    map.addControl(new AttributionControl({ compact: false }), 'bottom-right');
+    /**
+     * 不再挂 MapLibre 的 AttributionControl（1.7.20）：
+     * 它和卡片里自绘的中文署名条指向同一个来源，3D 下会同时出现两份 ©。
+     * 署名统一由 MapCard 的中文条承担（含 © OpenFreeMap / © OpenStreetMap 贡献者）。
+     */
+
+    // 瓦片加载状态：dataloading → 提示「加载底图…」；idle → 收起
+    map.on('dataloading', () => callbacksRef.current.onTilesChange?.(true));
+    map.on('idle', () => callbacksRef.current.onTilesChange?.(false));
 
     const onStyleLoad = (): void => {
       styleReadyRef.current = true;
@@ -449,6 +464,8 @@ export function WarRoomMap({
       storeMarkerRef.current = null;
       for (const dot of dotMarkersRef.current.values()) dot.remove();
       dotMarkersRef.current.clear();
+      for (const label of clusterCountRef.current.values()) label.remove();
+      clusterCountRef.current.clear();
       styleReadyRef.current = false;
       map.remove();
       mapRef.current = null;
@@ -585,6 +602,86 @@ export function WarRoomMap({
       dotMarkersRef.current.clear();
     };
   }, [mode, items, selectedId, theme]);
+
+  /**
+   * 城市视图聚合数量（1.7.20）。
+   *
+   * 聚合圈的半径是数量线索，但没有数字 —— 离线包不带字体 glyph，canvas 的 symbol 层
+   * 写不出文字。这里用 DOM 标记叠在聚合圈中心（与全国视图的客户圆点同一套方案），
+   * 文本直接来自 `querySourceFeatures` 的 `point_count`。
+   *
+   * `pointer-events: none`：点数字要穿透到下面的画布，仍然走同一套「点击聚合放大」逻辑。
+   */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return undefined;
+    const clear = (): void => {
+      for (const label of clusterCountRef.current.values()) label.remove();
+      clusterCountRef.current.clear();
+    };
+    if (mode !== 'city') {
+      clear();
+      return undefined;
+    }
+
+    const sync = (): void => {
+      if (!map.getSource(MARKERS_SOURCE)) return;
+      const seen = new Set<string>();
+      const features = map.querySourceFeatures(MARKERS_SOURCE, { filter: ['has', 'point_count'] });
+      for (const feature of features) {
+        const count = Number(feature.properties?.point_count ?? 0);
+        const clusterId = String(feature.properties?.cluster_id ?? '');
+        if (!count || !clusterId) continue;
+        seen.add(clusterId);
+        const coords = (feature.geometry as unknown as { coordinates: [number, number] }).coordinates;
+        let label = clusterCountRef.current.get(clusterId);
+        if (!label) {
+          const el = document.createElement('div');
+          el.className = 'warroom-cluster-count';
+          label = new Marker({ element: el, anchor: 'center' }).setLngLat(coords).addTo(map);
+          clusterCountRef.current.set(clusterId, label);
+        } else {
+          label.setLngLat(coords);
+        }
+        const el = label.getElement();
+        el.textContent = String(count);
+        // 圈内是品牌色的浅底，文字用品牌主色，再补一层同色系光晕保证在瓦片上也清楚
+        el.style.color = theme === 'dark' ? '#A9B4FF' : '#3F4AB5';
+        el.style.textShadow = theme === 'dark' ? '0 0 3px rgba(8,8,10,.9)' : '0 0 3px rgba(255,255,255,.95)';
+      }
+      for (const [id, label] of clusterCountRef.current) {
+        if (seen.has(id)) continue;
+        label.remove();
+        clusterCountRef.current.delete(id);
+      }
+    };
+
+    let raf = 0;
+    const schedule = (): void => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        sync();
+      });
+    };
+    sync();
+    map.on('move', schedule);
+    map.on('moveend', schedule);
+    map.on('idle', schedule);
+    map.on('sourcedata', schedule);
+    map.on('resize', schedule);
+    map.on('style.load', schedule);
+    return () => {
+      cancelAnimationFrame(raf);
+      map.off('move', schedule);
+      map.off('moveend', schedule);
+      map.off('idle', schedule);
+      map.off('sourcedata', schedule);
+      map.off('resize', schedule);
+      map.off('style.load', schedule);
+      clear();
+    };
+  }, [mode, items, theme]);
 
   // 视口目标（城市切换、搜索 flyTo、复位）
   useEffect(() => {

@@ -772,26 +772,123 @@ html[data-theme='dark'] .ant-steps-item-process .ant-steps-item-icon-number {
 /* ---------- 门店作战台（1.7.13） ---------- */
 
 /*
- * KPI：5 张一行（≥1280）；1024 左右 3 列；390 2 列。
- * 用显式断点而不是 auto-fit —— auto-fit 在 1024 会排成 4+1，
- * 最后一张孤零零占半行，看起来像少了一张。
+ * KPI：1 主 + 5 次（1.7.20）。
+ *
+ * 桌面**始终单行**：1366 / 1439 / 1440 / 1441 四档都保持同一套阅读节奏，
+ * 不再在 1439→1440 之间从「3 列两行」（区块 177px）跳到「6 列一行」（82px）。
+ * 主卡用 1.85fr 而不是 2fr：1440 下主卡约 280px，1366 下 5 张次卡仍 ≥140px。
+ * ≤1199 三列、≤767 两列，两种情况主卡都占满一行，层级不丢。
  */
 .warroom-kpi {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.85fr) repeat(5, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 16px;
+  align-items: stretch;
 }
 
-@media (max-width: 1599px) {
+/* 每张卡外面还有一层 div（React 列表 key）：让它撑满行高，卡与卡等高 */
+.warroom-kpi > div {
+  display: flex;
+  min-width: 0;
+}
+
+.warroom-kpi-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: 96px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.warroom-kpi-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.warroom-kpi-value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.warroom-kpi-value {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.warroom-kpi-card--primary .warroom-kpi-value {
+  font-size: 30px;
+}
+
+/*
+ * 骨架与终态同高（1.7.20 修正）：Skeleton 两行会把卡撑到 108px，
+ * 而终态实测是 103.5px（390 上次卡 88px、主卡 101.2px），
+ * 数据到达时整块会跳 4.5px。这里按实测值固定骨架高度，主卡在 390 单独对齐。
+ */
+.warroom-kpi-card--skeleton {
+  height: 104px;
+}
+
+@media (max-width: 767px) {
+  .warroom-kpi-card--skeleton {
+    height: 88px;
+  }
+  .warroom-kpi > div:first-child.warroom-kpi-card--skeleton {
+    height: 101px;
+  }
+}
+
+.warroom-kpi-unit {
+  font-size: 12px;
+  color: var(--app-ink-muted);
+}
+
+.warroom-kpi-extra {
+  font-size: 11px;
+  color: var(--app-ink-muted);
+  margin-left: 4px;
+}
+
+.warroom-kpi-note {
+  font-size: 11px;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 1199px) {
   .warroom-kpi {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .warroom-kpi > div:first-child {
+    grid-column: 1 / -1;
   }
 }
 
 @media (max-width: 767px) {
   .warroom-kpi {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .warroom-kpi > div:first-child {
+    grid-column: 1 / -1;
+  }
+  .warroom-kpi-card {
+    min-height: 88px;
+  }
+  .warroom-kpi-card--primary .warroom-kpi-value {
+    font-size: 28px;
   }
 }
 
@@ -1011,25 +1108,6 @@ html[data-theme='dark'] .warroom-country-dot {
   gap: 8px;
 }
 
-@media (max-width: 1279px) {
-  .warroom-pipeline {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 767px) {
-  .warroom-pipeline {
-    display: flex;
-    overflow-x: auto;
-    padding-bottom: 4px;
-    scroll-snap-type: x proximity;
-  }
-  .warroom-pipeline-step {
-    min-width: 108px;
-    scroll-snap-align: start;
-  }
-}
-
 .warroom-pipeline-step {
   display: flex;
   align-items: center;
@@ -1059,6 +1137,44 @@ html[data-theme='dark'] .warroom-country-dot {
   flex: none;
 }
 
+/* 加载中的数量占位：高度与 12px 文字行一致，数字到位时不推动布局 */
+.warroom-pipeline-skeleton {
+  display: block;
+  width: 30px;
+  height: 10px;
+  margin-top: 3px;
+  border-radius: 4px;
+  background: var(--app-fill-strong);
+}
+
+@media (max-width: 1279px) {
+  .warroom-pipeline {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/*
+ * 手机横滑（1.7.20）。
+ * 这段媒体查询必须写在 `.warroom-pipeline-step` 基础规则**之后** ——
+ * 1.7.19 的 min-width: 108px 写在基础规则之前，被后面的 `min-width: 0` 覆盖，
+ * 实测 390 上每段只剩 34px。现在用 flex-basis 固定 104px（≥72px 目标），
+ * 8 段总宽 832px，容器横滑；scroll-padding 让首尾段不贴边。
+ */
+@media (max-width: 767px) {
+  .warroom-pipeline {
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 2px;
+  }
+  .warroom-pipeline-step {
+    flex: 0 0 104px;
+    min-width: 104px;
+    scroll-snap-align: start;
+  }
+}
+
 /* 客户列表行：hover 才给底色，避免列表看起来全是按钮 */
 .warroom-customer-row {
   transition: background var(--app-transition), border-color var(--app-transition);
@@ -1071,6 +1187,191 @@ html[data-theme='dark'] .warroom-country-dot {
 .warroom-customer-row:focus-visible {
   outline: 2px solid var(--app-focus);
   outline-offset: 2px;
+}
+
+/* ---------- 经营趋势（1.7.20） ---------- */
+
+/*
+ * 图表按容器实际像素画（TrendPanel 用 ResizeObserver 量宽高），
+ * 这里只负责高度：桌面 160px、手机 140px（≥120px 要求）。
+ * 不再用 viewBox 等比缩放 —— 390 上 720×180 被压到 324×81，11px 的字只剩 5px。
+ */
+.warroom-trend-chart {
+  height: 160px;
+  min-width: 0;
+}
+
+.warroom-trend-chart svg {
+  display: block;
+}
+
+@media (max-width: 767px) {
+  .warroom-trend-chart {
+    height: 140px;
+  }
+}
+
+/* ---------- 地图内浮层（1.7.20） ---------- */
+
+/*
+ * 图例：阶段色块 + 阶段名 + 数量，点一下与 pipeline 同一套筛选。
+ * 叠在地图左下角，不占卡片高度；390 上横向滚动，不整页横滚。
+ */
+.warroom-map-legend {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 160px);
+  padding: 3px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--app-line);
+  background: var(--app-surface-elevated);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.warroom-map-legend::-webkit-scrollbar {
+  display: none;
+}
+
+.warroom-map-legend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--app-ink);
+  font-size: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.warroom-map-legend button:hover {
+  background: var(--app-fill);
+}
+
+.warroom-map-legend button[aria-pressed='true'] {
+  background: var(--app-fill-strong);
+}
+
+.warroom-map-legend button:focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 1px;
+}
+
+.warroom-map-legend .warroom-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: none;
+}
+
+.warroom-map-legend .warroom-legend-note {
+  flex: none;
+  padding-left: 6px;
+  font-size: 10px;
+  color: var(--app-ink-muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .warroom-map-legend {
+    /* 底线留给署名条，避免两块浮层在 390 上互相压住 */
+    bottom: 30px;
+    max-width: calc(100% - 16px);
+  }
+}
+
+/*
+ * 聚合数量（1.7.20）：DOM 标记叠在聚合圈中心，圈的大小之外再给一个确切数字。
+ * pointer-events: none —— 点数字要能穿透到下面的聚合圈，走同一条「点开聚合」逻辑。
+ */
+.warroom-cluster-count {
+  pointer-events: none;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+/*
+ * 选中客户浮层：桌面右上 320px；390 改底部抽屉（max-height 60%），
+ * 地图画布 300px 时仍留 120px 可见，能看见自己点的是哪个点。
+ */
+.warroom-map-selected {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 320px;
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+  z-index: 4;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+
+@media (max-width: 767px) {
+  .warroom-map-selected {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    /* 56% 而不是 60%：300px 画布上留出 ≥120px 可见，能看见自己点的是哪个点 */
+    max-height: 56%;
+  }
+}
+
+/* 瓦片加载提示：只在地图空闲前出现，idle 后淡出，不改变画布尺寸 */
+.warroom-map-loading {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--app-line);
+  background: var(--app-surface-elevated);
+  color: var(--app-ink-muted);
+  font-size: 11px;
+  line-height: 1.6;
+  pointer-events: none;
+}
+
+/* 地图骨架：高度与终态画布一致，加载完成不推动下方列表 */
+.warroom-map-skeleton-canvas {
+  width: 100%;
+  height: clamp(320px, 44vh, 460px);
+  border-radius: 12px;
+  background: var(--app-fill);
+}
+
+.warroom-map-skeleton-list {
+  height: 300px;
+  overflow: hidden;
+  border-top: 1px solid var(--app-line-soft);
+  padding-top: 10px;
+}
+
+@media (max-width: 767px) {
+  .warroom-map-skeleton-canvas {
+    height: 300px;
+  }
+  .warroom-map-skeleton-list {
+    height: 295px;
+  }
 }
 
 /* 阶段进度小方块：未到达的段用变量，明暗都取同一档中性色 */
@@ -1119,19 +1420,5 @@ html[data-theme='dark'] .warroom-store::after {
 @media (min-width: 1600px) {
   .warroom-map-canvas {
     height: clamp(460px, 46vh, 620px);
-  }
-}
-
-/* 只作用于平板与笔记本；手机（<768）保持上面那条两列规则，
-   否则后写的三列会把两列覆盖掉 */
-@media (min-width: 768px) and (max-width: 1439px) {
-  .warroom-kpi {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1440px) {
-  .warroom-kpi {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }

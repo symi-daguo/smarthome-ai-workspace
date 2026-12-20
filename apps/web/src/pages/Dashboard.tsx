@@ -114,6 +114,7 @@ export function Dashboard(): ReactNode {
             cityError={cityError}
             stageFilter={stageFilter}
             onStageFilter={setStageFilter}
+            stageCounts={counts}
             provider={provider.active}
             providerFallback={provider.fallbackReason}
             projectsUnlocated={mapState.data?.projectsUnlocated ?? 0}
@@ -130,6 +131,7 @@ export function Dashboard(): ReactNode {
             onSelect={setStageFilter}
             unlocated={mapState.data?.unlocated ?? 0}
             cityName={city?.name ?? null}
+            loading={mapState.loading}
           />
         </div>
 

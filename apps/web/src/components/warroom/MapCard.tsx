@@ -4,13 +4,14 @@ import {
   CompassOutlined,
   EnvironmentOutlined,
   ExpandOutlined,
+  InfoCircleOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Empty, Input, Segmented, Select, Skeleton, Spin, Switch, Tag, Tooltip, Typography, theme as antdTheme } from 'antd';
+import { Alert, Button, Empty, Input, Popover, Segmented, Select, Skeleton, Spin, Switch, Tag, Tooltip, Typography, theme as antdTheme } from 'antd';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { JOURNEY_LABELS, JOURNEY_STAGES, journeyIndex, type JourneyStageKey } from '../../lib/journey';
-import { nextStepOf, searchCustomers, STAGE_COLORS, stageOf, type MapCustomer } from '../../lib/customerMap';
+import { nextStepOf, searchCustomers, STAGE_COLORS, stageOf, stageTextColor, type MapCustomer } from '../../lib/customerMap';
 import { boundsOfPoints, boundsToLngLat, otherCityMatches } from '../../lib/mapFocus';
 import {
   CITY_PRESETS,
@@ -63,6 +64,8 @@ interface MapCardProps {
   onSaveStoreCity: () => void;
   stageFilter: JourneyStageKey | null;
   onStageFilter: (stage: JourneyStageKey | null) => void;
+  /** 当前范围内 8 段的人数（与 pipeline 同一份，图例用来显示数量） */
+  stageCounts: Record<JourneyStageKey, number>;
   provider: MapProviderMeta;
   providerFallback: string | null;
   /** 门店城市正在保存（服务端持久化） */
@@ -193,6 +196,7 @@ export function MapCard({
   onSaveStoreCity,
   stageFilter,
   onStageFilter,
+  stageCounts,
   provider,
   providerFallback,
   citySaving,
@@ -216,6 +220,8 @@ export function MapCard({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [autoRotate, setAutoRotate] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
+  /** 3D 瓦片是否仍在加载：只影响一条提示，不改变画布尺寸 */
+  const [tilesLoading, setTilesLoading] = useState(false);
   // 城市底图不可达（离网 / 内网 / 瓦片源故障）时切本地示意底图，不留白屏
   const [tileFallback, setTileFallback] = useState(false);
   const effectiveProvider: MapProviderMeta = tileFallback ? providerById('placeholder') : provider;
@@ -552,7 +558,7 @@ export function MapCard({
                     <Text strong style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {it.customerName}
                     </Text>
-                    <Tag style={{ marginInlineEnd: 0, color: STAGE_COLORS[stage], borderColor: STAGE_COLORS[stage] }}>
+                    <Tag style={{ marginInlineEnd: 0, color: stageTextColor(stage, isDark), borderColor: STAGE_COLORS[stage] }}>
                       {JOURNEY_LABELS[stage]}
                     </Tag>
                   </span>
@@ -568,6 +574,30 @@ export function MapCard({
           })}
         </div>
       )}
+    </div>
+  );
+
+  /**
+   * 图例（1.7.20）：阶段色块 + 阶段名 + 数量，点一项与 pipeline 同一套筛选。
+   * 叠在地图内而不是卡片下方：不增加地图卡高度，也不随着列表滚动与地图分离。
+   * 390 上横向滚动，容器自身可滚、页面不整页横滚。
+   */
+  const legend = (
+    <div className="warroom-map-legend" role="group" aria-label="地图图例">
+      {JOURNEY_STAGES.map((stage) => (
+        <button
+          key={stage}
+          type="button"
+          aria-pressed={stageFilter === stage}
+          onClick={() => onStageFilter(stageFilter === stage ? null : stage)}
+          title={`只看「${JOURNEY_LABELS[stage]}」：${stageCounts[stage]} 个`}
+        >
+          <span className="warroom-legend-dot" style={{ background: STAGE_COLORS[stage] }} />
+          {JOURNEY_LABELS[stage]}
+          <span style={{ color: 'var(--app-ink-muted)' }}>{stageCounts[stage]}</span>
+        </button>
+      ))}
+      <span className="warroom-legend-note">圈越大客户越多 · 门店为品牌色脉冲</span>
     </div>
   );
 
@@ -597,6 +627,7 @@ export function MapCard({
             reducedMotion={reducedMotion}
             onReady={() => setMapError(null)}
             onError={(msg) => setMapError(msg)}
+            onTilesChange={setTilesLoading}
             onUnsupported={() => setWebgl2(false)}
             onUserMove={markUserMove}
             onTileFallback={() => {
@@ -651,8 +682,9 @@ export function MapCard({
         </div>
       ) : null}
       {/*
-        地图源署名。
-        - 3D：叠在地图左下角（MapLibre 自己也有一份 attribution，这句是给人看的中文说明）；
+        地图源署名（1.7.20 收敛为一条）。
+        - 3D：叠在地图右下角；MapLibre 自带的 AttributionControl 已移除（原先右下另有一份），
+          这里的中文条同时承担「给人看的说明」与「© 署名」，地图区域内 © 只出现一次；
         - 2D：改成画布**下方**的静态条（1.7.17 验收项：叠在左下角会压住标记名与图例，
           390 上尤其明显）。静态条不遮任何标记，且不会随拖动跑。
       */}
@@ -661,7 +693,7 @@ export function MapCard({
           webgl2
             ? {
                 position: 'absolute',
-                left: 8,
+                right: 8,
                 bottom: 8,
                 padding: '2px 8px',
                 borderRadius: 6,
@@ -685,22 +717,29 @@ export function MapCard({
       >
         {!webgl2 ? (
           <>
-            2D 示意底图由本机绘制（不加载第三方瓦片）· 全国轮廓 © Natural Earth（公有领域）
+            2D 示意底图由本机绘制（不加载第三方瓦片）· 全国轮廓 Natural Earth（公有领域）
           </>
         ) : effectiveProvider.id === 'standard' ? attributionOf(effectiveProvider) : city && !tileFallback ? (
           <>
             城市底图 © <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>
-            {' · '}数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a>
+            {' · 数据源 '}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a>
             {'（ODbL）'}
           </>
         ) : (
           <>
-            全国视图：中国轮廓 © Natural Earth（公有领域）· 十段线 ©{' '}
+            全国视图：中国轮廓 Natural Earth（公有领域）· 十段线数据 ©{' '}
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a>
             {'（ODbL）'}
           </>
         )}
       </div>
+      {legend}
+      {webgl2 && city && !tileFallback && tilesLoading ? (
+        <div className="warroom-map-loading" role="status">
+          <Spin size="small" />
+          加载底图…
+        </div>
+      ) : null}
       {mapError ? (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isDark ? 'rgba(8,8,10,.72)' : 'rgba(255,255,255,.86)', padding: 16 }}>
           <Alert
@@ -714,25 +753,18 @@ export function MapCard({
       ) : null}
       {selected ? (
         <div
+          className="warroom-map-selected"
           style={{
-            position: 'absolute',
-            top: 10,
-            right: 10,
-            width: isNarrow ? 'calc(100% - 20px)' : 320,
-            maxHeight: 'calc(100% - 20px)',
-            overflowY: 'auto',
             background: t.colorBgElevated,
             border,
-            borderRadius: 12,
             boxShadow: t.boxShadowSecondary,
-            padding: '12px 14px',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <Text strong style={{ fontSize: 15 }}>{selected.customerName}</Text>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-                <Tag style={{ marginInlineEnd: 0, color: STAGE_COLORS[stageOf(selected)], borderColor: STAGE_COLORS[stageOf(selected)] }}>
+                <Tag style={{ marginInlineEnd: 0, color: stageTextColor(stageOf(selected), isDark), borderColor: STAGE_COLORS[stageOf(selected)] }}>
                   {JOURNEY_LABELS[stageOf(selected)]}
                 </Tag>
                 <Text type="secondary" style={{ fontSize: 12 }}>{selected.phone}</Text>
@@ -818,31 +850,45 @@ export function MapCard({
           <Tag color={demo ? 'orange' : undefined} style={{ marginInlineEnd: 0 }}>
             {demo ? '示例数据' : `已定位 ${located} · 未定位 ${unlocated}`}
           </Tag>
-          {!demo && projectsUnlocated > 0 ? (
-            <Tooltip title="无房屋项目可标项目级坐标；挂了房屋的项目请标那套房屋的位置">
-              <Button size="small" onClick={() => openLocation('project')} aria-label="标注项目位置">
-                项目未定位 {projectsUnlocated} 个
-              </Button>
-            </Tooltip>
-          ) : null}
+          {/* 底图来源保留一个短标签（390 上与计数、门店城市同屏），详细授权在右侧说明 Popover 里 */}
+          <Tooltip title={`${effectiveProvider.note} 授权：${effectiveProvider.licensing}`}>
+            <Tag style={{ marginInlineEnd: 0 }}>{effectiveProvider.label}</Tag>
+          </Tooltip>
+          {/*
+            标题行只留「标题 + 计数 + 数据说明 + 当前筛选」四类信息。
+            底图来源、授权、项目未定位、示例数据说明都收进 Popover ——
+            它们不是每天要看的东西，摊在标题行会把「客户地图」这个主信息冲掉。
+          */}
+          <Popover
+            trigger="click"
+            title="地图数据说明"
+            content={(
+              <div style={{ maxWidth: 300, display: 'grid', gap: 6, fontSize: 12 }}>
+                <div>{effectiveProvider.label}：{effectiveProvider.note}</div>
+                <div>授权：{effectiveProvider.licensing}</div>
+                {providerFallback ? <div>未接入持牌底图：{providerFallback}</div> : null}
+                <div>圈越大代表该处客户越多；门店为品牌色脉冲点。</div>
+                {!demo && projectsUnlocated > 0 ? (
+                  <div>
+                    另有 {projectsUnlocated} 个项目没有坐标（无房屋项目可标项目级坐标）。
+                    <Button size="small" type="link" onClick={() => openLocation('project')}>标注项目位置</Button>
+                  </div>
+                ) : null}
+                {demo ? <div>示例数据不参与业务写操作。</div> : null}
+              </div>
+            )}
+          >
+            <Button size="small" type="text" icon={<InfoCircleOutlined />} aria-label="地图数据说明" />
+          </Popover>
           {citySaving ? (
             <Text type="secondary" style={{ fontSize: 11 }}>正在保存门店城市…</Text>
           ) : null}
-          {demo ? <Text type="secondary" style={{ fontSize: 12 }}>示例数据不参与业务写操作</Text> : null}
-          <Tooltip
-            title={`${effectiveProvider.note} 授权：${effectiveProvider.licensing}`}
-          >
-            <Tag style={{ marginInlineEnd: 0 }}>{effectiveProvider.label}</Tag>
-          </Tooltip>
-          {providerFallback ? (
-            <Tooltip title={providerFallback}>
-              <Tag color="warning" style={{ marginInlineEnd: 0 }}>未接入持牌底图</Tag>
-            </Tooltip>
+          {stageFilter ? (
+            <Tag closable onClose={() => onStageFilter(null)} style={{ marginInlineEnd: 0 }}>
+              阶段：{JOURNEY_LABELS[stageFilter]}
+            </Tag>
           ) : null}
         </div>
-        {stageFilter ? (
-          <Button size="small" type="link" onClick={() => onStageFilter(null)}>清除阶段筛选</Button>
-        ) : null}
       </div>
 
       {cityError ? (
@@ -966,8 +1012,15 @@ export function MapCard({
       ) : null}
 
       {loading && !error ? (
-        <div style={{ display: 'grid', gap: 8 }}>
-          <Skeleton active title={false} paragraph={{ rows: 6 }} />
+        /*
+          骨架按终态占位（1.7.20）：画布用与 .warroom-map-canvas 同一档高度，
+          列表区 300px（与桌面 max-height 同值）。加载完成时地图与列表不整体上移。
+        */
+        <div style={{ display: 'grid', gap: 10 }} aria-busy="true">
+          <div className="warroom-map-skeleton-canvas" />
+          <div className="warroom-map-skeleton-list">
+            <Skeleton active title={false} paragraph={{ rows: 6 }} />
+          </div>
         </div>
       ) : (
         <>
@@ -998,9 +1051,9 @@ export function MapCard({
           )}
           {!isNarrow && filtered.length > 0 ? (
             <Text type="secondary" style={{ fontSize: 12 }}>
-              本店共 {total} 套房屋，当前显示 {filtered.length} 套 · 点击圆点或列表定位；圈越大代表该处客户越多。
+              本店共 {total} 套房屋，当前显示 {filtered.length} 套 · 点击圆点或列表定位。
               {city ? (webgl2 ? ' 城市视图为 3D 街区，点「全城」可看全部客户。' : ' 城市视图为 2D 简化底图，点「全城」可看全部客户。') : ''}
-              {stageFilter ? ` 已按「${JOURNEY_LABELS[stageFilter]}」筛选。` : ''}
+              {stageFilter ? ` 已按「${JOURNEY_LABELS[stageFilter]}」筛选，点图例或上方标签可取消。` : ''}
               {projectsUnlocated > 0 ? ` 另有 ${projectsUnlocated} 个项目未定位。` : ''}
             </Text>
           ) : null}

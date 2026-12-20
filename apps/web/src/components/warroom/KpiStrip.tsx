@@ -48,15 +48,19 @@ const CARDS: CardDef[] = [
 
 /** 数字：无值是「—」而不是 0 —— 「看不到」与「没有」必须能分辨 */
 function Value({ value }: { value: number | null }): ReactNode {
-  return <span className="app-num" style={{ fontSize: 'clamp(24px, 2.2vw, 30px)', fontWeight: 650, lineHeight: 1.15 }}>{value ?? '—'}</span>;
+  return <span className="warroom-kpi-value app-num">{value ?? '—'}</span>;
 }
 
 /**
- * 五张 KPI 卡（1.7.13）。
+ * 六张 KPI 卡（1.7.20：1 张主卡 + 5 张次卡）。
  *
  * 数据全部来自现有接口（见 useWarRoomKpis），没有环比：后端不保存「昨天同一时刻」
  * 的快照，编一个 +12% 会让门店按假趋势做决策。
  * 每张卡都可点，且落到**同样筛选条件**的列表：数字与列表对不上的入口等于陷阱。
+ *
+ * 主次分层不是装饰：今日待办是每天第一眼要看的「该做什么」，其余五张是「现在什么状态」。
+ * 主卡用品牌浅底 + 30px 数字，次卡 24px；六张卡同一行、同一高度（min-height 在 CSS 里），
+ * 1366 / 1439 / 1440 / 1441 四档都保持单行，不会因为 1px 的窗口变化换一套阅读节奏。
  */
 export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStageFilter, onShowCustomers, cityName }: KpiStripProps): ReactNode {
   const { token } = useToken();
@@ -66,8 +70,12 @@ export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStage
     return (
       <div className="warroom-kpi">
         {CARDS.map((c) => (
-          <div key={c.key} style={{ background: token.colorBgContainer, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 12, padding: '12px 14px' }}>
-            <Skeleton active title={false} paragraph={{ rows: 1, width: '70%' }} />
+          <div
+            key={c.key}
+            className={`warroom-kpi-card warroom-kpi-card--skeleton${c.key === 'todo' ? ' warroom-kpi-card--primary' : ''}`}
+            style={{ background: token.colorBgContainer, border: `1px solid ${token.colorBorderSecondary}` }}
+          >
+            <Skeleton active title={false} paragraph={{ rows: 2, width: '80%' }} />
           </div>
         ))}
       </div>
@@ -103,48 +111,50 @@ export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStage
     ],
   };
 
-  const body = (def: CardDef): ReactNode => {
+  const body = (def: CardDef, primary: boolean): ReactNode => {
     const value = kpis[def.key];
     const hint = def.key === 'delivering'
       ? `${cityName ? `${cityName}口径` : '全国视图口径'}：当前地图范围内处于工程 / 验收阶段的点位数量（与下方 pipeline 同口径）`
       : def.hint;
     const number = (
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
+      <div className="warroom-kpi-value-row">
         <Value value={value} />
-        <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{def.unit}</span>
+        <span className="warroom-kpi-unit">{def.unit}</span>
         {def.key === 'newLeads' && kpis.conversion !== null ? (
-          <span style={{ fontSize: 11, color: token.colorTextSecondary, marginLeft: 4 }}>
-            转化 {kpis.conversion}%
-          </span>
+          <span className="warroom-kpi-extra">转化 {kpis.conversion}%</span>
         ) : null}
       </div>
     );
     const shell: React.CSSProperties = {
-      display: 'block',
+      display: 'flex',
+      flexDirection: 'column',
       width: '100%',
       textAlign: 'left',
-      background: token.colorBgContainer,
-      border: `1px solid ${token.colorBorderSecondary}`,
-      borderRadius: 12,
-      padding: '12px 14px',
+      background: primary ? token.colorPrimaryBg : token.colorBgContainer,
+      border: `1px solid ${primary ? token.colorPrimaryBorder : token.colorBorderSecondary}`,
       cursor: value === null ? 'default' : 'pointer',
       minWidth: 0,
       color: token.colorText,
     };
     const head = (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: token.colorTextSecondary, fontSize: 12 }}>
+      <div className="warroom-kpi-label" style={{ color: token.colorTextSecondary }}>
         <span style={{ color: token.colorPrimary, fontSize: 15 }}>{def.icon}</span>
-        <span style={{ whiteSpace: 'nowrap' }}>{def.label}</span>
-        {value === null ? <Text type="secondary" style={{ fontSize: 11 }}>暂无权限/未就绪</Text> : null}
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{def.label}</span>
+        {value === null ? <Text type="secondary" style={{ fontSize: 11, flex: 'none' }}>暂无权限/未就绪</Text> : null}
       </div>
     );
+    const note = primary ? (
+      <div className="warroom-kpi-note" style={{ color: token.colorTextTertiary }}>线索 · 报价 · 任务 三类待处理</div>
+    ) : null;
+    const className = `warroom-kpi-card${primary ? ' warroom-kpi-card--primary' : ''}`;
 
     if (def.key === 'todo') {
       return (
         <Dropdown menu={todoMenu} trigger={['click']} disabled={value === null}>
-          <button type="button" style={shell} title={hint}>
+          <button type="button" className={className} style={shell} title={hint}>
             {head}
             {number}
+            {note}
           </button>
         </Dropdown>
       );
@@ -152,7 +162,7 @@ export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStage
     if (def.key === 'delivering') {
       return (
         <Dropdown menu={deliveringMenu} trigger={['click']} disabled={value === null}>
-          <button type="button" style={shell} title={hint}>
+          <button type="button" className={className} style={shell} title={hint}>
             {head}
             {number}
           </button>
@@ -167,6 +177,7 @@ export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStage
       return (
         <button
           type="button"
+          className={className}
           style={shell}
           title={hint}
           disabled={value === null}
@@ -189,6 +200,7 @@ export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStage
     return (
       <button
         type="button"
+        className={className}
         style={shell}
         title={hint}
         disabled={value === null}
@@ -204,7 +216,7 @@ export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStage
     <div className="warroom-kpi">
       {CARDS.map((def) => (
         <div key={def.key} style={{ minWidth: 0 }}>
-          {body(def)}
+          {body(def, def.key === 'todo')}
         </div>
       ))}
     </div>

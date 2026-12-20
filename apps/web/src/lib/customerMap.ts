@@ -49,7 +49,10 @@ export interface MapCustomersResponse {
   projectsUnlocated: number;
 }
 
-/** 地图标记的阶段色：只用于地图与 pipeline 的数据可视化，不参与界面装饰 */
+/**
+ * 地图标记的阶段色（填充）：只用于地图圆点、pipeline 边框、进度方块等**图形**，
+ * 不直接当文字色 —— 同一份色值当 12px 文字用时，明暗两套共 16 组里有 9 组低于 WCAG AA 4.5:1。
+ */
 export const STAGE_COLORS: Record<JourneyStageKey, string> = {
   intake: '#64748B',
   invite: '#8B5CF6',
@@ -60,6 +63,42 @@ export const STAGE_COLORS: Record<JourneyStageKey, string> = {
   acceptance: '#16A34A',
   aftercare: '#BE185D',
 };
+
+/**
+ * 阶段文字色（1.7.20）：列表 Tag、pipeline 序号等小字专用，明暗各一套。
+ *
+ * 判据落在实测对比度上（对卡片底色 #FFFFFF / #141416，12px 正文阈值 4.5:1）：
+ * 明色最低 5.02（deal / acceptance），暗色最低 9.34（design），16 组全部达标。
+ * 与填充色分开的另一层原因：填充色要在地图底图上保持辨识度，文字色要在卡片上可读，
+ * 两者取值本来就不该是同一个。
+ */
+export const STAGE_TEXT_COLORS: Record<'light' | 'dark', Record<JourneyStageKey, string>> = {
+  light: {
+    intake: '#475569',
+    invite: '#6D28D9',
+    visit: '#0369A1',
+    design: '#3F4AB5',
+    deal: '#B45309',
+    engineering: '#0F766E',
+    acceptance: '#15803D',
+    aftercare: '#BE185D',
+  },
+  dark: {
+    intake: '#CBD5E1',
+    invite: '#C4B5FD',
+    visit: '#7DD3FC',
+    design: '#A9B4FF',
+    deal: '#FCD34D',
+    engineering: '#5EEAD4',
+    acceptance: '#86EFAC',
+    aftercare: '#F9A8D4',
+  },
+};
+
+/** 按主题取阶段文字色：组件只需要传「是不是暗色」，不各自维护一份色表 */
+export function stageTextColor(stage: JourneyStageKey, dark: boolean): string {
+  return STAGE_TEXT_COLORS[dark ? 'dark' : 'light'][stage];
+}
 
 /** 数据里的阶段（null 按「接单」处理，与 journey 的默认口径一致） */
 export function stageOf(item: MapCustomer): JourneyStageKey {
