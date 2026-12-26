@@ -1,9 +1,9 @@
 {
   "name": "smarthome-ai-workspace",
-  "version": "1.7.22",
-  "license": "AGPL-3.0-or-later",
+  "version": "1.7.23",
+  "license": "AGPL-3.0-only",
   "private": true,
-  "description": "智能家居 AI 工作台：多租户、RBAC、agent 工具调用、内容提取与知识库（源码公开、可自部署，模型自选；AGPL-3.0-or-later 许可）",
+  "description": "智能家居 AI 工作台：多租户、RBAC、agent 工具调用、内容提取与知识库（源码公开、可自部署，模型自选；AGPL-3.0-only 许可）",
   "packageManager": "pnpm@11.28.6",
   "engines": {
     "node": ">=24.19.0",

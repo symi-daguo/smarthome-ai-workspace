@@ -7,7 +7,7 @@
  * 所以正文随前端一起分发，部署方改的是自己的部署，不需要联网取文本。
  *
  * 写作口径（每条都要能在代码里找到依据，不写无法兑现的承诺）：
- *   - 自部署、AGPL-3.0-or-later：README / LICENSE；
+ *   - 自部署、AGPL-3.0-only：README / LICENSE；
  *   - 数据只在本机数据库：`apps/api/prisma/schema.prisma`，没有回传通道；
  *   - 口令用 argon2 哈希：`apps/api/src/auth/auth.service.ts`；
  *   - 审计日志保留 90 天：`AUDIT_LOG_RETENTION_DAYS`；
@@ -36,7 +36,7 @@ export const TERMS_DOC: LegalDoc = {
     {
       heading: '一、协议范围',
       paragraphs: [
-        '本工作台是开源自部署软件（AGPL-3.0-or-later 许可），由你所在机构自行部署在自己的服务器或本机。',
+        '本工作台是开源自部署软件（AGPL-3.0-only 许可），由你所在机构自行部署在自己的服务器或本机。',
         '本协议约束你与该部署实例之间的关系；软件作者不运营任何云端账号，也不参与你机构的业务操作。',
       ],
     },

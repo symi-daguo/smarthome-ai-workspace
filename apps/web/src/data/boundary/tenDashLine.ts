@@ -1,7 +1,7 @@
 /**
  * 南海十段线示意数据（独立数据文件）。
  *
- * 许可边界（重要）：本文件**不在仓库的 AGPL-3.0-or-later 授权范围内**，
+ * 许可边界（重要）：本文件**不在仓库的 AGPL-3.0-only 授权范围内**，
  * 按 ODbL 1.0（Open Data Commons Open Database License）提供，见同目录 `LICENSE-ODbL`。
  * 原始几何来自公开十段线数据集（OpenStreetMap），使用与再分发需保留
  * 「© OpenStreetMap 贡献者」署名；仓库整体许可不覆盖本文件。

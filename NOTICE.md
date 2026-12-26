@@ -1,7 +1,7 @@
 # 许可与第三方说明
 
 本项目是**自由软件（Free Software）**，采用 **[GNU AGPL-3.0](./LICENSE)**
-（`AGPL-3.0-or-later`，OSI 认可的开源许可）：
+（`AGPL-3.0-only`，OSI 认可的开源许可）：
 
 - **商用免费**：个人、门店、企业都可免费使用、修改、分发，**包括商业使用**（如给客户交付项目）。
 - **二次开发必须开源**：修改后若**对外提供网络服务**，必须按 AGPL-3.0 向使用者提供修改后的完整源码。
@@ -11,7 +11,7 @@
 > 「开源」在这里的含义是**源码可得 + 可商用 + 衍生作品同样开源**，
 > 既允许伙伴自由使用，也避免有人拿去做闭源商业产品白嫖社区成果。
 
-**版权**：Copyright (c) 2026 smarthome-ai-workspace contributors · `SPDX-License-Identifier: AGPL-3.0-or-later`
+**版权**：Copyright (c) 2026 smarthome-ai-workspace contributors · `SPDX-License-Identifier: AGPL-3.0-only`
 
 > 以下为便于理解的中文补充说明（原在 LICENSE 顶部；现已移至本文件，LICENSE 只保留 AGPL-3.0 逐字标准正文，
 > 以便 GitHub 自动识别许可）。补充说明不改变许可正文。
@@ -89,7 +89,7 @@
   详见资产来源清单。
 - ODbL 要求「署名 + 衍生数据同许可」。十段线数据已**单独放到**
   `apps/web/src/data/boundary/tenDashLine.ts`，并附同目录 `LICENSE-ODbL`；
-  该数据文件**不在**本仓库 LICENSE（AGPL-3.0-or-later）的授权范围内，
+  该数据文件**不在**本仓库 LICENSE（AGPL-3.0-only）的授权范围内，
   按 ODbL 1.0 单独提供，与主程序许可并存、互不改变对方许可。
 - 十段线是**开源占位数据**，未与标准地图逐点核对，也没有审图号；
   口径统一为「开源占位、无审图号、公开商用前替换标准地图」，不声称是标准地图口径。

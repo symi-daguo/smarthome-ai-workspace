@@ -2,6 +2,32 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.7.23] - 2026-12-26
+
+公开发布物二次脱敏与许可口径统一。功能代码无改动。
+
+### 公开文档脱敏（补齐上一轮遗漏）
+
+- 移除个人签名人姓名与 Apple TeamID（`docs/deployment/桌面打包方案.md`、`docs/history/走查记录-1.0.8.md`、
+  `docs/history/迭代记录-1.1.0.md` 共 5 处），改为「开发者姓名与 TeamID 已脱敏」。
+- 历史记录里的内部模型细节改为中性表述：`迭代记录-1.2.1.md`（文生图服务/结构控制方案名与参数）、
+  `迭代记录-1.0.2.md`（候选模型清单与实测耗时）、`迭代记录-1.0.4.md`（服务商密钥与上下文描述）。
+- 历史虚构演示名「大锅智能家居」统一改为「示例品牌」（4 处）。
+
+### 许可口径统一
+
+- 此前 `package.json`、`README.md`、`NOTICE.md`、`COMPLIANCE.md`、`CONTRIBUTING.md` 与前端许可文案写
+  `AGPL-3.0-or-later`，而 `LICENSE` 为标准 AGPL-3.0 正文、GitHub 识别为 `AGPL-3.0`；
+  现统一为 **`AGPL-3.0-only`**（SPDX 合法标识），与 `LICENSE` 逐字正文一致。
+- 涉及：4 个 `package.json`、README / NOTICE / COMPLIANCE / CONTRIBUTING、
+  `apps/web/src/lib/legalDocs.ts`（界面许可文案）与 `data/boundary` 的许可边界注释、`chinaOutline.ts`。
+- 历史 CHANGELOG 条目保留原貌（记录当时状态）。
+
+### 仓库清理
+
+- 删除远端未合并分支 `trae/agent-e33c05e7e4549bed`（另一条 `trae/agent-6cfe9c8dc4068452` 保留）。
+- 合集仓库 `symi-daguo/ai` 的 README 同步到 1.7.23（原为 1.7.20），许可列同步为 `AGPL-3.0-only`。
+
 ## [1.7.22] - 2026-12-26
 
 全面审查后的依赖补丁与文档对账。代码逻辑本轮未发现需要修改的缺陷。

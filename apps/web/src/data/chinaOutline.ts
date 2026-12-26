@@ -10,7 +10,7 @@
  * 公开商用前必须整体替换为标准地图。最终底图必须换成持牌/审图合规源
  * （见 `lib/mapProviders.ts`），届时本文件的轮廓层会被底图源替换。
  *
- * 许可：Natural Earth 为公有领域，本文件随仓库按 AGPL-3.0-or-later 授权。
+ * 许可：Natural Earth 为公有领域，本文件随仓库按 AGPL-3.0-only 授权。
  * 十段线是 ODbL 数据，已拆到 `data/boundary/tenDashLine.ts` 并附 `LICENSE-ODbL`，
  * **不在本文件、也不在 AGPL 范围内**。
  *

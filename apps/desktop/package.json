@@ -1,7 +1,7 @@
 {
   "name": "@app/desktop",
-  "version": "1.7.22",
-  "license": "AGPL-3.0-or-later",
+  "version": "1.7.23",
+  "license": "AGPL-3.0-only",
   "private": true,
   "productName": "智能家居AI工作台",
   "description": "智能家居 AI 工作台桌面端：Electron 壳 + 内嵌 PostgreSQL + 本地 API，双击即用",
