@@ -1,6 +1,6 @@
 # 智能家居 AI 工作台
 
-> 当前版本：**1.7.20** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
+> 当前版本：**1.7.21** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
 > · 文档索引：[docs/README.md](./docs/README.md)
 
 给智能家居门店用的一套 AI 工作台：把客户的需求变成**可交付的方案、效果图、视频和报价单**，
@@ -10,20 +10,23 @@
 走 HTTP API 由你的 Agent 调用，界面负责管理与查看。逐页说明见 [使用指南](./docs/usage/使用指南.md)。
 
 不收费、无充值 / 套餐 / 会员；模型用你自己的账号，数据存在你自己的机器上。部署两条路径：
-**下载桌面版双击即用**，或**用自己的服务器跑 Docker** —— 源码公开、可自部署，不是别人托管的云服务。
+**下载桌面版安装使用**，或**用自己的服务器跑 Docker** —— 源码公开、可自部署，不是别人托管的云服务。
 
 ---
 
 ## 快速开始
 
-平台支持：**macOS arm64**（`.dmg`/`.zip`，Developer ID 签名 + Apple 公证）、**Windows x64**
-（`.exe`/`.zip`，未做代码签名，首次运行有 SmartScreen 提示）；Linux 暂无预构建包，请用 Docker 自部署。
+平台支持：**macOS arm64**（`.dmg`/`.zip`）与 **Windows x64**（`.exe`/`.zip`）；Linux 暂无预构建包，请用 Docker 自部署。
+当前发布的安装包为 **unsigned（未签名）构建**——未做代码签名与 Apple 公证：
+macOS 首次打开会被 Gatekeeper 拦截（右键「打开」，或在「系统设置 → 隐私与安全性」里允许）；
+Windows 首次运行有 SmartScreen 提示（点「更多信息 → 仍要运行」）。功能不受影响；
+配置签名证书后发布流水线会自动产出已签名 / 已公证的包（见[桌面打包方案](./docs/deployment/桌面打包方案.md)）。
 
 ### 一、桌面版
 
 安装包在 [Releases](https://github.com/symi-daguo/smarthome-ai-workspace/releases) 下载，文件名形如
-`smarthome-ai-workspace-<版本>-<平台>.<扩展名>`（`<版本>` 与根 [VERSION](./VERSION) 一致；
-v1.6.6 / v1.6.7 的资产不可用）。默认账号 `13800000000` / `Admin@123456`，登录后进
+`smarthome-ai-workspace-<版本>-<平台>.<扩展名>`，未签名的包在文件名中带 `-unsigned`
+（`<版本>` 与根 [VERSION](./VERSION) 一致；v1.6.6 / v1.6.7 的资产不可用）。默认账号 `13800000000` / `Admin@123456`，登录后进
 「系统管理 → 模型配置」填模型接口并点「连通性测试」。数据在 macOS `~/Library/Application Support/智能家居AI工作台/`、
 Windows `%APPDATA%\智能家居AI工作台\`；换机用「个人中心 → 令牌与备份」导出全库 JSON。
 
@@ -145,7 +148,8 @@ bash deploy/upgrade.sh   # 顺序固定：备份 → 构建 → 迁移 → 重�
 
 发布由 `.github/workflows/release.yml` 一条流水线产出（镜像 + 三平台安装包），
 只允许 `main` 上的提交发布，版本只认根 [VERSION](./VERSION)；
-签名与公证的细节见 [桌面打包方案](./docs/deployment/桌面打包方案.md)。
+当前仓库未配置签名证书与公证凭据，产物为 `-unsigned` 包；
+签名、公证与 unsigned 降级的细节见 [桌面打包方案](./docs/deployment/桌面打包方案.md)。
 
 ---
 

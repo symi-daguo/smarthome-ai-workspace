@@ -2,6 +2,41 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.7.21] - 2026-12-26
+
+公开信息与事实对齐。上一版 README 写 macOS 包「Developer ID 签名 + Apple 公证」，
+但 v1.7.20 实际资产全部是 `-unsigned`；多处文档版本头停在旧版本；LICENSE 夹了中文补充说明
+导致 GitHub 识别为 `NOASSERTION`。
+
+### README 与发布事实对齐
+
+- macOS 现状为 **unsigned（未签名）构建**：未做代码签名与 Apple 公证。README 平台说明改为如实描述，
+  并写明首次打开的放行方式（macOS 右键「打开」或在「系统设置 → 隐私与安全性」允许；
+  Windows 首次运行有 SmartScreen 提示，点「更多信息 → 仍要运行」）。
+- 资产文件名带 `-unsigned` 的说明补进 README；[桌面打包方案](docs/deployment/桌面打包方案.md)
+  标注当前发布状态（secrets 未配置 → 产物 unsigned；配齐后流水线自动签名并公证）。
+- 「下载桌面版双击即用」改为「下载桌面版安装使用」—— unsigned 包在 macOS 双击会被 Gatekeeper 拦。
+
+### 文档版本头统一到 1.7.21
+
+- `docs/README.md`（原 1.7.19）、`docs/usage/使用指南.md`（原 1.7.16）、
+  `docs/usage/Agent接入指南.md`（原 1.7.13）、`docs/development/架构与实现说明.md`（原 1.7.16）、
+  `docs/development/协作与发布流程.md`（原 1.7.16）、`docs/development/资产来源.md`（原 1.7.13）、
+  `docs/deployment/运维手册.md`（原 1.7.16）全部对齐到 1.7.21；
+  `.github/SECURITY.md` 支持版本 `1.3.x` → `1.7.x`。
+
+### LICENSE 与 NOTICE
+
+- `LICENSE` 收敛为 GNU AGPL-3.0 逐字标准正文（此前顶部有中文前言与补充说明，
+  GitHub 识别为 `NOASSERTION`）；版权行与中文补充说明迁到 `NOTICE.md`，SPDX 标识保留在 NOTICE。
+
+### 链接与用语自查
+
+- README 外链仅 GitHub 仓库入口、Releases 与本地示例地址，无虚构官网或演示站。
+- README 与顶层文档做绝对化用语扫描：无「最 / 第一 / 顶级 / 国家级 / 领先」等营销化表述；
+  命中的「唯一」均为「唯一事实源 / 唯一索引」等技术术语。
+- `docs/usage/Agent接入指南.md` 的「2027 Agent 协作首选」改为中性表述「Agent 协作的主流协议」。
+
 ## [1.7.20] - 2026-12-20
 
 首页经营看板的视觉层级与响应式收口。对标 6 个开源项目（Mushroom / Bubble Card、
