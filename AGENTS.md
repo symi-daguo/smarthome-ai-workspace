@@ -226,7 +226,7 @@ uploads 卷 35 个文件 / 17.2MB（与库里的素材引用逐条对账，无�
 - apps/api：NestJS 12，ESM，相对导入必须带 `.js` 后缀
 - apps/web：React 19 + Ant Design 6，Vite 8
 - apps/desktop：Electron 桌面端（内嵌 PostgreSQL + 本地 API + 前端），见下节
-- 部署镜像：Node 24.22.0-alpine（Dockerfile 实际锁定；24.x 已在维护期 LTS，其最新补丁为 24.24.0，当前 Active LTS 是 Node 26.15.0）、nginx 1.30-alpine（稳定线；奇数版是 mainline，不用于部署）
+- 部署镜像：Node 24.24.0-alpine（Dockerfile 实际锁定；24.x 已在维护期 LTS，其最新补丁为 24.24.0，当前 Active LTS 是 Node 26.15.0）、nginx 1.30-alpine（稳定线；奇数版是 mainline，不用于部署）
 - 共享契约目前仅通过 HTTP API，暂不引入 shared package（YAGNI）
 
 ## 桌面端（apps/desktop）

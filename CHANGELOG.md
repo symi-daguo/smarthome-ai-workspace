@@ -2,6 +2,40 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.7.22] - 2026-12-26
+
+全面审查后的依赖补丁与文档对账。代码逻辑本轮未发现需要修改的缺陷。
+
+### 依赖升级到最新稳定版
+
+- 后端：NestJS 12.7.2 → **12.7.6**（common / core / platform-express）、
+  `@nestjs/config` 12.1.2、`@nestjs/jwt` 12.0.6、`@nestjs/passport` 12.0.3、
+  `@nestjs/swagger` 12.2.0、`@nestjs/cli` 12.1.0。
+- 前端：Ant Design 6.7.5、lucide 1.96.0、maplibre-gl 6.23.1、Vite 8.4.6、
+  `@vitejs/plugin-react` 6.4.0、`@types/react` 19.3.4、TypeScript 7.0.2 → 7.1.2。
+- 桌面端：Electron 45.7.0 → 45.8.2。
+- 有证据地保持不升：Prisma 7.10.1（CLI latest 8.0.1，但 `@prisma/client` 与
+  `@prisma/adapter-pg` latest 仍 7.10.1，三者必须同版）；api / desktop 的 TypeScript
+  6.0.3（Nest CLI 12 不支持 TS7 的编译器 API，升 7.1.2 后 `nest build` 直接失败，
+  实测回退）；pnpm 11.28.6（最新 12.31.0 是大版本，锁文件语义变更需单独立项）；
+  `@embedded-postgres/*` 18.4.0-beta.17（只有 beta 通道，无稳定版可升）。
+
+### 文档对账
+
+- README 结构表：`apps/web` 页面数 30 → **34 个页面组件**（实测 `src/pages/*.tsx` 34 个，
+  全部 `React.lazy` 拆包）；`apps/api` 标明「25 个业务域模块（共 29 个 Nest 模块）」；
+  补 `scripts` 与 `review` 目录行，和仓库根目录一致。
+- AGENTS.md 部署镜像 Node 补丁号 24.22.0 → 24.24.0（Dockerfile 实际为 `node:24.24.0-alpine`）。
+- 架构说明 7.1 版本锁定表更新到 2026-12-26 实测值。
+- 各文档版本头统一到 1.7.22。
+
+### 审查结论
+
+- 合规：`LICENSE` 为标准 AGPL-3.0 正文（GitHub 识别 AGPL-3.0）；NOTICE / COMPLIANCE 齐全。
+- 脱敏：已跟踪文件无明文密钥 / 内网 IP / 手机号；12 个 Release 正文与 1.7.x tag 树无品牌残留。
+- Agent 协作：manifest 实测 21 组 234 条操作，覆盖全部真实路由（漏 0 / 虚构 0）。
+- 资源：全部 41 个 jpg/png/svg 均有引用，无未引用图片；无临时/无效文件。
+
 ## [1.7.21] - 2026-12-26
 
 公开信息与事实对齐。上一版 README 写 macOS 包「Developer ID 签名 + Apple 公证」，

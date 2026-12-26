@@ -1,6 +1,6 @@
 {
   "name": "@app/desktop",
-  "version": "1.7.21",
+  "version": "1.7.22",
   "license": "AGPL-3.0-or-later",
   "private": true,
   "productName": "智能家居AI工作台",
@@ -27,7 +27,7 @@
     "@embedded-postgres/windows-x64": "18.4.0-beta.17",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
-    "electron": "45.7.0",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "typescript": "6.0.3"
   }
