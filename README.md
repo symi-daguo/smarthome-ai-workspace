@@ -3,6 +3,8 @@
 > 当前版本：**1.7.24** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
 > · 文档索引：[docs/README.md](./docs/README.md)
 
+**在线界面预览**：[https://www.cnsymi.cn/smarthome-ai-workspace/](https://www.cnsymi.cn/smarthome-ai-workspace/)（展示页源码在 [`docs/showcase/index.html`](./docs/showcase/index.html)，纯静态页面，无外部脚本与第三方统计）
+
 给智能家居门店用的一套 AI 工作台：把客户的需求变成**可交付的方案、效果图、视频和报价单**，
 交到客户手上，方案还能在 PPT 里继续改。门店的活是碎的（聊天记录 → 表格 → PPT → 网盘 → Excel），
 这套系统把「需求 → 方案 → 效果图/视频 → 点位 → 报价 → 交付」接成一条，各环节引用同一份需求与产品库，

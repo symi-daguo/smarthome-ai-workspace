@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>智能家居 AI 工作台 · 开源全屋智能方案与交付系统｜界面预览与免费下载</title>
+<meta name="description" content="智能家居 AI 工作台（v1.7.24）：面向智能家居门店的开源工作台，把客户需求变成方案、效果图、视频与报价单，支持桌面版安装与 Docker 自部署。提供界面预览与免费下载。">
+<meta name="theme-color" content="#070b16">
+<meta property="og:title" content="智能家居 AI 工作台 · 开源全屋智能方案与交付系统">
+<meta property="og:description" content="从接单、八段交付旅程、方案与报价到交付出口，一套可本地部署的开源工作台。查看界面预览与免费下载 v1.7.24。">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233f4ab5'/%3E%3Crect x='8' y='8' width='7' height='7' rx='2' fill='%23fff'/%3E%3Crect x='17' y='8' width='7' height='7' rx='2' fill='%23fff'/%3E%3Crect x='8' y='17' width='7' height='7' rx='2' fill='%23fff'/%3E%3Crect x='17' y='17' width='7' height='7' rx='2' fill='%23fff' fill-opacity='.55'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --dark:#070b16;
+    --dark-2:#0b1224;
+    --dark-3:#101a33;
+    --ink:#0b1220;
+    --muted:#5b6b84;
+    --muted-2:#7b8aa1;
+    --line:#e4e9f2;
+    --line-strong:#d3dbea;
+    --bg:#f4f6fb;
+    --card:#ffffff;
+    --blue:#3f4ab5;
+    --blue-2:#5563d8;
+    --blue-light:#8f9cff;
+    --blue-soft:#eef0fb;
+    --orange:#ff8a3d;
+    --green:#18a058;
+    --radius:18px;
+    --wrap:1180px;
+    --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Segoe UI",sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html{scroll-behavior:smooth;scroll-padding-top:88px;-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.65;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  img{max-width:100%;display:block}
+  a{color:inherit;text-decoration:none}
+  button{font:inherit;color:inherit}
+  h1,h2,h3,p{margin:0}
+  h1,h2,.panel-copy h3{text-wrap:balance}
+  :focus-visible{outline:2px solid #7db0ff;outline-offset:3px;border-radius:6px}
+  .wrap{width:min(calc(100% - 40px),var(--wrap));margin:0 auto}
+  .skip{position:absolute;left:16px;top:-80px;z-index:200;background:#fff;color:var(--ink);padding:10px 16px;border-radius:10px;font-size:14px;box-shadow:0 8px 24px rgba(7,11,22,.25);transition:top .2s}
+  .skip:focus{top:16px}
+
+  /* ===== Header ===== */
+  .site-header{position:fixed;inset:0 0 auto 0;z-index:60;transition:background .25s,border-color .25s,backdrop-filter .25s;border-bottom:1px solid transparent}
+  .site-header.is-scrolled{background:rgba(7,11,22,.88);border-bottom-color:rgba(255,255,255,.08);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  .header-inner{height:68px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+  .brand{display:inline-flex;align-items:center;gap:11px;color:#fff;flex:none}
+  .brand-mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#5a67de,#3641a6);display:grid;place-items:center;color:#fff;box-shadow:0 6px 18px rgba(63,74,181,.42);flex:none}
+  .brand-mark svg{width:20px;height:20px}
+  .brand-text{display:flex;flex-direction:column;line-height:1.2}
+  .brand-text strong{font-size:15px;font-weight:700;letter-spacing:.01em}
+  .brand-text small{font-size:11px;color:rgba(231,238,255,.6);letter-spacing:.06em;margin-top:2px}
+  .site-nav{display:flex;align-items:center;gap:28px}
+  .site-nav a{color:rgba(236,242,255,.76);font-size:14px;transition:color .2s;white-space:nowrap}
+  .site-nav a:hover{color:#fff}
+  .header-actions{display:flex;align-items:center;gap:10px;flex:none}
+  .menu-btn{display:none;width:40px;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);align-items:center;justify-content:center;color:#fff;cursor:pointer}
+  .menu-btn svg{width:20px;height:20px}
+
+  /* ===== Buttons ===== */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;padding:12px 20px;font-size:14.5px;font-weight:600;line-height:1.2;border:1px solid transparent;cursor:pointer;transition:transform .22s,box-shadow .22s,background .22s,border-color .22s;white-space:nowrap}
+  .btn svg{width:16px;height:16px;flex:none}
+  .btn:hover{transform:translateY(-2px)}
+  .btn-primary{background:linear-gradient(135deg,#5a67de,#3a45ae);color:#fff;box-shadow:0 12px 32px rgba(63,74,181,.38)}
+  .btn-primary:hover{box-shadow:0 16px 40px rgba(63,74,181,.5)}
+  .btn-secondary{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16);color:#eef3ff}
+  .btn-secondary:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.26)}
+  .btn-ghost{border-color:rgba(255,255,255,.15);background:rgba(255,255,255,.04);color:#edf2ff;font-weight:500}
+  .btn-ghost:hover{background:rgba(255,255,255,.1)}
+  .btn-sm{padding:9px 14px;font-size:13px;border-radius:10px}
+  .btn-light{background:#fff;color:var(--blue);border-color:transparent}
+  .btn-light:hover{box-shadow:0 12px 28px rgba(0,0,0,.28)}
+
+  /* ===== Hero ===== */
+  .hero{position:relative;background:var(--dark);color:#f5f8ff;padding:150px 0 0;overflow:hidden;isolation:isolate}
+  .hero-bg{position:absolute;inset:0;z-index:-1;background:
+    radial-gradient(760px 360px at 50% 2%,rgba(84,102,255,.28),transparent 68%),
+    radial-gradient(560px 320px at 84% 36%,rgba(255,138,61,.12),transparent 70%),
+    radial-gradient(520px 320px at 12% 42%,rgba(80,190,255,.1),transparent 72%),
+    linear-gradient(180deg,#070b16 0%,#080d1b 62%,#070b16 100%)}
+  .hero-bg::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(760px 420px at 50% 0,#000 0%,transparent 78%);-webkit-mask-image:radial-gradient(760px 420px at 50% 0,#000 0%,transparent 78%)}
+  .hero-copy{max-width:900px;margin:0 auto;text-align:center}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);font-size:12.5px;letter-spacing:.04em;color:rgba(226,235,255,.86)}
+  .eyebrow .dot{width:7px;height:7px;border-radius:50%;background:#49d18a;box-shadow:0 0 0 4px rgba(73,209,138,.14)}
+  .hero h1{margin-top:26px;font-size:clamp(36px,6vw,70px);line-height:1.08;letter-spacing:-.035em;font-weight:800}
+  .hero h1 .grad{display:inline-block;background:linear-gradient(94deg,#9aa6ff 0%,#dce2ff 52%,#ffb578 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero-sub{max-width:720px;margin:24px auto 0;font-size:clamp(15.5px,1.8vw,18.5px);line-height:1.8;color:rgba(214,225,247,.8)}
+  .hero-note{margin-top:10px;font-size:14px;color:rgba(150,174,214,.86);letter-spacing:.02em}
+  .hero-cta{margin-top:32px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+  .hero-shot{max-width:1080px;margin:58px auto 0;position:relative}
+  .hero-shot::before{content:"";position:absolute;inset:-1px;border-radius:22px;background:linear-gradient(140deg,rgba(140,155,255,.55),rgba(255,255,255,.06) 32%,rgba(255,160,92,.3));z-index:-1;filter:blur(22px);opacity:.55}
+  .browser{border:1px solid rgba(255,255,255,.14);border-radius:18px;background:#0c1326;box-shadow:0 40px 110px rgba(0,0,0,.62),0 0 0 1px rgba(255,255,255,.03) inset;overflow:hidden}
+  .browser-bar{height:44px;display:flex;align-items:center;gap:12px;padding:0 16px;background:linear-gradient(180deg,#141d35,#0e162b);border-bottom:1px solid rgba(255,255,255,.08)}
+  .browser-dots{display:flex;gap:6px;flex:none}
+  .browser-dots i{display:block;width:10px;height:10px;border-radius:50%;background:#3a4664}
+  .browser-dots i:nth-child(1){background:#ff6b5f}
+  .browser-dots i:nth-child(2){background:#ffbf47}
+  .browser-dots i:nth-child(3){background:#3dce71}
+  .browser-url{flex:1;max-width:360px;margin:0 auto;height:26px;border-radius:8px;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;gap:6px;font-size:11.5px;color:rgba(197,211,241,.68);overflow:hidden;white-space:nowrap}
+  .browser-url svg{width:11px;height:11px;flex:none}
+  .browser-tag{font-size:11.5px;color:rgba(196,212,240,.62);flex:none;letter-spacing:.03em}
+  .hero-open{position:relative;display:block;width:100%;padding:0;border:0;background:#0a1122;cursor:zoom-in;overflow:hidden;text-align:left}
+  .hero-open img{width:100%;height:auto;transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+  .hero-open:hover img{transform:scale(1.012)}
+  .shot-hint{position:absolute;right:18px;bottom:18px;display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border-radius:999px;background:rgba(7,12,24,.78);border:1px solid rgba(255,255,255,.14);color:#fff;font-size:12px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:background .2s}
+  .hero-open:hover .shot-hint{background:rgba(63,74,181,.9)}
+  .shot-hint svg{width:13px;height:13px}
+  .hero-shot figcaption{margin-top:14px;text-align:center;font-size:12.5px;color:rgba(168,188,222,.72);letter-spacing:.02em}
+  .hero-metrics{margin-top:58px;border-top:1px solid rgba(255,255,255,.09);display:grid;grid-template-columns:repeat(4,1fr);padding:30px 0 44px}
+  .metric{text-align:center;padding:0 18px;border-left:1px solid rgba(255,255,255,.08)}
+  .metric:first-child{border-left:0}
+  .metric b{display:block;font-size:clamp(24px,2.8vw,34px);line-height:1.15;font-weight:800;letter-spacing:-.02em;color:#fff;font-variant-numeric:tabular-nums}
+  .metric span{display:block;margin-top:7px;font-size:12.5px;color:rgba(178,197,230,.72);letter-spacing:.03em}
+
+  /* ===== Section heads ===== */
+  .section{padding:108px 0}
+  .section-head{max-width:760px}
+  .kicker{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.16em;color:var(--blue);margin-bottom:14px}
+  .section-head h2{font-size:clamp(30px,3.6vw,44px);line-height:1.16;letter-spacing:-.03em;font-weight:800}
+  .section-head p{margin-top:16px;font-size:16.5px;line-height:1.8;color:var(--muted)}
+
+  /* ===== Tour ===== */
+  .tour{background:var(--bg)}
+  .tour-layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:26px;align-items:start;margin-top:46px}
+  .tour-tabs{display:flex;flex-direction:column;gap:8px;position:sticky;top:92px}
+  .tour-tab{position:relative;display:flex;gap:13px;width:100%;text-align:left;padding:18px 16px 18px 18px;border:1px solid transparent;border-radius:14px;background:transparent;cursor:pointer;transition:background .2s,border-color .2s,box-shadow .2s}
+  .tour-tab:hover{background:rgba(255,255,255,.66)}
+  .tour-tab.is-active{background:#fff;border-color:#d9e0f5;box-shadow:0 10px 30px rgba(15,23,42,.07)}
+  .tour-tab.is-active::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:3px;border-radius:0 3px 3px 0;background:linear-gradient(180deg,#5a67de,#3a45ae)}
+  .tour-tab .idx{font-size:11.5px;font-weight:700;color:var(--blue);letter-spacing:.06em;padding-top:3px;font-variant-numeric:tabular-nums;flex:none}
+  .tour-tab strong{display:block;font-size:16px;font-weight:700;letter-spacing:-.01em;line-height:1.4}
+  .tour-tab small{display:block;margin-top:4px;font-size:12.8px;line-height:1.6;color:var(--muted)}
+  .tour-stage-card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:14px;box-shadow:0 20px 60px rgba(15,23,42,.07)}
+  .tour-panel[hidden]{display:none}
+  .tour-stage{display:block;position:relative;width:100%;padding:12px;border:0;border-radius:14px;background:#0a1020;cursor:zoom-in;overflow:hidden;text-align:left}
+  .tour-stage::after{content:"";position:absolute;inset:0;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);pointer-events:none}
+  .stage-img{width:100%;height:auto;border-radius:9px;background:#f4f6fb;display:block}
+  .zoom-pill{position:absolute;right:22px;bottom:22px;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:999px;background:rgba(7,12,24,.74);border:1px solid rgba(255,255,255,.16);color:#fff;font-size:12px;letter-spacing:.02em;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:background .2s}
+  .tour-stage:hover .zoom-pill{background:rgba(63,74,181,.92)}
+  .zoom-pill svg{width:13px;height:13px}
+  .panel-meta{display:flex;justify-content:space-between;align-items:flex-start;gap:22px;padding:18px 8px 6px}
+  .panel-copy{min-width:0}
+  .panel-copy h3{font-size:19px;line-height:1.4;font-weight:700;letter-spacing:-.01em}
+  .panel-copy p{margin-top:7px;font-size:14px;line-height:1.75;color:var(--muted);max-width:660px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:none;max-width:280px}
+  .chips span{padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:#f8f9fd;font-size:11.5px;color:#526278;white-space:nowrap}
+
+  /* ===== Features ===== */
+  .features{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .features .section-head{display:flex;justify-content:space-between;align-items:flex-end;gap:32px;max-width:none}
+  .features .section-head > div{max-width:660px}
+  .stack-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+  .stack-chips span{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#f8f9fd;font-size:12px;color:#526278;white-space:nowrap}
+  .features-grid{margin-top:42px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+  .feature{border:1px solid var(--line);border-radius:16px;padding:24px 20px;background:linear-gradient(180deg,#fff,#fbfcff);transition:transform .22s,border-color .22s,box-shadow .22s}
+  .feature:hover{transform:translateY(-3px);border-color:#c9cff4;box-shadow:0 16px 36px rgba(15,23,42,.07)}
+  .feature-icon{width:40px;height:40px;border-radius:11px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;margin-bottom:16px}
+  .feature-icon svg{width:20px;height:20px}
+  .feature h3{font-size:16px;font-weight:700;letter-spacing:-.01em}
+  .feature p{margin-top:8px;font-size:13.5px;line-height:1.75;color:var(--muted)}
+
+  /* ===== Download ===== */
+  .start{position:relative;background:var(--dark);color:#f5f8ff;overflow:hidden}
+  .start::before{content:"";position:absolute;inset:0;background:radial-gradient(700px 380px at 18% 10%,rgba(80,100,255,.22),transparent 68%),radial-gradient(520px 320px at 90% 80%,rgba(255,138,61,.1),transparent 72%);pointer-events:none}
+  .start .wrap{position:relative}
+  .start .section-head{max-width:800px}
+  .start .kicker{color:#9aa6ff}
+  .start .section-head p{color:rgba(199,214,242,.76)}
+  .dl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:40px}
+  .dl-card{border:1px solid rgba(255,255,255,.13);border-radius:16px;padding:22px 22px 20px;background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.025));display:flex;flex-direction:column;gap:16px}
+  .dl-card-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .dl-card-head strong{font-size:18px;font-weight:700;color:#fff}
+  .dl-card-head span{font-size:12.5px;color:rgba(178,197,230,.72)}
+  .dl-btns{display:flex;gap:10px;flex-wrap:wrap}
+  .dl-btns .btn{flex:1 1 170px}
+  .dl-btns .sz{font-weight:500;font-size:11.5px;opacity:.72;margin-left:2px}
+  .dl-note{margin-top:16px;display:flex;gap:10px;align-items:flex-start;padding:14px 16px;border-radius:12px;border:1px solid rgba(255,190,110,.28);background:rgba(255,180,90,.08);font-size:13px;line-height:1.75;color:rgba(244,225,198,.9)}
+  .dl-note svg{width:16px;height:16px;flex:none;margin-top:4px;color:#ffc27d}
+  .dl-note strong{color:#ffd9a8;font-weight:600}
+  .dl-more{margin-top:14px;font-size:13px;color:rgba(178,197,230,.72);line-height:1.8}
+  .dl-more a{color:#aab6ff;text-decoration:underline;text-underline-offset:3px}
+  .dl-more a:hover{color:#fff}
+  .dl-more code{font-family:var(--mono);font-size:12.2px;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.08);color:#dbe7ff}
+  .start-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:24px;margin-top:30px;align-items:stretch}
+  .terminal{border:1px solid rgba(255,255,255,.13);border-radius:16px;background:#0a1122;overflow:hidden;box-shadow:0 26px 70px rgba(0,0,0,.42);display:flex;flex-direction:column}
+  .terminal-bar{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.025)}
+  .terminal-bar .browser-dots i{width:9px;height:9px}
+  .terminal-bar span{font-size:12px;color:rgba(191,207,236,.68);font-family:var(--mono)}
+  .copy-btn{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#dfe8fb;font-size:12px;cursor:pointer;transition:background .2s,border-color .2s}
+  .copy-btn:hover{background:rgba(255,255,255,.1)}
+  .copy-btn.is-copied{border-color:rgba(73,209,138,.5);background:rgba(73,209,138,.12);color:#9ff0c3}
+  .copy-btn svg{width:13px;height:13px}
+  .terminal pre{margin:0;padding:20px 20px 22px;overflow-x:auto;font-family:var(--mono);font-size:12.8px;line-height:1.95;color:#d9e4fa;tab-size:2}
+  .terminal code{font-family:inherit}
+  .c{color:#7185aa}.g{color:#8bd3a7}.b{color:#9aa6ff}
+  .start-side{border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:24px;background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.025));display:flex;flex-direction:column}
+  .start-side h3{font-size:17px;font-weight:700}
+  .check-list{list-style:none;padding:0;margin:18px 0 22px;display:flex;flex-direction:column;gap:12px}
+  .check-list li{display:flex;gap:10px;font-size:13.5px;line-height:1.7;color:rgba(210,223,246,.84)}
+  .check-list svg{width:17px;height:17px;flex:none;margin-top:3px;color:#66d99a}
+  .check-list code{font-family:var(--mono);font-size:12.2px;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.08);color:#dbe7ff}
+  .side-actions{margin-top:auto;display:flex;gap:10px;flex-wrap:wrap}
+  .trust-note{margin-top:26px;padding-top:18px;border-top:1px solid rgba(255,255,255,.09);font-size:12.5px;color:rgba(159,179,214,.72);display:flex;gap:8px;align-items:flex-start;line-height:1.7}
+  .trust-note svg{width:15px;height:15px;flex:none;margin-top:3px;color:#9aa6ff}
+
+  /* ===== License ===== */
+  .license{background:#fff;border-top:1px solid var(--line)}
+  .license-grid{margin-top:36px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  .license-card{border:1px solid var(--line);border-radius:16px;padding:22px;background:#fbfcff}
+  .license-card h3{font-size:15.5px;font-weight:700;margin-bottom:8px}
+  .license-card p{font-size:13.5px;line-height:1.8;color:var(--muted)}
+  .license-links{margin-top:22px;display:flex;flex-wrap:wrap;gap:10px 22px;font-size:13.5px}
+  .license-links a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+  .license-links a:hover{color:var(--ink)}
+
+  /* ===== Footer ===== */
+  .site-footer{background:#050812;color:rgba(190,205,232,.7);border-top:1px solid rgba(255,255,255,.07);padding:34px 0 30px}
+  .footer-top{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+  .footer-brand{display:flex;align-items:center;gap:10px;color:#eff4ff;font-size:14px;font-weight:600}
+  .footer-brand .brand-mark{width:28px;height:28px;border-radius:8px}
+  .footer-brand .brand-mark svg{width:16px;height:16px}
+  .footer-brand small{font-weight:400;color:rgba(170,189,223,.62);font-size:12px;margin-left:4px}
+  .footer-links{display:flex;gap:20px;flex-wrap:wrap;font-size:13px}
+  .footer-links a{transition:color .2s}
+  .footer-links a:hover{color:#fff}
+  .footer-base{margin-top:20px;padding-top:18px;border-top:1px solid rgba(255,255,255,.06);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px;color:rgba(143,162,196,.62);line-height:1.7}
+  .footer-icp{margin-top:14px;text-align:center;font-size:12px}
+  .footer-icp a{color:rgba(160,178,212,.72)}
+  .footer-icp a:hover{color:#fff}
+
+  /* ===== Lightbox ===== */
+  .lightbox{position:fixed;inset:0;z-index:120;background:rgba(4,8,17,.9);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:28px;opacity:0;transition:opacity .18s ease}
+  .lightbox.is-open{opacity:1}
+  .lightbox[hidden]{display:none}
+  .lb-inner{width:min(1280px,100%);max-height:100%;display:flex;flex-direction:column;gap:14px}
+  .lb-frame{border-radius:14px;overflow:hidden;background:#0a1020;border:1px solid rgba(255,255,255,.14);box-shadow:0 40px 120px rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center}
+  .lb-frame img{width:auto;height:auto;max-width:100%;max-height:calc(100vh - 190px);object-fit:contain}
+  .lb-meta{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;color:#fff}
+  .lb-meta h3{font-size:16px;font-weight:600}
+  .lb-meta p{margin-top:4px;font-size:13px;color:rgba(190,206,235,.78);line-height:1.65;max-width:820px}
+  .lb-tag{flex:none;font-size:11.5px;color:rgba(190,206,235,.72);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:5px 10px;white-space:nowrap}
+  .lb-close{position:absolute;top:18px;right:18px;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;display:grid;place-items:center;cursor:pointer;transition:background .2s;z-index:2}
+  .lb-close:hover{background:rgba(255,255,255,.18)}
+  .lb-close svg{width:20px;height:20px}
+  body.lb-open{overflow:hidden}
+
+  /* ===== Responsive ===== */
+  @media (max-width:1080px){
+    .features-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .tour-layout{grid-template-columns:1fr}
+    .tour-tabs{position:static;flex-direction:row;overflow-x:auto;gap:8px;padding-bottom:4px;scrollbar-width:none;scroll-snap-type:x proximity}
+    .tour-tabs::-webkit-scrollbar{display:none}
+    .tour-tab{flex:0 0 240px;background:rgba(255,255,255,.55);border-color:var(--line);scroll-snap-align:start}
+    .tour-tab.is-active::before{display:none}
+    .license-grid{grid-template-columns:1fr}
+  }
+  @media (max-width:860px){
+    .section{padding:82px 0}
+    .hero{padding-top:124px}
+    .hero-metrics{grid-template-columns:repeat(2,1fr);gap:26px 0}
+    .metric:nth-child(3){border-left:0}
+    .features .section-head{flex-direction:column;align-items:flex-start}
+    .stack-chips{justify-content:flex-start}
+    .start-grid{grid-template-columns:1fr}
+    .dl-grid{grid-template-columns:1fr}
+    .panel-meta{flex-direction:column;gap:14px}
+    .chips{justify-content:flex-start;max-width:none}
+    .browser-tag{display:none}
+  }
+  @media (max-width:760px){
+    .wrap{width:min(calc(100% - 32px),var(--wrap))}
+    .section-head h2{font-size:27px}
+    .menu-btn{display:inline-flex}
+    .site-nav{position:fixed;left:16px;right:16px;top:76px;flex-direction:column;align-items:stretch;gap:4px;padding:10px;border-radius:14px;background:rgba(9,15,30,.97);border:1px solid rgba(255,255,255,.12);box-shadow:0 24px 60px rgba(0,0,0,.5);display:none}
+    .site-nav.is-open{display:flex}
+    .site-nav a{padding:12px 14px;border-radius:9px;font-size:15px}
+    .site-nav a:hover{background:rgba(255,255,255,.07)}
+    .header-actions .btn-ghost{padding:8px 11px}
+    .header-actions .btn-ghost .btn-label-long{display:none}
+    .hero-open .shot-hint{display:none}
+    .lb-meta{flex-direction:column;gap:8px}
+    .lb-tag{display:none}
+  }
+  @media (max-width:520px){
+    .hero h1{font-size:30px}
+    .brand-text small{display:none}
+    .hero-cta .btn{width:100%}
+    .dl-btns .btn{flex-basis:100%}
+    .footer-base{flex-direction:column}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+
+<header class="site-header" id="header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top" aria-label="智能家居 AI 工作台首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.8" opacity=".55"/></svg>
+      </span>
+      <span class="brand-text"><strong>智能家居 AI 工作台</strong><small>开源 · 方案与交付</small></span>
+    </a>
+    <nav class="site-nav" id="siteNav" aria-label="主导航">
+      <a href="#tour">界面预览</a>
+      <a href="#features">功能全景</a>
+      <a href="#start">免费下载</a>
+      <a href="#license">开源许可</a>
+      <a href="https://github.com/symi-daguo/smarthome-ai-workspace" target="_blank" rel="noopener">GitHub 仓库</a>
+    </nav>
+    <div class="header-actions">
+      <a class="btn btn-ghost btn-sm" href="https://github.com/symi-daguo/smarthome-ai-workspace" target="_blank" rel="noopener" aria-label="在 GitHub 查看源码">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.3 11.3 0 0 0-3.57 22.02c.56.1.77-.24.77-.54v-2.1c-3.13.68-3.79-1.33-3.79-1.33-.51-1.3-1.25-1.65-1.25-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.73 1.16 1.73 1.16 1 1.72 2.64 1.28 3.29.98.1-.78.4-1.28.72-1.58-2.5-.28-5.13-1.25-5.13-5.57 0-1.23.44-2.23 1.16-3.02-.12-.28-.5-1.43.11-2.98 0 0 .95-.3 3.1 1.15a10.8 10.8 0 0 1 5.64 0c2.15-1.46 3.1-1.15 3.1-1.15.61 1.55.23 2.7.11 2.98.72.79 1.16 1.79 1.16 3.02 0 4.33-2.64 5.29-5.15 5.57.41.35.77 1.05.77 2.12v3.14c0 .3.2.65.78.54A11.3 11.3 0 0 0 12 .7Z"/></svg>
+        <span class="btn-label-long">GitHub 开源</span>
+      </a>
+      <button class="menu-btn" id="menuBtn" type="button" aria-controls="siteNav" aria-expanded="false" aria-label="打开导航">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <!-- ===== Hero ===== -->
+  <section class="hero" id="top">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="dot" aria-hidden="true"></span>开源 · AGPL-3.0-only · v1.7.24</div>
+        <h1>把客户需求<br><span class="grad">做成能交付的方案与报价</span></h1>
+        <p class="hero-sub">智能家居 AI 工作台把门店的接单、八段交付旅程、方案与报价、交付出口接成一条：各环节引用同一份客户需求与产品库，方案还能在演示文稿里继续改。</p>
+        <p class="hero-note">桌面版安装使用，或用 Docker 跑在自己的服务器上；模型用你自己的账号，数据存在你自己的机器上。</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#tour">查看界面预览
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+          </a>
+          <a class="btn btn-secondary" href="#start">免费下载 v1.7.24
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+          </a>
+        </div>
+      </div>
+
+      <figure class="hero-shot">
+        <div class="browser">
+          <div class="browser-bar">
+            <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="browser-url">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+              经营看板 · 门店全局
+            </span>
+            <span class="browser-tag">界面示意 · 中性演示数据</span>
+          </div>
+          <button class="hero-open" type="button" data-lightbox data-title="经营看板 · 门店全局" data-desc="六张 KPI、客户地图、八段交付进度、近 7 / 30 天趋势、待办与最近动态。示意图按实际界面结构绘制，使用中性演示数据。">
+            <img src="assets/dashboard.svg" width="1440" height="900" alt="经营看板界面示意：六张 KPI 卡片、客户地图、八段交付进度、近七天趋势与待办列表" fetchpriority="high">
+            <span class="shot-hint">点击放大
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2M11 8v6M8 11h6"/></svg>
+            </span>
+          </button>
+        </div>
+        <figcaption>经营看板 · 界面示意（中性演示数据，不含真实客户信息）</figcaption>
+      </figure>
+
+      <div class="hero-metrics" aria-label="项目数据">
+        <div class="metric"><b>8 段</b><span>客户交付旅程</span></div>
+        <div class="metric"><b>236 条</b><span>Agent 可调用操作（21 组）</span></div>
+        <div class="metric"><b>34 个</b><span>页面组件</span></div>
+        <div class="metric"><b>AGPL-3.0-only</b><span>开源许可证</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== UI Tour ===== -->
+  <section class="section tour" id="tour">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">PREVIEW · 界面预览</span>
+        <h2>先看界面，再决定要不要装</h2>
+        <p>以下示意图按产品的实际页面结构与文案绘制，使用中性演示数据，不含真实客户信息、密钥或生产数据。点击图片可放大查看。</p>
+      </div>
+
+      <div class="tour-layout">
+        <div class="tour-tabs" role="tablist" aria-label="界面场景">
+          <button class="tour-tab is-active" id="tab-dashboard" type="button" role="tab" aria-selected="true" aria-controls="panel-dashboard" tabindex="0">
+            <span class="idx">01</span>
+            <span><strong>经营看板</strong><small>六张 KPI、客户地图、八段交付进度、趋势与待办一屏总览</small></span>
+          </button>
+          <button class="tour-tab" id="tab-order" type="button" role="tab" aria-selected="false" aria-controls="panel-order" tabindex="-1">
+            <span class="idx">02</span>
+            <span><strong>开始接单</strong><small>客户档案、需求要点、八段交付旅程进度与 AI 跟进建议</small></span>
+          </button>
+          <button class="tour-tab" id="tab-plan" type="button" role="tab" aria-selected="false" aria-controls="panel-plan" tabindex="-1">
+            <span class="idx">03</span>
+            <span><strong>方案与报价</strong><small>九页方案页序、逐页预览，设备清单与报价由点位和产品库推导</small></span>
+          </button>
+          <button class="tour-tab" id="tab-delivery" type="button" role="tab" aria-selected="false" aria-controls="panel-delivery" tabindex="-1">
+            <span class="idx">04</span>
+            <span><strong>交付出口</strong><small>PPTX / PDF / 客户分享页 / 离线 HTML 与按页讲解音频</small></span>
+          </button>
+        </div>
+
+        <div class="tour-stage-card">
+          <section class="tour-panel" id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard">
+            <button class="tour-stage" type="button" data-lightbox data-title="经营看板 · 门店全局" data-desc="六张 KPI、客户地图、八段交付进度、近 7 / 30 天趋势、待办与最近动态。示意图按实际界面结构绘制，使用中性演示数据。">
+              <img class="stage-img" src="assets/dashboard.svg" width="1440" height="900" alt="经营看板界面示意：六张 KPI 卡片、客户地图、八段交付进度、近七天趋势与待办列表" loading="lazy" decoding="async">
+              <span class="zoom-pill">放大查看
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2M11 8v6M8 11h6"/></svg>
+              </span>
+            </button>
+            <div class="panel-meta">
+              <div class="panel-copy">
+                <h3 class="shot-title">经营看板 · 门店全局</h3>
+                <p class="shot-desc">打开系统先看全局：今日待办、在跟客户、待报价、本月签约、交付中与本月客资六张 KPI；主视觉是客户地图（无 WebGL2 的浏览器自动降级为 2D），下方是八段交付进度、近 7 / 30 天趋势、待办与最近动态。</p>
+              </div>
+              <div class="chips"><span>六张 KPI</span><span>客户地图</span><span>8 段进度</span><span>7 / 30 天趋势</span></div>
+            </div>
+          </section>
+
+          <section class="tour-panel" id="panel-order" role="tabpanel" aria-labelledby="tab-order" hidden>
+            <button class="tour-stage" type="button" data-lightbox data-title="开始接单 · 客户档案与交付进度" data-desc="左侧客户列表，右侧客户档案：面积 / 户型 / 预算 / 小区、八段交付旅程进度条、AI 跟进建议与方案草稿入口。示意图使用中性演示数据。">
+              <img class="stage-img" src="assets/order.svg" width="1440" height="900" alt="开始接单界面示意：客户列表、客户档案、八段交付旅程进度条、AI 跟进建议与方案草稿" loading="lazy" decoding="async">
+              <span class="zoom-pill">放大查看
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2M11 8v6M8 11h6"/></svg>
+              </span>
+            </button>
+            <div class="panel-meta">
+              <div class="panel-copy">
+                <h3 class="shot-title">开始接单 · 客户档案与交付进度</h3>
+                <p class="shot-desc">客户原话经 AI 解析成结构化需求；八段交付旅程（接单 → 邀约 → 到店 → 方案 → 成交 → 工程 → 验收 → 售后）只允许相邻推进并自动留痕；AI 跟进建议落库，刷新页面后仍在；需求单可一键生成未发布的方案草稿，由人工继续完善。</p>
+              </div>
+              <div class="chips"><span>AI 解析需求</span><span>八段旅程</span><span>跟进建议落库</span><span>方案草稿</span></div>
+            </div>
+          </section>
+
+          <section class="tour-panel" id="panel-plan" role="tabpanel" aria-labelledby="tab-plan" hidden>
+            <button class="tour-stage" type="button" data-lightbox data-title="方案与报价 · 九页页序" data-desc="左侧九页方案页序与逐页校对状态，中间是第 8 页「设备清单与报价」，右侧是报价汇总与交付出口状态。示意图使用中性演示数据。">
+              <img class="stage-img" src="assets/plan.svg" width="1440" height="900" alt="方案与报价界面示意：九页方案页序、设备清单与报价页、报价汇总与交付出口" loading="lazy" decoding="async">
+              <span class="zoom-pill">放大查看
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2M11 8v6M8 11h6"/></svg>
+              </span>
+            </button>
+            <div class="panel-meta">
+              <div class="panel-copy">
+                <h3 class="shot-title">方案与报价 · 九页页序</h3>
+                <p class="shot-desc">九页方案骨架、十套风格预设；设备清单与报价按点位聚合，单价取产品库参考零售价，数量与点位图一一对应；页内改文案版本 +1，已校对标记自动失效。报价单在人工确认前保持「未冻结」。</p>
+              </div>
+              <div class="chips"><span>九页方案</span><span>十套风格</span><span>点位对账</span><span>逐页校对</span></div>
+            </div>
+          </section>
+
+          <section class="tour-panel" id="panel-delivery" role="tabpanel" aria-labelledby="tab-delivery" hidden>
+            <button class="tour-stage" type="button" data-lightbox data-title="交付出口 · 四个出口与讲解音频" data-desc="同一份方案输出 PPTX、PDF、客户分享页、离线 HTML 与按页讲解音频；草稿方案未发布前客户分享链接一律 404。示意图使用中性演示数据。">
+              <img class="stage-img" src="assets/delivery.svg" width="1440" height="900" alt="交付出口界面示意：PPTX、PDF、客户分享页、离线 HTML 与按页讲解音频" loading="lazy" decoding="async">
+              <span class="zoom-pill">放大查看
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2M11 8v6M8 11h6"/></svg>
+              </span>
+            </button>
+            <div class="panel-meta">
+              <div class="panel-copy">
+                <h3 class="shot-title">交付出口 · 四个出口与讲解音频</h3>
+                <p class="shot-desc">同一份方案可导出 PPTX（可编辑）、PDF（打印 / 发送）、客户分享页（手机浏览器可看）与离线 HTML（单文件、零外链）；讲解音频按页讲稿合成（需配置 TTS，TTS 不可用时只影响音频，不阻塞方案与报价）。草稿未发布前，客户分享链接一律 404。</p>
+              </div>
+              <div class="chips"><span>PPTX / PDF</span><span>分享页</span><span>离线 HTML</span><span>讲解音频</span></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Features ===== -->
+  <section class="section features" id="features">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <span class="kicker">MODULES · 功能全景</span>
+          <h2>门店的活接成一条线，各环节引用同一份数据</h2>
+          <p>从接单、需求、方案、报价到交付，客户需求与产品库只有一份来源；生成类动作由 HTTP API 提供，Agent 可以直接调用。</p>
+        </div>
+        <div class="stack-chips" aria-label="技术栈">
+          <span>NestJS 12</span><span>React 19</span><span>Ant Design 6</span><span>Vite 8</span><span>Prisma 7</span><span>PostgreSQL 18</span><span>Electron</span><span>MapLibre GL</span>
+        </div>
+      </div>
+
+      <div class="features-grid">
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19"/><circle cx="10" cy="8" r="3.2"/><path d="M20 19v-1.4a3.2 3.2 0 0 0-2.4-3.1"/></svg></div>
+          <h3>接单与客户档案</h3>
+          <p>客户档案、房屋与项目目录；客户原话经 AI 解析成结构化需求；跟进记录与 AI 跟进建议落库，刷新页面后仍在。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h6M14 6h6M4 12h10M18 12h2M4 18h3M11 18h9"/><circle cx="12" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></div>
+          <h3>八段交付旅程</h3>
+          <p>接单 → 邀约 → 到店 → 方案 → 成交 → 工程 → 验收 → 售后；只允许相邻推进，跨段会被拒绝；每次推进记录操作人、时间与备注。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 10v10"/></svg></div>
+          <h3>方案生成</h3>
+          <p>九页方案骨架与十套风格预设；户型与设备点位页、设备清单与报价页由已上传素材、点位与产品库推导。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5"/><path d="M6 3h8l5 5v13H6z"/><path d="M9 13h6M9 17h6"/></svg></div>
+          <h3>报价与交付出口</h3>
+          <p>报价单、PPTX、PDF、客户分享页、离线 HTML 逐页对齐；按页讲稿可合成讲解音频（需配置 TTS）。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg></div>
+          <h3>经营看板与客户地图</h3>
+          <p>六张 KPI、客户地图（无 WebGL2 自动降级 2D）、八段交付进度、近 7 / 30 天趋势、待办与最近动态。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 4.5-4 3.5 3 3-2.5L20 17"/></svg></div>
+          <h3>产品库与 AI 创作</h3>
+          <p>产品分类、系列、规格、套餐与调价，CSV / JSON 导入导出；AI 生图、生视频与平面图、灯光、WiFi 热力图等工具。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></div>
+          <h3>Agent 协作</h3>
+          <p>21 组 236 条操作，机器 API Key 走 RBAC 权限；全量审计与操作前快照；内容提取、接单与方案草稿都支持幂等入站。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
+          <h3>自部署与数据自主</h3>
+          <p>桌面版内嵌 PostgreSQL 与本地 API；服务器可用 Docker 自部署；升级回滚脚本、备份恢复齐全；模型 Key 用你自己的账号。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Download ===== -->
+  <section class="section start" id="start">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">DOWNLOAD · 免费下载</span>
+        <h2>免费给伙伴们用，下载即用、源码可改</h2>
+        <p>当前版本 v1.7.24（2026-12-28）。安装包由 GitHub Releases 发布并附 <code>SHA256SUMS.txt</code>；源码公开（AGPL-3.0-only），可自部署、可二次开发。</p>
+      </div>
+
+      <div class="dl-grid">
+        <article class="dl-card">
+          <div class="dl-card-head"><strong>macOS</strong><span>Apple Silicon（arm64）· 未签名构建</span></div>
+          <div class="dl-btns">
+            <a class="btn btn-primary" href="https://github.com/symi-daguo/smarthome-ai-workspace/releases/download/v1.7.24/smarthome-ai-workspace-1.7.24-arm64-unsigned.dmg" target="_blank" rel="noopener">下载 DMG 安装镜像<span class="sz">213 MB</span></a>
+            <a class="btn btn-secondary" href="https://github.com/symi-daguo/smarthome-ai-workspace/releases/download/v1.7.24/smarthome-ai-workspace-1.7.24-arm64-mac-unsigned.zip" target="_blank" rel="noopener">下载 ZIP 压缩包<span class="sz">214 MB</span></a>
+          </div>
+        </article>
+        <article class="dl-card">
+          <div class="dl-card-head"><strong>Windows</strong><span>64 位（x64）· 未签名构建</span></div>
+          <div class="dl-btns">
+            <a class="btn btn-primary" href="https://github.com/symi-daguo/smarthome-ai-workspace/releases/download/v1.7.24/smarthome-ai-workspace-1.7.24-x64-unsigned.exe" target="_blank" rel="noopener">下载 EXE 安装包<span class="sz">249 MB</span></a>
+            <a class="btn btn-secondary" href="https://github.com/symi-daguo/smarthome-ai-workspace/releases/download/v1.7.24/smarthome-ai-workspace-1.7.24-x64-unsigned.zip" target="_blank" rel="noopener">下载 ZIP 压缩包<span class="sz">321 MB</span></a>
+          </div>
+        </article>
+      </div>
+
+      <p class="dl-more">
+        <a href="https://github.com/symi-daguo/smarthome-ai-workspace/releases/download/v1.7.24/SHA256SUMS.txt" target="_blank" rel="noopener">下载 SHA256SUMS.txt 校验清单</a>
+        （与安装包放同一目录后执行 <code>shasum -a 256 -c SHA256SUMS.txt</code>）；历史版本见 <a href="https://github.com/symi-daguo/smarthome-ai-workspace/releases" target="_blank" rel="noopener">Releases 页面</a>。
+      </p>
+
+      <div class="dl-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6.5v5.2c0 4.3 3.2 7.5 8 8.8 4.8-1.3 8-4.5 8-8.8V6.5L12 3Z"/><path d="M12 9v4M12 16.5v.2"/></svg>
+        <div><strong>当前为 unsigned（未签名、未公证）构建：</strong>macOS 首次打开会被 Gatekeeper 拦截——右键安装包选「打开」，或在「系统设置 → 隐私与安全性」里允许；Windows 首次运行有 SmartScreen 提示——点「更多信息 → 仍要运行」。功能不受影响。</div>
+      </div>
+
+      <div class="start-grid">
+        <div class="terminal">
+          <div class="terminal-bar">
+            <span class="browser-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>Docker 自部署 · terminal</span>
+            <button class="copy-btn" id="copyBtn" type="button" aria-label="复制部署命令">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+              <span>复制命令</span>
+            </button>
+          </div>
+          <pre><code id="startCmd"><span class="c"># 1. 获取源码（公开仓库）</span>
+<span class="b">git clone</span> https://github.com/symi-daguo/smarthome-ai-workspace.git
+<span class="b">cd</span> smarthome-ai-workspace
+
+<span class="c"># 2. 复制环境变量，至少改下面几项：</span>
+<span class="c">#    JWT_SECRET / POSTGRES_PASSWORD / 管理员账号密码 / 模型 Key</span>
+<span class="b">cp</span> .env.example .env
+
+<span class="c"># 3. 启动（容器启动时自动跑迁移与种子）</span>
+<span class="g">docker compose up -d --build</span>
+
+<span class="c"># 打开 http://&lt;你的域名&gt;:5173 · 数据库与 API 端口只绑回环地址</span></code></pre>
+        </div>
+
+        <aside class="start-side">
+          <h3>装好之后</h3>
+          <ul class="check-list">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-5"/></svg><span>首次登录：默认账号 <code>13800000000</code> / <code>Admin@123456</code>（登录后请修改密码）</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-5"/></svg><span>填模型：「系统管理 → 模型配置」填自己的模型接口并点「连通性测试」</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-5"/></svg><span>数据在本机：macOS <code>~/Library/Application Support/智能家居AI工作台/</code>；Windows <code>%APPDATA%\智能家居AI工作台\</code></span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-5"/></svg><span>换机迁移：「个人中心 → 令牌与备份」导出全库 JSON</span></li>
+          </ul>
+          <div class="side-actions">
+            <a class="btn btn-primary" href="https://github.com/symi-daguo/smarthome-ai-workspace" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.3 11.3 0 0 0-3.57 22.02c.56.1.77-.24.77-.54v-2.1c-3.13.68-3.79-1.33-3.79-1.33-.51-1.3-1.25-1.65-1.25-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.73 1.16 1.73 1.16 1 1.72 2.64 1.28 3.29.98.1-.78.4-1.28.72-1.58-2.5-.28-5.13-1.25-5.13-5.57 0-1.23.44-2.23 1.16-3.02-.12-.28-.5-1.43.11-2.98 0 0 .95-.3 3.1 1.15a10.8 10.8 0 0 1 5.64 0c2.15-1.46 3.1-1.15 3.1-1.15.61 1.55.23 2.7.11 2.98.72.79 1.16 1.79 1.16 3.02 0 4.33-2.64 5.29-5.15 5.57.41.35.77 1.05.77 2.12v3.14c0 .3.2.65.78.54A11.3 11.3 0 0 0 12 .7Z"/></svg>
+              前往 GitHub 仓库
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/symi-daguo/smarthome-ai-workspace/blob/main/README.md" target="_blank" rel="noopener">README 部署说明</a>
+          </div>
+        </aside>
+      </div>
+
+      <p class="trust-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 7v5c0 4.4 3.2 7.8 8 9 4.8-1.2 8-4.6 8-9V7l-8-4Z"/><path d="M9 12l2 2 4-4"/></svg>
+        <span>本页示意图按实际界面结构绘制，使用中性演示数据与占位信息，不含真实客户信息、密钥或生产数据。开源许可证为 AGPL-3.0-only。</span>
+      </p>
+    </div>
+  </section>
+
+  <!-- ===== License ===== -->
+  <section class="section license" id="license">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">LICENSE · 开源许可</span>
+        <h2>AGPL-3.0-only：免费使用，商用同样免费</h2>
+        <p>自由软件许可：个人、门店、企业都可免费使用、修改、分发；只有把修改后的版本对外提供网络服务或闭源分发时，才有对应的开源义务。</p>
+      </div>
+      <div class="license-grid">
+        <article class="license-card">
+          <h3>免费使用与商用</h3>
+          <p>个人、门店、企业均可免费使用、修改、分发本软件，包括在自己的门店部署或为客户交付项目，无需事先授权、无充值或会员。</p>
+        </article>
+        <article class="license-card">
+          <h3>二次开发须同样开源</h3>
+          <p>修改后若对外提供网络服务，须按 AGPL-3.0 向使用者提供修改后的完整源码；只有闭源分发才需另行取得商业许可。</p>
+        </article>
+        <article class="license-card">
+          <h3>按现状提供</h3>
+          <p>不提供明示或默示担保；界面与资产为自研，不含第三方 logo 或商标；第三方依赖各自适用其许可，详见依赖清单。</p>
+        </article>
+      </div>
+      <div class="license-links">
+        <a href="https://github.com/symi-daguo/smarthome-ai-workspace/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE 许可全文</a>
+        <a href="https://github.com/symi-daguo/smarthome-ai-workspace/blob/main/NOTICE.md" target="_blank" rel="noopener">NOTICE 许可说明</a>
+        <a href="https://github.com/symi-daguo/smarthome-ai-workspace/blob/main/COMPLIANCE.md" target="_blank" rel="noopener">COMPLIANCE 合规自查</a>
+        <a href="https://github.com/symi-daguo/smarthome-ai-workspace/blob/main/.github/SECURITY.md" target="_blank" rel="noopener">SECURITY 安全说明</a>
+        <a href="https://github.com/symi-daguo/smarthome-ai-workspace/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG 更新日志</a>
+        <a href="https://github.com/symi-daguo/smarthome-ai-workspace/issues" target="_blank" rel="noopener">问题反馈</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.8" opacity=".55"/></svg></span>
+        <span>智能家居 AI 工作台 <small>开源 · AGPL-3.0-only</small></span>
+      </div>
+      <nav class="footer-links" aria-label="页脚链接">
+        <a href="https://github.com/symi-daguo/smarthome-ai-workspace" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a href="https://github.com/symi-daguo/smarthome-ai-workspace/releases" target="_blank" rel="noopener">版本下载</a>
+        <a href="https://github.com/symi-daguo/smarthome-ai-workspace/issues" target="_blank" rel="noopener">问题反馈</a>
+        <a href="https://github.com/symi-daguo/smarthome-ai-workspace/blob/main/README.md" target="_blank" rel="noopener">README</a>
+        <a href="#top">返回顶部</a>
+      </nav>
+    </div>
+    <div class="footer-base">
+      <span>© 2026 智能家居 AI 工作台 contributors · AGPL-3.0-only · 页面示意图使用中性演示数据</span>
+    </div>
+    <div class="footer-icp"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">苏ICP备2023018707号-5A</a></div>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lbTitle" hidden>
+  <button class="lb-close" id="lbClose" type="button" aria-label="关闭预览">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+  </button>
+  <div class="lb-inner">
+    <div class="lb-frame"><img id="lbImg" src="assets/dashboard.svg" alt="界面示意图"></div>
+    <div class="lb-meta">
+      <div><h3 id="lbTitle">界面预览</h3><p id="lbDesc"></p></div>
+      <span class="lb-tag">界面示意 · 中性演示数据</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  /* ===== 顶栏状态 ===== */
+  var header = document.getElementById('header');
+  function onScroll() {
+    if (header) header.classList.toggle('is-scrolled', window.scrollY > 12);
+  }
+  onScroll();
+  window.addEventListener('scroll', onScroll, { passive: true });
+
+  /* ===== 移动端导航 ===== */
+  var menuBtn = document.getElementById('menuBtn');
+  var siteNav = document.getElementById('siteNav');
+  function setMenu(open) {
+    if (!siteNav || !menuBtn) return;
+    siteNav.classList.toggle('is-open', open);
+    menuBtn.setAttribute('aria-expanded', String(open));
+    menuBtn.setAttribute('aria-label', open ? '关闭导航' : '打开导航');
+  }
+  if (menuBtn && siteNav) {
+    menuBtn.addEventListener('click', function () {
+      setMenu(!siteNav.classList.contains('is-open'));
+    });
+    siteNav.querySelectorAll('a').forEach(function (a) {
+      a.addEventListener('click', function () { setMenu(false); });
+    });
+  }
+
+  /* ===== 章节 Tabs ===== */
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.tour-tab'));
+  var panels = Array.prototype.slice.call(document.querySelectorAll('.tour-panel'));
+  function activateTab(tab) {
+    tabs.forEach(function (t) {
+      var active = t === tab;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', String(active));
+      t.setAttribute('tabindex', active ? '0' : '-1');
+    });
+    var id = tab.getAttribute('aria-controls');
+    panels.forEach(function (p) {
+      var active = p.id === id;
+      p.hidden = !active;
+      p.classList.toggle('is-active', active);
+    });
+  }
+  tabs.forEach(function (tab, i) {
+    tab.addEventListener('click', function () { activateTab(tab); });
+    tab.addEventListener('keydown', function (e) {
+      var next = null;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+      if (e.key === 'Home') next = tabs[0];
+      if (e.key === 'End') next = tabs[tabs.length - 1];
+      if (next) {
+        e.preventDefault();
+        next.focus();
+        activateTab(next);
+      }
+    });
+  });
+
+  /* ===== Lightbox ===== */
+  var lightbox = document.getElementById('lightbox');
+  var lbImg = document.getElementById('lbImg');
+  var lbTitle = document.getElementById('lbTitle');
+  var lbDesc = document.getElementById('lbDesc');
+  var lbClose = document.getElementById('lbClose');
+  var lastFocus = null;
+  var closeTimer = null;
+
+  function openLightbox(trigger) {
+    if (!lightbox) return;
+    var img = trigger.querySelector('img');
+    lastFocus = document.activeElement;
+    if (closeTimer) { window.clearTimeout(closeTimer); closeTimer = null; }
+    lbImg.src = img ? img.getAttribute('src') : 'assets/dashboard.svg';
+    lbImg.alt = img ? (img.getAttribute('alt') || '界面示意图') : '界面示意图';
+    lbTitle.textContent = trigger.getAttribute('data-title') || '界面预览';
+    lbDesc.textContent = trigger.getAttribute('data-desc') || '';
+    lightbox.hidden = false;
+    document.body.classList.add('lb-open');
+    window.requestAnimationFrame(function () { lightbox.classList.add('is-open'); });
+    if (lbClose) lbClose.focus();
+  }
+  function closeLightbox() {
+    if (!lightbox || lightbox.hidden) return;
+    lightbox.classList.remove('is-open');
+    document.body.classList.remove('lb-open');
+    closeTimer = window.setTimeout(function () {
+      lightbox.hidden = true;
+      if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+    }, 180);
+  }
+  document.querySelectorAll('[data-lightbox]').forEach(function (btn) {
+    btn.addEventListener('click', function () { openLightbox(btn); });
+  });
+  if (lbClose) lbClose.addEventListener('click', closeLightbox);
+  if (lightbox) {
+    lightbox.addEventListener('click', function (e) {
+      if (e.target === lightbox) closeLightbox();
+    });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      if (lightbox && !lightbox.hidden) closeLightbox();
+      else setMenu(false);
+      return;
+    }
+    if (e.key === 'Tab' && lightbox && !lightbox.hidden) {
+      e.preventDefault();
+      if (lbClose) lbClose.focus();
+    }
+  });
+
+  /* ===== 复制部署命令 ===== */
+  var copyBtn = document.getElementById('copyBtn');
+  var startCmd = document.getElementById('startCmd');
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  if (copyBtn && startCmd) {
+    copyBtn.addEventListener('click', function () {
+      var text = startCmd.textContent || '';
+      function done(ok) {
+        var label = copyBtn.querySelector('span');
+        if (!label) return;
+        label.textContent = ok ? '已复制' : '复制失败';
+        copyBtn.classList.toggle('is-copied', ok);
+        window.setTimeout(function () {
+          label.textContent = '复制命令';
+          copyBtn.classList.remove('is-copied');
+        }, 2000);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallbackCopy(text)); });
+      } else {
+        done(fallbackCopy(text));
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>

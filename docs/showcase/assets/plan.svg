@@ -1,0 +1,233 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" width="1440" height="900" role="img" aria-label="方案与报价界面示意：九页方案页序、设备清单与报价页、报价汇总">
+<title>方案与报价界面示意</title>
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="#F6F6F7"/>
+<rect x="0" y="0" width="196" height="900" rx="0" fill="#FFFFFF"/>
+<line x1="196" y1="0" x2="196" y2="900" stroke="#E4E5EA" stroke-width="1"/>
+<rect x="16" y="16" width="30" height="30" rx="8" fill="#3F4AB5"/>
+<rect x="23" y="23" width="6" height="6" rx="1.5" fill="#FFFFFF"/>
+<rect x="31" y="23" width="6" height="6" rx="1.5" fill="#FFFFFF"/>
+<rect x="23" y="31" width="6" height="6" rx="1.5" fill="#FFFFFF"/>
+<rect x="31" y="31" width="6" height="6" rx="1.5" fill="#FFFFFF" fill-opacity="0.55"/>
+<text x="54" y="30" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#121214" text-anchor="start" font-weight="700">智能家居</text>
+<text x="54" y="45" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11" fill="#8B909B" text-anchor="start" font-weight="400">AI 工作台</text>
+<text x="24" y="80" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#121214" text-anchor="start" font-weight="400">经营看板</text>
+<text x="24" y="120" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#121214" text-anchor="start" font-weight="400">开始接单</text>
+<text x="24" y="160" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#121214" text-anchor="start" font-weight="400">客户档案</text>
+<text x="24" y="200" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#121214" text-anchor="start" font-weight="400">产品库</text>
+<text x="24" y="240" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#121214" text-anchor="start" font-weight="400">报价单</text>
+<text x="24" y="280" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#121214" text-anchor="start" font-weight="400">方案</text>
+<text x="24" y="320" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#121214" text-anchor="start" font-weight="400">项目</text>
+<text x="24" y="360" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#5B606B" text-anchor="start" font-weight="400">智能百宝箱</text>
+<text x="24" y="400" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#5B606B" text-anchor="start" font-weight="400">内容提取</text>
+<text x="24" y="440" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#5B606B" text-anchor="start" font-weight="400">知识库</text>
+<text x="24" y="480" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#5B606B" text-anchor="start" font-weight="400">Agent</text>
+<text x="24" y="520" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#5B606B" text-anchor="start" font-weight="400">任务</text>
+<line x1="16" y1="560" x2="180" y2="560" stroke="#EFEFF2" stroke-width="1"/>
+<text x="24" y="584" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13" fill="#8B909B" text-anchor="start" font-weight="400">团队</text>
+<text x="24" y="616" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13" fill="#8B909B" text-anchor="start" font-weight="400">审计</text>
+<text x="24" y="648" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13" fill="#8B909B" text-anchor="start" font-weight="400">模型配置</text>
+<circle cx="28" cy="864" r="13" fill="#D9DBE2"/>
+<text x="48" y="868" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="start" font-weight="400">管理员</text>
+<rect x="196" y="0" width="1244" height="56" rx="0" fill="#FFFFFF"/>
+<line x1="196" y1="56" x2="1440" y2="56" stroke="#E4E5EA" stroke-width="1"/>
+<text x="220" y="34" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="17" fill="#121214" text-anchor="start" font-weight="700">方案 · 示例客户的全屋智能方案</text>
+<text x="506" y="34" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#8B909B" text-anchor="start" font-weight="400">第 8 / 9 页 · 设备清单与报价</text>
+<rect x="220" y="76" width="268" height="744" rx="12" fill="#FFFFFF" stroke="#E4E5EA" stroke-width="1"/>
+<text x="238" y="106" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="14" fill="#121214" text-anchor="start" font-weight="700">方案页序</text>
+<text x="306" y="106" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5" fill="#8B909B" text-anchor="start" font-weight="400">9 页</text>
+<rect x="240" y="138" width="26" height="26" rx="6" fill="#F1F2F5" stroke="#E4E5EA" stroke-width="1"/>
+<text x="253" y="156" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#8B909B" text-anchor="middle" font-weight="700">1</text>
+<text x="276" y="157" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="start" font-weight="400">封面页</text>
+<rect x="446" y="141" width="39.93" height="20" rx="10.0" fill="#E8F5EE"/>
+<text x="465.965" y="154.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#12894B" text-anchor="middle" font-weight="500">已校对</text>
+<rect x="240" y="200" width="26" height="26" rx="6" fill="#F1F2F5" stroke="#E4E5EA" stroke-width="1"/>
+<text x="253" y="218" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#8B909B" text-anchor="middle" font-weight="700">2</text>
+<text x="276" y="219" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="start" font-weight="400">家庭需求洞察</text>
+<rect x="446" y="203" width="39.93" height="20" rx="10.0" fill="#E8F5EE"/>
+<text x="465.965" y="216.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#12894B" text-anchor="middle" font-weight="500">已校对</text>
+<rect x="240" y="262" width="26" height="26" rx="6" fill="#F1F2F5" stroke="#E4E5EA" stroke-width="1"/>
+<text x="253" y="280" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#8B909B" text-anchor="middle" font-weight="700">3</text>
+<text x="276" y="281" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="start" font-weight="400">全屋智能生态规划</text>
+<rect x="446" y="265" width="39.93" height="20" rx="10.0" fill="#E8F5EE"/>
+<text x="465.965" y="278.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#12894B" text-anchor="middle" font-weight="500">已校对</text>
+<rect x="240" y="324" width="26" height="26" rx="6" fill="#F1F2F5" stroke="#E4E5EA" stroke-width="1"/>
+<text x="253" y="342" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#8B909B" text-anchor="middle" font-weight="700">4</text>
+<text x="276" y="343" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="start" font-weight="400">核心场景拆解</text>
+<rect x="446" y="327" width="39.93" height="20" rx="10.0" fill="#E8F5EE"/>
+<text x="465.965" y="340.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#12894B" text-anchor="middle" font-weight="500">已校对</text>
+<rect x="240" y="386" width="26" height="26" rx="6" fill="#F1F2F5" stroke="#E4E5EA" stroke-width="1"/>
+<text x="253" y="404" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#8B909B" text-anchor="middle" font-weight="700">5</text>
+<text x="276" y="405" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="start" font-weight="400">预算规划与性价比方案</text>
+<rect x="446" y="389" width="39.93" height="20" rx="10.0" fill="#E8F5EE"/>
+<text x="465.965" y="402.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#12894B" text-anchor="middle" font-weight="500">已校对</text>
+<rect x="240" y="448" width="26" height="26" rx="6" fill="#F1F2F5" stroke="#E4E5EA" stroke-width="1"/>
+<text x="253" y="466" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#8B909B" text-anchor="middle" font-weight="700">6</text>
+<text x="276" y="467" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="start" font-weight="400">空间动线与智能规划</text>
+<rect x="446" y="451" width="39.93" height="20" rx="10.0" fill="#E8F5EE"/>
+<text x="465.965" y="464.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#12894B" text-anchor="middle" font-weight="500">已校对</text>
+<rect x="240" y="510" width="26" height="26" rx="6" fill="#F1F2F5" stroke="#E4E5EA" stroke-width="1"/>
+<text x="253" y="528" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#8B909B" text-anchor="middle" font-weight="700">7</text>
+<text x="276" y="529" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="start" font-weight="400">户型与设备点位</text>
+<rect x="446" y="513" width="39.93" height="20" rx="10.0" fill="#FBF3E2"/>
+<text x="465.965" y="526.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#9A6700" text-anchor="middle" font-weight="500">待校对</text>
+<rect x="230" y="562" width="248" height="48" rx="8" fill="#EEF0FB"/>
+<rect x="230" y="574" width="3" height="24" rx="1.5" fill="#3F4AB5"/>
+<rect x="240" y="572" width="26" height="26" rx="6" fill="#FFFFFF" stroke="#3F4AB5" stroke-width="1"/>
+<text x="253" y="590" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#3F4AB5" text-anchor="middle" font-weight="700">8</text>
+<text x="276" y="591" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="start" font-weight="600">设备清单与报价</text>
+<rect x="446" y="575" width="39.93" height="20" rx="10.0" fill="#FBF3E2"/>
+<text x="465.965" y="588.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#9A6700" text-anchor="middle" font-weight="500">待校对</text>
+<rect x="240" y="634" width="26" height="26" rx="6" fill="#F1F2F5" stroke="#E4E5EA" stroke-width="1"/>
+<text x="253" y="652" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#8B909B" text-anchor="middle" font-weight="700">9</text>
+<text x="276" y="653" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="start" font-weight="400">落地交付与售后闭环</text>
+<rect x="446" y="637" width="30.62" height="20" rx="10.0" fill="#F1F2F5"/>
+<text x="461.31" y="650.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#8B909B" text-anchor="middle" font-weight="500">草稿</text>
+<rect x="504" y="76" width="610" height="744" rx="12" fill="#FFFFFF" stroke="#E4E5EA" stroke-width="1"/>
+<text x="524" y="108" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13.5" fill="#121214" text-anchor="start" font-weight="700">第 8 页预览</text>
+<text x="608" y="108" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#8B909B" text-anchor="start" font-weight="400">设备清单与报价</text>
+<rect x="930" y="90" width="80" height="30" rx="7" fill="#FFFFFF" stroke="#E4E5EA" stroke-width="1"/>
+<text x="970" y="110" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#5B606B" text-anchor="middle" font-weight="400">重置本页</text>
+<rect x="1018" y="90" width="78" height="30" rx="7" fill="#3F4AB5"/>
+<text x="1057" y="110" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#FFFFFF" text-anchor="middle" font-weight="600">保存</text>
+<rect x="524" y="132" width="570" height="560" rx="10" fill="#FFFFFF" stroke="#E4E5EA" stroke-width="1.2"/>
+<rect x="524" y="132" width="8" height="560" rx="0" fill="#3F4AB5"/>
+<text x="564" y="186" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="26" fill="#121214" text-anchor="start" font-weight="800">设备清单与报价</text>
+<text x="564" y="214" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13" fill="#8B909B" text-anchor="start" font-weight="400">每一台设备、每一笔价格，都可逐条核对</text>
+<rect x="560" y="240" width="498" height="34" rx="6" fill="#F4F4F6"/>
+<text x="576" y="262" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5" fill="#8B909B" text-anchor="start" font-weight="400">设备 / 品类</text>
+<text x="854" y="262" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5" fill="#8B909B" text-anchor="middle" font-weight="400">数量</text>
+<text x="934" y="262" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5" fill="#8B909B" text-anchor="end" font-weight="400">单价</text>
+<text x="1024" y="262" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5" fill="#8B909B" text-anchor="end" font-weight="400">小计</text>
+<line x1="560" y1="310" x2="1058" y2="310" stroke="#EFEFF2" stroke-width="1"/>
+<text x="576" y="299" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="start" font-weight="500">智能网关</text>
+<rect x="692" y="283" width="28.62" height="18" rx="9.0" fill="#F1F2F5"/>
+<text x="706.31" y="295.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#8B909B" text-anchor="middle" font-weight="500">网关</text>
+<text x="854" y="299" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="middle" font-weight="400">1</text>
+<text x="934" y="299" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="end" font-weight="400">¥ 899</text>
+<text x="1024" y="299" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="end" font-weight="600">¥ 899</text>
+<line x1="560" y1="348" x2="1058" y2="348" stroke="#EFEFF2" stroke-width="1"/>
+<text x="576" y="337" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="start" font-weight="500">智能开关（零火）</text>
+<rect x="692" y="321" width="28.62" height="18" rx="9.0" fill="#F1F2F5"/>
+<text x="706.31" y="333.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#8B909B" text-anchor="middle" font-weight="500">面板</text>
+<text x="854" y="337" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="middle" font-weight="400">6</text>
+<text x="934" y="337" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="end" font-weight="400">¥ 129</text>
+<text x="1024" y="337" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="end" font-weight="600">¥ 774</text>
+<line x1="560" y1="386" x2="1058" y2="386" stroke="#EFEFF2" stroke-width="1"/>
+<text x="576" y="375" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="start" font-weight="500">筒灯 / 射灯</text>
+<rect x="692" y="359" width="28.62" height="18" rx="9.0" fill="#F1F2F5"/>
+<text x="706.31" y="371.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#8B909B" text-anchor="middle" font-weight="500">灯光</text>
+<text x="854" y="375" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="middle" font-weight="400">12</text>
+<text x="934" y="375" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="end" font-weight="400">¥ 89</text>
+<text x="1024" y="375" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="end" font-weight="600">¥ 1,068</text>
+<line x1="560" y1="424" x2="1058" y2="424" stroke="#EFEFF2" stroke-width="1"/>
+<text x="576" y="413" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="start" font-weight="500">灯带控制器</text>
+<rect x="692" y="397" width="28.62" height="18" rx="9.0" fill="#F1F2F5"/>
+<text x="706.31" y="409.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#8B909B" text-anchor="middle" font-weight="500">灯光</text>
+<text x="854" y="413" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="middle" font-weight="400">4</text>
+<text x="934" y="413" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="end" font-weight="400">¥ 159</text>
+<text x="1024" y="413" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="end" font-weight="600">¥ 636</text>
+<line x1="560" y1="462" x2="1058" y2="462" stroke="#EFEFF2" stroke-width="1"/>
+<text x="576" y="451" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="start" font-weight="500">电动窗帘电机</text>
+<rect x="692" y="435" width="28.62" height="18" rx="9.0" fill="#F1F2F5"/>
+<text x="706.31" y="447.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#8B909B" text-anchor="middle" font-weight="500">遮阳</text>
+<text x="854" y="451" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="middle" font-weight="400">2</text>
+<text x="934" y="451" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="end" font-weight="400">¥ 699</text>
+<text x="1024" y="451" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="end" font-weight="600">¥ 1,398</text>
+<line x1="560" y1="500" x2="1058" y2="500" stroke="#EFEFF2" stroke-width="1"/>
+<text x="576" y="489" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="start" font-weight="500">温湿度传感器</text>
+<rect x="692" y="473" width="28.62" height="18" rx="9.0" fill="#F1F2F5"/>
+<text x="706.31" y="485.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#8B909B" text-anchor="middle" font-weight="500">环境</text>
+<text x="854" y="489" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="middle" font-weight="400">3</text>
+<text x="934" y="489" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="end" font-weight="400">¥ 149</text>
+<text x="1024" y="489" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="end" font-weight="600">¥ 447</text>
+<line x1="560" y1="538" x2="1058" y2="538" stroke="#EFEFF2" stroke-width="1"/>
+<text x="576" y="527" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="start" font-weight="500">人体存在传感器</text>
+<rect x="692" y="511" width="28.62" height="18" rx="9.0" fill="#F1F2F5"/>
+<text x="706.31" y="523.42" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="9.5" fill="#8B909B" text-anchor="middle" font-weight="500">感应</text>
+<text x="854" y="527" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="middle" font-weight="400">2</text>
+<text x="934" y="527" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="end" font-weight="400">¥ 189</text>
+<text x="1024" y="527" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#121214" text-anchor="end" font-weight="600">¥ 378</text>
+<line x1="560" y1="634" x2="1058" y2="634" stroke="#E4E5EA" stroke-width="1"/>
+<text x="576" y="662" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11" fill="#8B909B" text-anchor="start" font-weight="400">数量与上一页点位一一对应；价格取产品库参考零售价</text>
+<text x="524" y="724" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5" fill="#8B909B" text-anchor="start" font-weight="400">页内改文案后版本 +1，已校对标记自动失效</text>
+<circle cx="524" cy="752" r="4" fill="#D9DBE2"/>
+<circle cx="540" cy="752" r="4" fill="#D9DBE2"/>
+<circle cx="556" cy="752" r="4" fill="#D9DBE2"/>
+<circle cx="572" cy="752" r="4" fill="#D9DBE2"/>
+<circle cx="588" cy="752" r="4" fill="#D9DBE2"/>
+<circle cx="604" cy="752" r="4" fill="#D9DBE2"/>
+<circle cx="620" cy="752" r="4" fill="#D9DBE2"/>
+<circle cx="636" cy="752" r="4" fill="#3F4AB5"/>
+<circle cx="652" cy="752" r="4" fill="#D9DBE2"/>
+<rect x="904" y="736" width="92" height="34" rx="8" fill="#FFFFFF" stroke="#E4E5EA" stroke-width="1"/>
+<text x="950" y="757" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="middle" font-weight="400">上一页</text>
+<rect x="1004" y="736" width="92" height="34" rx="8" fill="#3F4AB5"/>
+<text x="1050" y="757" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#FFFFFF" text-anchor="middle" font-weight="600">下一页</text>
+<rect x="1134" y="76" width="286" height="366" rx="12" fill="#FFFFFF" stroke="#E4E5EA" stroke-width="1"/>
+<text x="1152" y="106" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="14.5" fill="#121214" text-anchor="start" font-weight="700">报价汇总</text>
+<rect x="1220" y="90" width="46.87" height="21" rx="10.5" fill="#FBF3E2"/>
+<text x="1243.435" y="104.28" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="10.5" fill="#9A6700" text-anchor="middle" font-weight="600">未冻结</text>
+<text x="1152" y="148" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#5B606B" text-anchor="start" font-weight="400">设备参考零售合计</text>
+<text x="1402" y="148" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="14" fill="#121214" text-anchor="end" font-weight="700">¥ 5,600</text>
+<text x="1152" y="186" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#5B606B" text-anchor="start" font-weight="400">安装调试费（15%）</text>
+<text x="1402" y="186" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="14" fill="#121214" text-anchor="end" font-weight="700">¥ 840</text>
+<line x1="1152" y1="204" x2="1402" y2="204" stroke="#EFEFF2" stroke-width="1"/>
+<text x="1152" y="238" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="13" fill="#121214" text-anchor="start" font-weight="700">整包合计</text>
+<text x="1402" y="240" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="20" fill="#3F4AB5" text-anchor="end" font-weight="800">¥ 6,440</text>
+<text x="1152" y="274" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5" fill="#8B909B" text-anchor="start" font-weight="400">30 台设备 · 7 个品类</text>
+<rect x="1152" y="296" width="250" height="40" rx="8" fill="#FFFFFF" stroke="#E4E5EA" stroke-width="1"/>
+<text x="1277.0" y="321" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12.5" fill="#5B606B" text-anchor="middle" font-weight="600">生成报价单</text>
+<rect x="1134" y="454" width="286" height="200" rx="12" fill="#FFFFFF" stroke="#E4E5EA" stroke-width="1"/>
+<text x="1152" y="484" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="14.5" fill="#121214" text-anchor="start" font-weight="700">交付出口</text>
+<text x="1152" y="512" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#5B606B" text-anchor="start" font-weight="400">PPTX（可编辑）</text>
+<text x="1402" y="512" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5" fill="#12894B" text-anchor="end" font-weight="600">已就绪</text>
+<text x="1152" y="548" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#5B606B" text-anchor="start" font-weight="400">PDF（打印 / 发送）</text>
+<text x="1402" y="548" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5" fill="#12894B" text-anchor="end" font-weight="600">已就绪</text>
+<text x="1152" y="584" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#5B606B" text-anchor="start" font-weight="400">客户分享页（链接）</text>
+<text x="1402" y="584" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5" fill="#9A6700" text-anchor="end" font-weight="600">未发布</text>
+<text x="1152" y="620" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="12" fill="#5B606B" text-anchor="start" font-weight="400">离线 HTML（单文件）</text>
+<text x="1402" y="620" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5" fill="#12894B" text-anchor="end" font-weight="600">已就绪</text>
+<rect x="1134" y="664" width="286" height="156" rx="12" fill="#FFFFFF" stroke="#E4E5EA" stroke-width="1"/>
+<text x="1152" y="694" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="14.5" fill="#121214" text-anchor="start" font-weight="700">讲解音频</text>
+<rect x="1216" y="678" width="88.03" height="21" rx="10.5" fill="#F1F2F5"/>
+<text x="1260.015" y="692.28" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="10.5" fill="#8B909B" text-anchor="middle" font-weight="600">需配置 TTS</text>
+<rect x="1152.0" y="721.0" width="3.4" height="6.0" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1158.6" y="716.9108498057284" width="3.4" height="14.1783003885432" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1165.2" y="714.8412506183025" width="3.4" height="18.31749876339505" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1171.8" y="717.9200955417529" width="3.4" height="12.159808916494306" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1178.4" y="717.5558032080303" width="3.4" height="12.888393583939528" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1185.0" y="713.1806045667489" width="3.4" height="21.638790866502184" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1191.6" y="714.9462517701536" width="3.4" height="18.10749645969275" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1198.2" y="720.8772057312805" width="3.4" height="6.245588537439175" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1204.8" y="715.8748921254171" width="3.4" height="16.25021574916577" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1211.4" y="715.7843458973575" width="3.4" height="16.43130820528488" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1218.0" y="719.2829814205636" width="3.4" height="9.434037158872904" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1224.6" y="718.6845094023898" width="3.4" height="10.630981195220269" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1231.2" y="714.931178860841" width="3.4" height="18.137642278317927" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1237.8" y="715.5866603633606" width="3.4" height="16.826679273278778" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1244.4" y="720.7402336101035" width="3.4" height="6.519532779793115" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1251.0" y="714.5759798348931" width="3.4" height="18.848040330213813" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1257.6" y="713.3925453346128" width="3.4" height="21.214909330774493" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1264.2" y="718.0664657882393" width="3.4" height="11.867068423521555" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1270.8" y="717.8883440740335" width="3.4" height="12.223311851933087" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1277.4" y="715.5556304403408" width="3.4" height="16.88873911931836" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1284.0" y="717.746454685482" width="3.4" height="12.507090629035925" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1290.6" y="720.752954052048" width="3.4" height="6.49409189590388" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1297.2" y="716.0808497485316" width="3.4" height="15.838300502936768" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1303.8" y="714.2751052378871" width="3.4" height="19.44978952422574" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1310.4" y="718.0788184106204" width="3.4" height="11.842363178759122" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1317.0" y="717.1131292489288" width="3.4" height="13.773741502142517" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1323.6" y="713.1881560732198" width="3.4" height="21.623687853560362" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1330.2" y="715.4670755548007" width="3.4" height="17.065848890398627" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1336.8" y="720.5489508783247" width="3.4" height="6.902098243350629" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1343.4" y="716.3194868177804" width="3.4" height="15.361026364439176" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1350.0" y="716.6983954270795" width="3.4" height="14.60320914584093" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1356.6" y="719.268028182263" width="3.4" height="9.463943635473957" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1363.2" y="718.0389874448296" width="3.4" height="11.922025110340966" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1369.8" y="714.1884321755902" width="3.4" height="19.623135648819783" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1376.4" y="715.4702602795838" width="3.4" height="17.05947944083242" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1383.0" y="720.3317572255136" width="3.4" height="7.336485548972899" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1389.6" y="714.382851422655" width="3.4" height="19.23429715468992" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<rect x="1396.2" y="713.8096472675353" width="3.4" height="20.380705464929363" rx="1.7" fill="#3F4AB5" fill-opacity="0.75"/>
+<text x="1152" y="764" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11" fill="#8B909B" text-anchor="start" font-weight="400">按页讲稿合成 · 不可用时只影响音频</text>
+</svg>

@@ -67,6 +67,8 @@ const ALLOWED_DOMAINS = new Set([
   'changedetection.io',
   // 本机开发与示例
   'host.docker.internal', 'localhost',
+  // 自有展示站域名（docs/showcase 部署在 www.cnsymi.cn 子路径）与工信部备案查询站（页脚备案号链接）
+  'www.cnsymi.cn', 'beian.miit.gov.cn',
   // 开源许可正文站点：LICENSE 里需要给出许可原文 URL（AGPL 要求随附）
   'gnu.org', 'www.gnu.org', 'fsf.org', 'www.fsf.org', 'polyformproject.org',
   // ODbL 许可原文（Open Data Commons 官方许可站点；十段线数据按 ODbL 提供，见 LICENSE-ODbL）
