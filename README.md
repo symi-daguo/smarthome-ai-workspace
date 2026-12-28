@@ -1,6 +1,6 @@
 # 智能家居 AI 工作台
 
-> 当前版本：**1.7.23** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
+> 当前版本：**1.7.24** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
 > · 文档索引：[docs/README.md](./docs/README.md)
 
 给智能家居门店用的一套 AI 工作台：把客户的需求变成**可交付的方案、效果图、视频和报价单**，
@@ -101,9 +101,11 @@ bash deploy/upgrade.sh   # 备份 → 构建 → 迁移 → 重启 → 健康检
 
 ## Agent / MCP 接入
 
-系统对外是一套完整 HTTP API（**21 个分组、234 条操作**，以
+系统对外是一套完整 HTTP API（**21 个分组、236 条操作**，以
 `apps/api/src/agent/manifest.ts` 为唯一事实源），每条操作都声明所需权限、标注会不会删数据；
-Agent 读一次能力清单就能上手。
+Agent 读一次能力清单就能上手。采集端入站（1.7.24）：内容提取 `transcript` 支持 `X-Idempotency-Key` 幂等；
+接单 `POST /api/orders/intake` 带 `source=digital-human` 自动建档并返回 `orderId`
+（设 `AUTO_DRAFT_PLAN=1` 时异步生成未发布的 DRAFT 方案草稿，可经 `POST /api/orders/:id/draft-plan` 手动重试）。
 
 ```bash
 # 1) 建机器账号（只能 Key 登录，权限走现有 RBAC）

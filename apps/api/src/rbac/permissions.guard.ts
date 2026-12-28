@@ -34,7 +34,20 @@ export class PermissionsGuard implements CanActivate {
     const ability = this.abilityFactory.createForUser(request.user);
     const allowedAll = allOk || required.every((action) => ability.can(action, 'all'));
     const allowedAny = anyOk || anyOf.some((action) => ability.can(action, 'all'));
-    if (!allowedAll || !allowedAny) throw new ForbiddenException('PERMISSION_DENIED');
+    if (!allowedAll || !allowedAny) {
+      // 403 要说清缺哪个权限：机器 API Key 只报「PERMISSION_DENIED」时，调用方
+      // 不知道该给服务账号配哪个角色 / 权限（尤其采集端入站失败时无人会读源码）。
+      const missing = [
+        ...(allowedAll ? [] : (required ?? [])),
+        ...(allowedAny ? [] : [`以下任一：${(anyOf ?? []).join(' / ')}`]),
+      ];
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: 'PERMISSION_DENIED',
+        message: `PERMISSION_DENIED: 缺少所需权限（${missing.join('；')}）`,
+        required: required ?? [],
+      });
+    }
     return true;
   }
 }

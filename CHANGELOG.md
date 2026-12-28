@@ -2,6 +2,47 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.7.24] - 2026-12-28
+
+接住采集端自动投递的智能家居内容，闭环到产品库、客户需求单、方案草稿与讲解音频。
+
+### 内容提取入站幂等
+
+- `POST /api/content/extractions/transcript` 接受可选请求头 `X-Idempotency-Key`：
+  同一租户同一 key 重复请求返回上次的作业/文档摘要（`deduped: true`），
+  不重复创建 `ExtractedDocument`、不重复同步产品；不带该头保持原行为。
+- 幂等键加 `content-transcript:` 前缀，避免与其它业务同名字段冲突（幂等表租户内 key 全局唯一）。
+
+### 接单入站兼容采集端
+
+- `POST /api/orders/intake` 新增可选 `source` / `sourceRef`：`source=digital-human` 时自动建档并返回
+  `orderId`、`draftPlanAuto`；不带 `source` 保持原「只解析、不建档」。
+- 支持请求头 `X-Idempotency-Key` 作为幂等键兜底（`clientRequestId` 优先，原有幂等保留）。
+- 机器 API Key 调 intake 需要 `order:write`（如 tenant_admin / sales / operator / delivery / service，viewer 无）：
+  权限守卫的 403 从只有 `PERMISSION_DENIED` 改为写明缺少的 action。
+
+### 需求单 → 方案草稿
+
+- 新增 `POST /api/orders/:id/draft-plan`（`order:write`）：复用方案生成 / 报价汇总 / 产品库能力创建
+  `draft=true` 的 DRAFT 方案并回写订单 `planId`；预填客户、需求要点、预算、重点空间（取自系统矩阵）。
+  未发布（客户分享链接 404）、未冻结（不建 Quote）。
+- 新增 `POST /api/plans/:id/publish`（`content:generate`）：人工确认草稿后解除 DRAFT。
+- `AUTO_DRAFT_PLAN=1`（默认关闭）：`source=digital-human` 订单建档成功后异步生成草稿，不阻塞建单；
+  失败只记 `draftPlanStatus=failed` 与 `draftPlanError`，可重复调用 draft-plan 重试；
+  重复请求/重试不会生成重复方案。
+- 数据模型：`OrderRequest` 加 `source`/`sourceRef`/`draftPlanStatus`/`draftPlanError`，
+  `PlanProject` 加 `draft`（迁移 `20261228000000_inbound_automation`）。
+- 接单页：新增「生成方案草稿 / 重试生成方案草稿」按钮与「方案草稿生成中 / 失败」状态。
+- 讲解音频：确认 `POST /api/plans/:id/narration-audio` 在配置 `NARRATION_TTS_URL`（采集端 8767）时可用；
+  TTS 不可用返回 503 且只影响音频，方案草稿与报价不受影响（冒烟覆盖）。
+
+### 文档与清单
+
+- Agent manifest 增加 2 条操作（总计 21 组 236 条，破坏性 30 条不变）；技能包与《Agent 接入指南》
+  补采集端入站权限、请求头、草稿与音频说明；README / 使用指南 / 架构说明 / 协作流程同步。
+- 冒烟新增 15 条用例覆盖：product→产品库、幂等重放、机器 Key 权限错误、digital-human 接单、
+  自动/失败/重试草稿、重复不重出、未发布/未冻结、TTS 失败隔离。
+
 ## [1.7.23] - 2026-12-26
 
 公开发布物二次脱敏与许可口径统一。功能代码无改动。

@@ -1,6 +1,6 @@
 # Agent 接入指南
 
-> 适用版本：**1.7.23**
+> 适用版本：**1.7.24**
 
 面向任何能发 HTTP 请求的外部 AI Agent（桌面助手、命令行工具、云端大模型平台、自研脚本……）。
 本文只讲**怎么把本系统接进来并安全地用起来**；具体有哪些能力由
@@ -19,7 +19,7 @@
 | 方式 | 端点 | 适合 |
 |---|---|---|
 | **MCP**（Agent 协作的主流协议） | `POST /api/mcp` | 支持 MCP 协议的主流 Agent 客户端**零封装**接入，见 §1.1 |
-| **能力清单**（推荐起点） | `GET /api/agent/manifest` | 所有平台。返回 21 组、234 条操作、权限、风险等级与用法说明 |
+| **能力清单**（推荐起点） | `GET /api/agent/manifest` | 所有平台。返回 21 组、236 条操作、权限、风险等级与用法说明 |
 | **OpenAPI** | `GET /api/docs`（页面）<br>`GET /api/docs-json`（机器可读） | 需要自动生成客户端 / 补全 / 调试台。**生产环境（`NODE_ENV=production`）已关闭 Swagger**，这两个端点只在开发环境可用 |
 | **REST** | `http://<host>:3080/api/*` | 一切。API Key 即 Bearer token |
 
@@ -173,6 +173,32 @@ curl -X POST "$API/api/media/images" \
 
 ---
 
+### 4.1 采集端入站（1.7.24）
+
+面向采集端（如数字人服务）自动投递内容的约定。**机器 API Key 调这些接口需要对应权限**，
+权限不足会返回 403，body 的 `message` 写明缺少的 action（`PERMISSION_DENIED: 缺少所需权限（order:write）`）。
+
+| 接口 | 需要权限（服务账号角色示例） | 说明 |
+|---|---|---|
+| `POST /api/content/extractions/transcript` | `content:extract`（tenant_admin / sales / designer / operator / marketing / delivery） | 可选请求头 `X-Idempotency-Key`：同一租户同一 key 重复请求返回上次的作业/文档摘要（`deduped: true`），**不重复创建 ExtractedDocument、不重复同步产品**；不带该头保持原行为。并发首个未完成时返回 `{ deduped: true, inProgress: true }` |
+| `POST /api/orders/intake` | `order:write`（tenant_admin / sales / operator / delivery / service；**viewer 无**） | 可选 `source` / `sourceRef`；`source=digital-human` 时自动建档并返回 `orderId`、`draftPlanAuto`；不带 source 保持「只解析、不建档」。幂等键：请求体 `clientRequestId` 优先，其次请求头 `X-Idempotency-Key` |
+| `POST /api/orders/{id}/draft-plan` | `order:write` | 需求单 → 方案草稿（DRAFT）。返回 `{ orderId, planId, status, deduped? }`；已有 `planId` 直接返回、生成中返回 `generating`、失败可重复调用重试；并发/重试不会重复建方案 |
+| `POST /api/plans/{id}/publish` | `content:generate` | 人工确认草稿后发布（解除 DRAFT），客户分享链接才可访问；草稿状态下分享链接一律 404 |
+
+**自动草稿开关**：环境变量 `AUTO_DRAFT_PLAN=1`（默认关闭）。仅对 `source=digital-human` 的入站订单生效：
+intake 建档成功后异步调用方案草稿生成，**不阻塞建单**；失败只写入订单 `draftPlanStatus=failed`
+与 `draftPlanError`，随后可调 `POST /api/orders/{id}/draft-plan` 人工重试。
+
+**草稿约束**：`draft=true` 的方案未发布（`/api/public/plans/{token}` 404）、未冻结（不创建 Quote/QuoteVersion）；
+内容预填客户、面积/预算、需求要点、重点空间（来自 `systems` 矩阵）。人工可在工作台「查看挂接方案」打开继续完善。
+
+**讲解音频**：`POST /api/plans/{id}/narration-audio`（`content:generate`）依赖 `NARRATION_TTS_URL`
+（采集端 8767 的 `/api/tts/synthesize`）。未配置或服务不可用时只影响音频（503，错误码
+`NARRATION_TTS_NOT_CONFIGURED` / `NARRATION_TTS_UNREACHABLE` / `NARRATION_TTS_FAILED` / `NARRATION_TTS_NOT_AUDIO`），
+不影响方案草稿、方案读取与报价。
+
+---
+
 ## 5. 动数据前先打快照
 
 ```
@@ -251,7 +277,7 @@ POST /api/agent/snapshots {label}          → 拿 snapshotId
 接入完成后跑一遍这三件事，就能确认是通的：
 
 ```bash
-# 1) 认证 + 拿到清单（应看到 21 组、234 条、30 个破坏性操作）
+# 1) 认证 + 拿到清单（应看到 21 组、236 条、30 个破坏性操作）
 curl -s "$API/api/agent/manifest?index=1" -H "Authorization: Bearer $KEY"
 
 # 2) 权限感知（换一把只读 Key 再跑，结果应明显变少）

@@ -131,6 +131,11 @@ interface Order {
   /** 最近一次 AI 跟进建议（1.2.3 落库），刷新页面后仍在 */
   coachAdvice?: string;
   coachAdviceAt?: string | null;
+  /** 采集端入站来源与方案草稿状态（1.7.24） */
+  source?: string;
+  sourceRef?: string;
+  draftPlanStatus?: string;
+  draftPlanError?: string;
   planId: string | null;
   lostReason: string;
   createdAt: string;
@@ -272,6 +277,7 @@ export function OrderStudio(): ReactNode {
   const [noteSaving, setNoteSaving] = useState(false);
   const [advice, setAdvice] = useState<string | null>(null);
   const [adviceLoading, setAdviceLoading] = useState(false);
+  const [draftPlanLoading, setDraftPlanLoading] = useState(false);
   const [plans, setPlans] = useState<PlanBrief[]>([]);
   const [pickedPlan, setPickedPlan] = useState<string | undefined>();
   /**
@@ -655,6 +661,25 @@ export function OrderStudio(): ReactNode {
     }
   };
 
+  /** 需求单 → 方案草稿（DRAFT）：人工可手动生成 / 失败后重试 */
+  const makeDraftPlan = async (): Promise<void> => {
+    if (!current) return;
+    setDraftPlanLoading(true);
+    try {
+      const r = await api<{ planId?: string; status: string; deduped?: boolean }>(`/api/orders/${current.id}/draft-plan`, { method: 'POST' });
+      const fresh = await api<Order>(`/api/orders/${current.id}`);
+      setCurrent(fresh);
+      if (r.planId) message.success(r.deduped ? '已存在方案草稿，已定位到该方案' : '方案草稿已生成，可在工作台继续完善');
+      else if (r.status === 'generating') message.info('方案草稿生成中，稍后刷新查看');
+      else message.warning(`方案草稿状态：${r.status}`);
+      await reload();
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setDraftPlanLoading(false);
+    }
+  };
+
   const removeOrder = async (id: string): Promise<void> => {
     await api(`/api/orders/${id}`, { method: 'DELETE' });
     if (current?.id === id) setCurrent(null);
@@ -909,6 +934,8 @@ export function OrderStudio(): ReactNode {
                     <Title level={5} style={{ margin: 0 }}>{current.customer}</Title>
                     <Tag color={STATUS_COLORS[current.status]}>{STATUS_LABELS[current.status]}</Tag>
                     {current.planId ? <Tag color="purple" icon={<CheckCircleOutlined />}>已挂方案</Tag> : null}
+                    {current.draftPlanStatus === 'generating' ? <Tag color="processing">方案草稿生成中</Tag> : null}
+                    {current.draftPlanStatus === 'failed' ? <Tag color="error">方案草稿失败</Tag> : null}
                   </Space>
                   <Space size={4}>
                     <Button type="text" size="small" icon={<EditOutlined />} onClick={openEdit}>编辑档案</Button>
@@ -1033,6 +1060,9 @@ export function OrderStudio(): ReactNode {
                     {current.status !== 'lost' && current.status !== 'won' ? <Button danger onClick={markLost}>失单</Button> : null}
                     {current.status === 'lost' ? <Button onClick={() => void moveTo('new')}>重新激活</Button> : null}
                     {current.planId ? <Button onClick={() => navigate(`/plan?id=${current.planId}&orderId=${current.id}`)}>查看挂接方案</Button> : null}
+                    {!current.planId && current.draftPlanStatus !== 'generating'
+                      ? <Button loading={draftPlanLoading} onClick={() => void makeDraftPlan()}>{current.draftPlanStatus === 'failed' ? '重试生成方案草稿' : '生成方案草稿'}</Button>
+                      : null}
                     <Button onClick={() => navigate(`/quote?orderId=${encodeURIComponent(current.id)}`)}>进入报价</Button>
                   </Space>
                 </Space>

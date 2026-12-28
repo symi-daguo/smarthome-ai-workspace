@@ -83,6 +83,9 @@ const intakeFields = {
   budgetMin: z.number().int().min(0).max(100_000_000).optional(),
   budgetMax: z.number().int().min(0).max(100_000_000).optional(),
   budgetScope: z.string().max(240).optional(),
+  // 采集端入站（1.7.24）：source=digital-human 时自动建档并返回 orderId；sourceRef 便于回溯
+  source: z.string().trim().max(40).optional(),
+  sourceRef: z.string().trim().max(200).optional(),
 };
 
 /**
@@ -156,6 +159,10 @@ export const intakeSchema = z.object({
   rawInput: z.string().min(10).max(4000),
   /** 幂等键：弱网重试不该重复扣额度（可选，不传则保持原行为） */
   clientRequestId: z.string().max(80).optional(),
+  /** 采集端来源（1.7.24）：source=digital-human 时自动建档并返回 orderId */
+  source: z.string().trim().max(40).optional(),
+  /** 采集端引用（可选，便于回溯）：原样保存在订单上 */
+  sourceRef: z.string().trim().max(200).optional(),
 });
 
 /** 跟进建议入参：只带幂等键，无其他字段 */

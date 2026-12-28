@@ -19,5 +19,6 @@ import { PlansService } from './plans.service.js';
   // 请求会被当成「取 id=page-images 的方案」而 404。详见 plan-page-images.controller.ts 的注释。
   controllers: [PlanPageImagesController, PlansController, PlanPackageController, PlanNarrationAudioFileController, PublicPlansController],
   providers: [PlansService, PlanPackageService, PlanPreflightService, NarrationAudioService, PlanPageImagesService],
+  exports: [PlansService],
 })
 export class PlansModule {}

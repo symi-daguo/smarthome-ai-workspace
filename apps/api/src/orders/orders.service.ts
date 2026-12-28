@@ -2,6 +2,7 @@ import { BadGatewayException, BadRequestException, HttpException, Injectable, Lo
 import { IdempotencyService } from '../common/idempotency.service.js';
 import { PrismaService } from '../prisma/prisma.module.js';
 import { CustomersService } from '../customers/customers.service.js';
+import { PlansService, type PlanInput } from '../plans/plans.service.js';
 import { LlmService } from '../llm/llm.service.js';
 import { DEFAULT_CHAT_MODEL } from '../llm/llm.constants.js';
 import { TokenService } from '../billing/token.service.js';
@@ -10,7 +11,7 @@ import type { Prisma } from '@prisma/client';
 import {
   RENO_STAGES, SCENE_KEYS, SYSTEM_KEYS, ORDER_STATUSES,
   JOURNEY_STAGES, JOURNEY_LABELS,
-  type CreateOrderDto, type OrderListQueryDto, type UpdateOrderDto, type JourneyDto,
+  type CreateOrderDto, type OrderListQueryDto, type UpdateOrderDto, type JourneyDto, type IntakeDto,
   type RenoStage, type SceneKey, type SystemKey, type SystemsMap, type JourneyStage,
 } from './orders.schemas.js';
 
@@ -88,6 +89,7 @@ export class OrdersService {
     private readonly tokens: TokenService,
     private readonly idem: IdempotencyService,
     private readonly customers: CustomersService,
+    private readonly plans: PlansService,
   ) {}
 
   private async mustGet(tenantId: string, id: string) {
@@ -224,6 +226,8 @@ export class OrdersService {
           userId,
           customer: snapshot.customer,
           customerId: customer?.id ?? null,
+          ...(dto.source ? { source: dto.source } : {}),
+          ...(dto.sourceRef ? { sourceRef: dto.sourceRef } : {}),
         },
       });
       if (!customer) return { order: created, projectId: null as string | null };
@@ -419,22 +423,26 @@ export class OrdersService {
    * 场景与系统 key 必须落在 SCENE_KEYS / SYSTEM_KEYS 白名单内，未提及就不填——
    * 猜出来的「系统需要」比没有更危险。
    */
-  async intake(tenantId: string, userId: string, rawInput: string, clientRequestId?: string) {
-    // 幂等：接单接待要调 LLM 并扣额度，重试不该重复付费
-    const claim = await this.idem.claim(tenantId, clientRequestId, 'order-intake');
+  async intake(tenantId: string, userId: string, dto: IntakeDto, headerKey?: string) {
+    // 幂等：接单接待要调 LLM 并扣额度，重试不该重复付费。
+    // clientRequestId 优先（保持旧口径）；没有时取 X-Idempotency-Key 头，加前缀避免与其它业务键冲突。
+    const clientRequestId = dto.clientRequestId?.trim() || undefined;
+    const claimKey = clientRequestId ?? (headerKey?.trim() ? `order-intake:${headerKey.trim()}` : undefined);
+    const claim = await this.idem.claim(tenantId, claimKey, 'order-intake');
     if (!claim.fresh) {
       return { ...((claim.previous as Record<string, unknown> | null) ?? {}), deduped: true };
     }
     try {
-      return await this.doIntake(tenantId, userId, rawInput, clientRequestId);
+      return await this.doIntake(tenantId, userId, dto, claimKey);
     } catch (e) {
-      await this.idem.release(tenantId, clientRequestId);
+      await this.idem.release(tenantId, claimKey);
       throw e;
     }
   }
 
   /** 接单 AI 接待的实际执行体（幂等抢占在 intake 里） */
-  private async doIntake(tenantId: string, userId: string, rawInput: string, clientRequestId?: string) {
+  private async doIntake(tenantId: string, userId: string, dto: IntakeDto, clientRequestId?: string) {
+    const rawInput = dto.rawInput;
     const parsed = await this.llm.chatObject<Record<string, unknown>>({
       systemPrompt: `你是智能家居门店的销售接待助手。从客户咨询原始描述中抽取字段，只返回 JSON 对象。
 
@@ -541,11 +549,192 @@ need 取 yes/no/maybe，只列客户明确提到的系统 key（${SYSTEM_KEYS.jo
       categories: cats,
       products: products.map((p) => ({ id: p.id, name: p.name, category: p.category, priceMin: p.priceMin, priceMax: p.priceMax, perRoom: p.perRoom })),
     };
+    // —— 采集端入站（1.7.24）：带 source 时自动建档并返回 orderId ——
+    // 不带 source 保持原行为（只解析、不建档；前端拿到结果后再点「保存线索」调 POST /api/orders）。
+    const source = dto.source?.trim() ?? '';
+    const sourceRef = dto.sourceRef?.trim() ?? '';
+    let orderId: string | undefined;
+    let draftPlanAuto = false;
+    if (source) {
+      const created = await this.create(tenantId, userId, {
+        customer: result.customer || '未命名客户',
+        phone: result.phone,
+        community: result.community,
+        area: result.area,
+        layout: result.layout,
+        budget: result.budget,
+        ecosystem: result.ecosystem,
+        needs: result.needs,
+        rawInput,
+        renoStage: result.renoStage,
+        moveInDate: result.moveInDate,
+        city: result.city,
+        district: result.district,
+        address: result.address,
+        store: result.store,
+        residents: result.residents,
+        priority1: result.priority1,
+        priority2: result.priority2,
+        priority3: result.priority3,
+        exclusions: result.exclusions,
+        habits: result.habits,
+        nightHabits: result.nightHabits,
+        devicePrefs: result.devicePrefs,
+        scenes: result.scenes,
+        systems: result.systems,
+        budgetMin: result.budgetMin,
+        budgetMax: result.budgetMax,
+        budgetScope: result.budgetScope,
+        source,
+        sourceRef,
+      } as CreateOrderDto);
+      orderId = created.id;
+      // 采集端订单 + AUTO_DRAFT_PLAN=1（默认关闭）：异步生成方案草稿；失败只记状态不阻塞建单
+      if (source === 'digital-human' && process.env.AUTO_DRAFT_PLAN === '1') {
+        draftPlanAuto = true;
+        void this.draftPlan(tenantId, userId, created.id).catch((e: unknown) => {
+          this.logger.warn(`自动生成方案草稿失败 order=${created.id}: ${e instanceof Error ? e.message : String(e)}`);
+        });
+      }
+    }
+    const out = {
+      ...result,
+      ...(orderId ? { orderId, draftPlanAuto, draftPlanStatus: draftPlanAuto ? 'generating' : 'none' } : {}),
+    };
     // 幂等结果必须存**解析出来的那一份**。
     // 原来这里存的是 {}：弱网重试命中重复时，intake 返回的是空对象 + deduped，
     // 客户姓名、需求、场景全丢，销售只能重填一遍（而且那次重试已经扣过额度）。
-    await this.idem.complete(tenantId, clientRequestId, 'order-intake', result);
-    return result;
+    await this.idem.complete(tenantId, clientRequestId, 'order-intake', out);
+    return out;
+  }
+
+  /**
+   * 需求单 → 方案草稿（1.7.24）。
+   *
+   * 复用既有方案生成/报价汇总/产品库能力（PlansService.create）创建 `draft=true` 的方案：
+   * 预填客户、需求要点、预算、房间/系统关注点等可确定信息；**不**创建报价单（未冻结）、
+   * **不**发客户（草稿的分享链接一律 404），由人工在工作台打开完善后调用
+   * POST /api/plans/:id/publish 手动发布。
+   *
+   * 幂等与并发：已挂 planId → 直接返回既有方案；生成中 → 返回 generating；
+   * 失败状态下再次调用 = 人工重试。`draftPlanStatus` 的原子抢占保证并发请求不会各建一份。
+   */
+  async draftPlan(tenantId: string, userId: string, id: string) {
+    const order = await this.mustGet(tenantId, id);
+    if (order.planId) {
+      const existing = await this.prisma.planProject.findFirst({
+        where: { id: order.planId, tenantId },
+        select: { id: true },
+      });
+      if (existing) {
+        if (order.draftPlanStatus !== 'ready') {
+          await this.prisma.orderRequest.update({
+            where: { id },
+            data: { draftPlanStatus: 'ready', draftPlanError: '' },
+          });
+        }
+        return { orderId: id, planId: existing.id, status: 'ready', deduped: true };
+      }
+    }
+    const claim = await this.prisma.orderRequest.updateMany({
+      where: { id, tenantId, planId: null, draftPlanStatus: { in: ['none', 'failed'] } },
+      data: { draftPlanStatus: 'generating', draftPlanError: '' },
+    });
+    if (claim.count === 0) {
+      const cur = await this.prisma.orderRequest.findUnique({
+        where: { id },
+        select: { planId: true, draftPlanStatus: true, draftPlanError: true },
+      });
+      if (cur?.planId) return { orderId: id, planId: cur.planId, status: 'ready', deduped: true };
+      return {
+        orderId: id,
+        status: cur?.draftPlanStatus ?? 'unknown',
+        deduped: true,
+        ...(cur?.draftPlanError ? { draftPlanError: cur.draftPlanError } : {}),
+      };
+    }
+    try {
+      const project = await this.prisma.project.findFirst({
+        where: { tenantId, orderId: id },
+        select: { id: true },
+      });
+      const input: PlanInput = {
+        tenantId,
+        userId,
+        title: `${order.customer || '未命名客户'}的全屋智能方案`,
+        customer: order.customer ?? '',
+        area: order.area ?? '',
+        budget: this.draftBudgetText(order),
+        ecosystem: order.ecosystem ?? '',
+        store: order.store ?? '',
+        highlights: '',
+        keySpaces: this.draftKeySpaces(order.systems),
+        needs: (order.needs || order.rawInput || '').slice(0, 2000),
+        priorityNeeds: [order.priority1, order.priority2, order.priority3].filter(Boolean).join('、'),
+        excludedItems: order.exclusions ?? '',
+        renovationStage: order.renoStage && order.renoStage !== 'undecided' ? order.renoStage : '',
+        existingDevices: order.devicePrefs ?? '',
+        serviceEvidence: '',
+        serviceScope: '',
+        serviceContact: order.phone ?? '',
+        budgetItems: '',
+        budgetSource: order.budgetScope ?? '',
+        budgetSplit: {},
+        style: 'A',
+        edition: 'standard',
+        floorplanTemplate: 'annotated',
+        markerTemplate: 'numbered',
+        pageCount: 9,
+        extraFloorplanAssetIds: [],
+        floorplanFloors: [],
+        renderAssetIds: [],
+        renderAssetMeta: [],
+        layoutPoints: null,
+        // 每个订单一个固定幂等键：并发/重试都只会有一份草稿
+        clientRequestId: `order-draft-plan:${order.id}`,
+        projectId: project?.id,
+        draft: true,
+      };
+      const plan = await this.plans.create(input);
+      await this.prisma.orderRequest.update({
+        where: { id },
+        data: { planId: plan.id, draftPlanStatus: 'ready', draftPlanError: '' },
+      });
+      return { orderId: id, planId: plan.id, status: 'ready', deduped: (plan as { deduped?: boolean }).deduped === true };
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      await this.prisma.orderRequest.update({
+        where: { id },
+        data: { draftPlanStatus: 'failed', draftPlanError: message.slice(0, 500) },
+      });
+      throw e;
+    }
+  }
+
+  /** 草稿预填：预算文案（budget 为空时用上下限拼） */
+  private draftBudgetText(order: { budget: string; budgetMin: number; budgetMax: number }): string {
+    if (order.budget?.trim()) return order.budget.trim();
+    if (order.budgetMin > 0 && order.budgetMax > 0) return `${order.budgetMin}-${order.budgetMax}元`;
+    if (order.budgetMax > 0) return `${order.budgetMax}元以内`;
+    if (order.budgetMin > 0) return `${order.budgetMin}元起`;
+    return '';
+  }
+
+  /** 草稿预填：重点空间（从系统范围矩阵提取：有述求的系统取区域，没有区域取系统名） */
+  private draftKeySpaces(systems: unknown): string {
+    const labels: Record<string, string> = {
+      lighting: '智能灯光', switch: '智能开关', curtain: '电动窗帘', wifi: '全屋 WiFi',
+      automation: '感应自动化', security: '家庭安防', hvac: '空调与环境', voice: '语音控制', media: '影音娱乐',
+    };
+    if (!systems || typeof systems !== 'object' || Array.isArray(systems)) return '';
+    const out: string[] = [];
+    for (const [key, raw] of Object.entries(systems as Record<string, unknown>)) {
+      const entry = raw && typeof raw === 'object' ? (raw as { need?: string; area?: string }) : null;
+      if (!entry || (entry.need !== 'yes' && entry.need !== 'maybe')) continue;
+      const area = typeof entry.area === 'string' ? entry.area.trim() : '';
+      out.push(area || labels[key] || key);
+    }
+    return [...new Set(out)].slice(0, 8).join('、');
   }
 
   /** AI 跟进建议：基于当前状态 + 需求 + 最近跟进，给出下一步动作与话术要点 */

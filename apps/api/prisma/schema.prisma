@@ -563,6 +563,9 @@ model PlanProject {
   // 提交幂等键：方案按页数扣费且要先调 LLM 出页，是全项目单价最高的提交，
   // 重复提交等于重复调模型 + 重复扣费。命中已有方案直接返回，不再生成。
   clientRequestId          String?  @unique
+  // 需求单→方案草稿（1.7.24）：true = DRAFT 草稿 —— 未发布（客户分享链接 404）、未冻结（不创建报价单）；
+  // 人工在工作台确认完善后走 POST /api/plans/:id/publish 解除。
+  draft                    Boolean  @default(false)
   /**
    * 关联项目（1.7.4，可空）：项目详情要能列出「这个项目出过哪些方案」，
    * 阶段准入的「方案」节点也靠它判断。老方案为 null，不回溯补关联。
@@ -814,6 +817,13 @@ model OrderRequest {
   coachAdviceAt DateTime?
   // 关联方案（生成方案后挂接）
   planId      String?
+  // —— 采集端入站与需求单→方案草稿（1.7.24）——
+  // 来源：空 = 工作台手工录入；digital-human = 采集端自动投递（配合 sourceRef 回溯）
+  source      String   @default("")
+  sourceRef   String   @default("")
+  // 方案草稿状态：none | generating | ready | failed（失败只记错误不阻塞建单，可人工重试）
+  draftPlanStatus String @default("none")
+  draftPlanError  String @default("")
   /**
    * 关联客户主数据（1.7.4，可空）：老单不回填，读接口按 null 处理。
    * 用可空外键而不是改写 customer 快照列 —— 报价/订单里的历史姓名电话必须原样保留。

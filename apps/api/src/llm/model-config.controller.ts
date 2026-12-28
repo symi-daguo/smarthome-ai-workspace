@@ -266,8 +266,11 @@ curl -s "${origin}/api/agent/manifest?effective=1" -H "Authorization: Bearer $TO
 | AI 生视频 | POST /api/media/videos | {prompt, duration?, resolution?, ratio?, firstFrameAssetId?} | 生视频：${video.provider}；先用反推/生图拿首帧再传 firstFrameAssetId 即图生视频 |
 | 智能方案 | POST /api/plans | {title, customer, ...资料字段, pageCount?} | 产出可编辑 PPT 方案。页数由 pageCount 定（9-16，默认 9）；**页数越多越吃模型输出预算**，超出模型上限会返回 PLAN_OUTPUT_TRUNCATED |
 | 方案列表 | GET /api/plans | - | 历史方案（侧栏「历史对话」同款数据源） |
-| 接单解析 | POST /api/orders/intake | {rawInput} | 客户原话→结构化需求（**只解析，不建档**）。返回字段与建档请求体一一对应 |
-| 接单建档 | POST /api/orders | 上一步的返回值直接当请求体 | 解析完**必须再调这一步**，接单才会出现在「开始接单」列表里 |
+| 接单解析 | POST /api/orders/intake | {rawInput, clientRequestId?, source?, sourceRef?} | 客户原话→结构化需求。不带 source 时**只解析，不建档**，返回字段与建档请求体一一对应；带 source=digital-human 时自动建档并返回 orderId（可配 AUTO_DRAFT_PLAN=1 自动出方案草稿）。幂等：clientRequestId 或请求头 X-Idempotency-Key。机器 API Key 需 order:write 权限（如 sales / tenant_admin / operator 角色） |
+| 接单建档 | POST /api/orders | 上一步的返回值直接当请求体 | 不带 source 调用解析后**必须再调这一步**，接单才会出现在「开始接单」列表里 |
+| 方案草稿 | POST /api/orders/:id/draft-plan | - | 需求单→DRAFT 方案草稿（未发布未冻结，回写订单 planId）；重复调用返回既有方案不重复建；失败可重试 |
+| 方案发布 | POST /api/plans/:id/publish | - | 人工确认草稿后发布（解除 DRAFT），客户分享链接才可访问 |
+| 讲解音频 | POST /api/plans/:id/narration-audio | {text} | 按讲稿文本合成 WAV（需配置 NARRATION_TTS_URL；不可用时只影响音频，返回 503，不影响方案/报价） |
 | 接单列表 | GET /api/orders | - | 接待线索与状态（了解客户→需求确认→方案匹配→报价→成单） |
 | 产品库 | GET /api/products | - | 公共库+我的库合并（含分类/品牌/产品图） |
 | 品类字典 | GET /api/categories | - | 39 个预置品类+租户自定义分类 |
@@ -277,7 +280,7 @@ curl -s "${origin}/api/agent/manifest?effective=1" -H "Authorization: Bearer $TO
 | 设备点位图 | POST /api/layouts | JSON（见 §4.1） | 智能体可直接把产品按坐标布到户型图上 |
 | 图纸列表 | GET /api/layouts | - | 已保存的点位图（含 points 设备坐标清单） |
 | 知识库检索 | POST /api/knowledge/external/search | {query} | 外部 RAG（WeKnora/Obsidian） |
-| 内容提取 | POST /api/content/extractions/upload | multipart file+docType | 产品资料→结构化入库并同步产品库 |
+| 内容提取 | POST /api/content/extractions/upload | multipart file+docType | 产品资料→结构化入库并同步产品库；纪要/转写可走 POST /api/content/extractions/transcript（支持请求头 X-Idempotency-Key 幂等，重复请求返回上次摘要、不重复建档与同步产品） |
 | 对标账号 | GET/POST /api/benchmark/accounts | {platform, accountName, homeUrl, groupTag?} | 配置要盯的对标账号（平台名自填，不限具体站点） |
 | 采集契约 | GET /api/benchmark/collect-spec | - | 要采哪些字段、怎么算热度、怎么排序、保留多久 —— **Agent 按这份契约采，不要自己拍字段** |
 | 提交采集内容 | POST /api/benchmark/contents | {items:[{accountId,title,text,sourceUrl,play?,like?,comment?,collect?,share?,publishedAt?}]} | 同一 sourceUrl 幂等（只更新不重复入库） |

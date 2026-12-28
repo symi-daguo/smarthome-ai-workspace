@@ -235,6 +235,16 @@ export class PlansController {
     return this.plans.updateDemo(user.activeTenantId as string, id, dto);
   }
 
+  /** 发布方案草稿（解除 DRAFT）：人工确认完善后开放客户分享链接 */
+  @RequirePermissions('content:generate')
+  @Post(':id/publish')
+  publish(
+    @CurrentUser() user: AuthProfile & { activeTenantId?: string },
+    @Param('id') id: string,
+  ) {
+    return this.plans.publish(user.activeTenantId as string, id);
+  }
+
   /** 逐页校对确认：把当前版本标记为已校对；之后任何一次改文案都会让它自动失效 */
   @RequirePermissions('content:generate')
   @Post(':id/review')

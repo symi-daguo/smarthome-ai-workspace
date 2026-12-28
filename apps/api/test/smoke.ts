@@ -15,7 +15,7 @@ import { TokenService } from '../src/billing/token.service.js';
 import { CanvasService } from '../src/canvas/canvas.service.js';
 import { PrismaService } from '../src/prisma/prisma.module.js';
 import { resolveMinimaxVideoModel } from '../src/media/video-provider.js';
-import { buildUserContent, extractJsonValue, classifyJsonFailure, resolveChatModel, isTruncatedOutput, normalizeObjectFields } from '../src/llm/llm.service.js';
+import { buildUserContent, extractJsonValue, classifyJsonFailure, resolveChatModel, isTruncatedOutput, normalizeObjectFields, LlmService } from '../src/llm/llm.service.js';
 import { mapIntakeError } from '../src/orders/orders.service.js';
 import { DEFAULT_CHAT_MODEL } from '../src/llm/llm.constants.js';
 import { providerKeyOf, scopeOf } from '../src/llm/llm-options.js';
@@ -3476,6 +3476,272 @@ async function main(): Promise<void> {
   await request(base, `/api/orders/${orderId}`, { ...authA, method: 'DELETE' });
   const orderAfterDel = await request(base, `/api/orders/${orderId}`, authA);
   check('删除接待线索后 404', orderAfterDel.status === 404);
+
+  // ---------- 1.7.24 采集端入站：内容提取幂等 / 接单来源 / 需求单→方案草稿 ----------
+  {
+    const llm = app.get(LlmService) as unknown as {
+      chatObject: (input: unknown) => Promise<unknown>;
+      chatJson: (input: unknown) => Promise<unknown>;
+    };
+    const origChatObject = llm.chatObject;
+    const origChatJson = llm.chatJson;
+    const authHeader = (authA.headers as Record<string, string>).Authorization;
+    const hh = (extra: Record<string, string> = {}): Record<string, string> => ({ Authorization: authHeader, ...extra });
+    const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+    try {
+      // ---- 1) 内容提取入站幂等：product → 自动确认并同步产品库；重复 X-Idempotency-Key 不重复建 ----
+      {
+        const prodBefore = await prisma.product.count({ where: { tenantId: tenantA } });
+        const jobsBefore = await prisma.extractionJob.count({ where: { tenantId: tenantA } });
+        const docsBefore = await prisma.extractedDocument.count({ where: { tenantId: tenantA } });
+        const extKey = `smoke-ext-idem-${randomUUID()}`;
+        const extBody = JSON.stringify({
+          docType: 'product',
+          title: '冒烟智能网关',
+          text: '产品名称：冒烟智能网关。\n型号：SMK-9000\n价格：¥899\n规格：8路输出，支持 Zigbee 3.0\n核心卖点：稳定可靠，响应快。',
+        });
+        const ext1 = await request<{ id: string; status: string; document?: { id: string; confirmed: boolean } }>(
+          base, '/api/content/extractions/transcript',
+          { method: 'POST', headers: hh({ 'X-Idempotency-Key': extKey }), body: extBody },
+        );
+        const prodAfter1 = await prisma.product.count({ where: { tenantId: tenantA } });
+        check(
+          '内容提取入站（product）无缺失自动确认并同步产品库',
+          ext1.status === 201 && ext1.body?.status === 'CONFIRMED' && ext1.body?.document?.confirmed === true
+            && prodAfter1 === prodBefore + 1,
+          `status=${ext1.status} body=${JSON.stringify(ext1.body).slice(0, 160)}`,
+        );
+        const ext2 = await request<{ id: string; deduped?: boolean; document?: { id: string } }>(
+          base, '/api/content/extractions/transcript',
+          { method: 'POST', headers: hh({ 'X-Idempotency-Key': extKey }), body: extBody },
+        );
+        const prodAfter2 = await prisma.product.count({ where: { tenantId: tenantA } });
+        const jobsAfter2 = await prisma.extractionJob.count({ where: { tenantId: tenantA } });
+        const docsAfter2 = await prisma.extractedDocument.count({ where: { tenantId: tenantA } });
+        check(
+          '同 X-Idempotency-Key 重放：返回上次作业摘要，不重复建档/不重复同步产品',
+          ext2.status === 201 && ext2.body?.deduped === true && ext2.body?.id === ext1.body?.id
+            && ext2.body?.document?.id === ext1.body?.document?.id
+            && prodAfter2 === prodAfter1 && jobsAfter2 === jobsBefore + 1 && docsAfter2 === docsBefore + 1,
+          `status=${ext2.status} deduped=${String(ext2.body?.deduped)} jobs=${jobsAfter2} docs=${docsAfter2} prod=${prodAfter2}`,
+        );
+        const ext3 = await request<{ id: string; deduped?: boolean }>(
+          base, '/api/content/extractions/transcript',
+          { method: 'POST', headers: hh(), body: extBody },
+        );
+        check(
+          '不带 X-Idempotency-Key 保持原行为（每次新建作业）',
+          ext3.status === 201 && ext3.body?.deduped !== true && ext3.body?.id !== ext1.body?.id,
+          `status=${ext3.status} id=${ext3.body?.id}`,
+        );
+      }
+
+      // ---- 2) 机器 API Key 调 intake 需要 order:write：权限不足给清晰错误 ----
+      {
+        const svcViewer = await request<{ id: string }>(base, '/api/agent/service-accounts', {
+          method: 'POST', ...authA, body: JSON.stringify({ name: '冒烟只读采集账号', roleKey: 'viewer' }),
+        });
+        const svcViewerKey = await request<{ token: string }>(base, '/api/agent/keys', {
+          method: 'POST', ...authA, body: JSON.stringify({ name: '冒烟只读采集 Key', serviceAccountId: svcViewer.body.id }),
+        });
+        const denied = await request<{ message?: string; code?: string }>(base, '/api/orders/intake', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${svcViewerKey.body.token}`, 'X-Idempotency-Key': `smoke-dh-denied-${randomUUID()}` },
+          body: JSON.stringify({ rawInput: '客户想咨询全屋智能，预算 3 万', source: 'digital-human', sourceRef: 'deny-ref' }),
+        });
+        check(
+          '机器 Key 缺 order:write：403 且错误写明缺少的权限',
+          denied.status === 403 && /PERMISSION_DENIED/.test(denied.body?.message ?? '') && /order:write/.test(denied.body?.message ?? ''),
+          `status=${denied.status} msg=${denied.body?.message ?? ''}`,
+        );
+        await request(base, `/api/team/service-accounts/${svcViewer.body.id}`, { method: 'DELETE', ...authA });
+      }
+
+      // ---- 3) digital-human 接单 + 自动草稿（AUTO_DRAFT_PLAN=1） ----
+      let intakeCalls = 0;
+      let planCalls = 0;
+      let planStubFail = false;
+      const stubParsed = {
+        customer: '冒烟采集客户', phone: '', community: '测试小区', area: '120', layout: '三室两厅',
+        budget: '3-5万', ecosystem: '主流生态', needs: '客厅灯光、主卧窗帘、全屋WiFi', categories: '',
+        renoStage: 'designing', moveInDate: '', city: '', district: '', address: '', store: '',
+        residents: '三口之家', priority1: '客厅灯光', priority2: '主卧窗帘', priority3: '',
+        exclusions: '', habits: '', nightHabits: '', devicePrefs: '',
+        scenes: ['movie'],
+        systems: { lighting: { need: 'yes', area: '客厅' }, curtain: { need: 'yes', area: '主卧' } },
+        budgetMin: 30000, budgetMax: 50000, budgetScope: '',
+      };
+      llm.chatObject = async () => { intakeCalls += 1; return stubParsed; };
+      llm.chatJson = async () => {
+        planCalls += 1;
+        if (planStubFail) throw new Error('LLM_JSON_PARSE_FAILED');
+        return Array.from({ length: 9 }, (_, i) => ({
+          heading: `冒烟页${i + 1}`, subtitle: '', body: '正文', bullets: ['要点：说明'], narration: '讲稿', quote: '收束',
+        }));
+      };
+      process.env.AUTO_DRAFT_PLAN = '1';
+
+      const ordersBefore = await prisma.orderRequest.count({ where: { tenantId: tenantA } });
+      const plansBefore = await prisma.planProject.count({ where: { tenantId: tenantA } });
+      const dhKey = `smoke-dh-intake-${randomUUID()}`;
+      const dhBody = JSON.stringify({
+        rawInput: '冒烟采集客户，120㎡ 三室两厅，预算 3-5 万，想做客厅灯光与主卧窗帘',
+        source: 'digital-human', sourceRef: 'dh-ref-001',
+      });
+      const dhRes = await request<{ customer?: string; orderId?: string; draftPlanAuto?: boolean; deduped?: boolean }>(
+        base, '/api/orders/intake',
+        { method: 'POST', headers: hh({ 'X-Idempotency-Key': dhKey }), body: dhBody },
+      );
+      check(
+        'digital-human 接单自动建档并返回 orderId',
+        dhRes.status === 201 && Boolean(dhRes.body?.orderId) && dhRes.body?.customer === '冒烟采集客户'
+          && dhRes.body?.draftPlanAuto === true,
+        `status=${dhRes.status} body=${JSON.stringify(dhRes.body).slice(0, 160)}`,
+      );
+      const dhOrderId = dhRes.body?.orderId ?? '';
+      let dhOrder: { planId?: string | null; draftPlanStatus?: string; draftPlanError?: string } | null = null;
+      for (let i = 0; i < 100; i += 1) {
+        dhOrder = await prisma.orderRequest.findUnique({
+          where: { id: dhOrderId },
+          select: { planId: true, draftPlanStatus: true, draftPlanError: true },
+        });
+        if (dhOrder?.draftPlanStatus === 'ready' || dhOrder?.draftPlanStatus === 'failed') break;
+        await sleep(100);
+      }
+      check(
+        '采集端订单异步自动生成方案草稿（状态 ready）',
+        dhOrder?.draftPlanStatus === 'ready' && Boolean(dhOrder?.planId),
+        JSON.stringify(dhOrder),
+      );
+      const dhPlanId = dhOrder?.planId ?? '';
+      const dhPlan = await request<{
+        draft?: boolean; customer?: string; keySpaces?: string; needs?: string; area?: string; shareToken?: string;
+      }>(base, `/api/plans/${dhPlanId}`, authA);
+      check(
+        '方案草稿可打开，预填客户/需求/重点空间，draft=true',
+        dhPlan.status === 200 && dhPlan.body?.draft === true && dhPlan.body?.customer === '冒烟采集客户'
+          && String(dhPlan.body?.needs ?? '').includes('客厅灯光')
+          && String(dhPlan.body?.keySpaces ?? '').includes('客厅'),
+        `status=${dhPlan.status} customer=${dhPlan.body?.customer} keySpaces=${dhPlan.body?.keySpaces}`,
+      );
+      const quoteCount = await prisma.quote.count({ where: { orderId: dhOrderId } });
+      check('方案草稿未冻结报价（不创建报价单）', quoteCount === 0, `quotes=${quoteCount}`);
+      const shareToken = dhPlan.body?.shareToken ?? '';
+      const shareBefore = await request(base, `/api/public/plans/${shareToken}`);
+      check('方案草稿未发布：客户分享链接 404', shareBefore.status === 404, `status=${shareBefore.status}`);
+
+      // 重复同 key 接单：同一 orderId，不重复建档/不重复出草稿
+      const dhReplay = await request<{ orderId?: string; deduped?: boolean }>(base, '/api/orders/intake', {
+        method: 'POST', headers: hh({ 'X-Idempotency-Key': dhKey }), body: dhBody,
+      });
+      const ordersAfterReplay = await prisma.orderRequest.count({ where: { tenantId: tenantA } });
+      const plansAfterReplay = await prisma.planProject.count({ where: { tenantId: tenantA } });
+      check(
+        '接单 X-Idempotency-Key 重放：同一 orderId，不重复建档/不重复出草稿',
+        dhReplay.status === 201 && dhReplay.body?.deduped === true && dhReplay.body?.orderId === dhOrderId
+          && ordersAfterReplay === ordersBefore + 1 && plansAfterReplay === plansBefore + 1,
+        `deduped=${String(dhReplay.body?.deduped)} orders=${ordersAfterReplay} plans=${plansAfterReplay}`,
+      );
+
+      const dpAgain = await request<{ planId?: string; status?: string; deduped?: boolean }>(
+        base, `/api/orders/${dhOrderId}/draft-plan`, { method: 'POST', ...authA },
+      );
+      const plansAfterAgain = await prisma.planProject.count({ where: { tenantId: tenantA } });
+      check(
+        '重复调用 draft-plan 返回既有草稿（不重复建方案）',
+        dpAgain.status === 201 && dpAgain.body?.planId === dhPlanId && dpAgain.body?.deduped === true
+          && plansAfterAgain === plansBefore + 1,
+        `status=${dpAgain.status} planId=${dpAgain.body?.planId}`,
+      );
+
+      const pub = await request<{ draft?: boolean; shareToken?: string }>(base, `/api/plans/${dhPlanId}/publish`, { method: 'POST', ...authA });
+      const shareAfter = await request(base, `/api/public/plans/${shareToken}`);
+      check(
+        '人工发布草稿后分享链接可访问',
+        pub.status === 201 && pub.body?.draft === false && shareAfter.status === 200,
+        `pub=${pub.status} share=${shareAfter.status}`,
+      );
+
+      const narrOk = await request<{ available?: boolean; bytes?: number }>(base, `/api/plans/${dhPlanId}/narration-audio`, {
+        method: 'POST', ...authA, body: JSON.stringify({ text: '冒烟讲解音频。' }),
+      });
+      check(
+        '讲解音频在已配置 TTS 时正常合成',
+        narrOk.status === 201 && narrOk.body?.available === true && Number(narrOk.body?.bytes) > 44,
+        `status=${narrOk.status} bytes=${narrOk.body?.bytes}`,
+      );
+
+      // ---- 4) 草稿生成失败不阻塞建单；可人工重试；TTS 不可用只影响音频 ----
+      planStubFail = true;
+      const failKey = `smoke-dh-intake-fail-${randomUUID()}`;
+      const failRes = await request<{ orderId?: string; draftPlanAuto?: boolean }>(base, '/api/orders/intake', {
+        method: 'POST', headers: hh({ 'X-Idempotency-Key': failKey }),
+        body: JSON.stringify({ rawInput: '冒烟失败重试客户，预算 2 万，想做灯光', source: 'digital-human', sourceRef: 'dh-ref-002' }),
+      });
+      const failOrderId = failRes.body?.orderId ?? '';
+      let failOrder: { planId?: string | null; draftPlanStatus?: string; draftPlanError?: string } | null = null;
+      for (let i = 0; i < 100; i += 1) {
+        failOrder = await prisma.orderRequest.findUnique({
+          where: { id: failOrderId },
+          select: { planId: true, draftPlanStatus: true, draftPlanError: true },
+        });
+        if (failOrder?.draftPlanStatus === 'failed' || failOrder?.draftPlanStatus === 'ready') break;
+        await sleep(100);
+      }
+      check(
+        '草稿生成失败不阻塞建单：只记 failed + 错误，订单仍有 orderId',
+        failRes.status === 201 && Boolean(failOrderId) && failOrder?.draftPlanStatus === 'failed'
+          && Boolean(failOrder?.draftPlanError) && !failOrder?.planId,
+        `status=${failRes.status} state=${JSON.stringify(failOrder)}`,
+      );
+      planStubFail = false;
+      const retry = await request<{ planId?: string; status?: string; deduped?: boolean }>(
+        base, `/api/orders/${failOrderId}/draft-plan`, { method: 'POST', ...authA },
+      );
+      const retryPlanId = retry.body?.planId ?? '';
+      const retryPlan = await prisma.planProject.findUnique({
+        where: { id: retryPlanId }, select: { draft: true, customer: true },
+      });
+      check(
+        '人工重试 draft-plan：失败后可生成草稿且仍为 DRAFT',
+        retry.status === 201 && retry.body?.status === 'ready' && Boolean(retryPlanId) && retryPlan?.draft === true,
+        `status=${retry.status} planId=${retryPlanId}`,
+      );
+
+      fakeTtsMode = 'json';
+      const narrFail = await request<{ message?: string }>(base, `/api/plans/${retryPlanId}/narration-audio`, {
+        method: 'POST', ...authA, body: JSON.stringify({ text: '失败场景音频。' }),
+      });
+      fakeTtsMode = 'wav';
+      const planAfterTtsFail = await request(base, `/api/plans/${retryPlanId}`, authA);
+      check(
+        'TTS 不可用只影响音频（音频 503），方案草稿仍可读',
+        narrFail.status >= 500 && planAfterTtsFail.status === 200,
+        `narr=${narrFail.status} plan=${planAfterTtsFail.status}`,
+      );
+
+      // ---- 5) 不带 source 的 intake 保持原行为：只解析、不建档 ----
+      const plainBefore = await prisma.orderRequest.count({ where: { tenantId: tenantA } });
+      const plainRes = await request<{ customer?: string; orderId?: string }>(base, '/api/orders/intake', {
+        method: 'POST', ...authA,
+        body: JSON.stringify({ rawInput: '普通客户想做全屋智能，预算两万，重点关注灯光与窗帘', clientRequestId: `smoke-plain-intake-${randomUUID()}` }),
+      });
+      const plainAfter = await prisma.orderRequest.count({ where: { tenantId: tenantA } });
+      check(
+        '不带 source 的走法保持原行为：只解析不建档（无 orderId）',
+        plainRes.status === 201 && plainRes.body?.customer === '冒烟采集客户' && !plainRes.body?.orderId
+          && plainAfter === plainBefore,
+        `status=${plainRes.status} orderId=${plainRes.body?.orderId ?? ''}`,
+      );
+      check('解析调用次数与草稿调用次数符合预期（无重复触发）', intakeCalls === 3 && planCalls === 4, `intakeCalls=${intakeCalls} planCalls=${planCalls}`);
+    } finally {
+      llm.chatObject = origChatObject;
+      llm.chatJson = origChatJson;
+      delete process.env.AUTO_DRAFT_PLAN;
+      fakeTtsMode = 'wav';
+    }
+  }
 
   // ---------- 报价单后端化（1.3.9 阶段 1）：保存 → 详情 → 历史 → 导出 ----------
   // 这一块锁死的是「金额口径」：产品价是整数元、报价单是整数分，换算点只能有一处。

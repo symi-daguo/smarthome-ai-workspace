@@ -43,7 +43,7 @@ export interface PlanPage {
   quote?: string;
 }
 
-interface PlanInput {
+export interface PlanInput {
   tenantId: string;
   userId: string;
   title: string;
@@ -84,6 +84,8 @@ interface PlanInput {
   clientRequestId?: string;
   /** 关联项目（1.7.9，可空）：项目详情据此列出「这个项目出过哪些方案」 */
   projectId?: string;
+  /** 需求单→方案草稿（1.7.24）：true = DRAFT（未发布、未冻结；分享链接 404） */
+  draft?: boolean;
 }
 
 const STYLE_NAMES: Record<string, string> = {
@@ -388,6 +390,7 @@ export class PlansService {
           layoutPoints: (input.layoutPoints ?? null) as never,
           clientRequestId: input.clientRequestId ?? null,
           projectId: input.projectId ?? null,
+          draft: input.draft === true,
         },
       });
         } catch (error) {
@@ -1038,6 +1041,24 @@ export class PlansService {
     return { ...updated, reviewed: true, versionNo: plan.versionNo };
   }
 
+  /**
+   * 发布方案（1.7.24）：解除 DRAFT 状态，客户分享链接从此可访问。
+   *
+   * 需求单自动生成的方案草稿是 `draft=true`（未发布、未冻结）——
+   * 只有人工确认完善后调用本接口，才能把分享链接交到客户手里。
+   * 非草稿重复调用是幂等的（alreadyPublished=true），不会改任何内容。
+   */
+  async publish(tenantId: string, id: string) {
+    const plan = await this.prisma.planProject.findFirst({
+      where: { id, tenantId },
+      select: { id: true, draft: true, shareToken: true },
+    });
+    if (!plan) throw new NotFoundException('PLAN_NOT_FOUND');
+    if (!plan.draft) return { id: plan.id, draft: false, shareToken: plan.shareToken, alreadyPublished: true };
+    await this.prisma.planProject.update({ where: { id }, data: { draft: false } });
+    return { id: plan.id, draft: false, shareToken: plan.shareToken, alreadyPublished: false };
+  }
+
   /** 逐页审稿编辑：更新单页并版本 +1 */
   async updatePage(
     tenantId: string,
@@ -1213,9 +1234,9 @@ export class PlansService {
   ): Promise<{ assetId: string; tenantId: string } | null> {
     const row = await this.prisma.planProject.findUnique({
       where: { shareToken: token },
-      select: { tenantId: true, interactiveDemo: true },
+      select: { tenantId: true, draft: true, interactiveDemo: true },
     });
-    if (!row) return null;
+    if (!row || row.draft) return null;
     const demo = parsePlanDemo(row.interactiveDemo);
     if (!demo) return null;
     if (zoneIndex === undefined) {
@@ -1239,6 +1260,8 @@ export class PlansService {
   async byShareToken(token: string) {
     const plan = await this.prisma.planProject.findUnique({ where: { shareToken: token } });
     if (!plan) throw new NotFoundException('PLAN_NOT_FOUND');
+    // DRAFT 草稿（1.7.24）：未发布，客户分享链接一律按不存在处理（不能靠枚举 token 看到草稿）
+    if (plan.draft) throw new NotFoundException('PLAN_NOT_FOUND');
     const pages = Array.isArray(plan.pages) ? (plan.pages as unknown as SharePageSource[]) : [];
     return {
       title: plan.title,
@@ -1302,10 +1325,11 @@ export class PlansService {
   }> {
     const row = await this.prisma.planProject.findUnique({
       where: { shareToken: token },
-      select: { tenantId: true, floorplanAssetId: true, renderedFloorplanAssetId: true, videoAssetIds: true },
+      select: { tenantId: true, draft: true, floorplanAssetId: true, renderedFloorplanAssetId: true, videoAssetIds: true },
     });
-    if (!row) throw new NotFoundException('PLAN_NOT_FOUND');
-    return row;
+    if (!row || row.draft) throw new NotFoundException('PLAN_NOT_FOUND');
+    const { draft: _draft, ...refs } = row;
+    return refs;
   }
 }
 

@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   Param,
   Post,
   Query,
@@ -73,10 +74,13 @@ export class ContentController {
   }
 
   // P3 对话纪要抽取（LLM 结构化，未配置 key 时降级规则）
+  // 可选请求头 X-Idempotency-Key：同一租户同一 key 重复请求返回上次的作业/文档摘要，
+  // 不重复创建 ExtractedDocument、不重复同步产品；不带该头保持原行为（每次都新建作业）。
   @Post('transcript')
   fromTranscript(
     @CurrentUser() user: AuthProfile & { activeTenantId?: string },
     @Body(new ZodValidationPipe(transcriptExtractSchema)) dto: TranscriptExtractDto,
+    @Headers('x-idempotency-key') idempotencyKey?: string,
   ) {
     return this.content.run({
       tenantId: user.activeTenantId as string,
@@ -85,6 +89,7 @@ export class ContentController {
       sourceRef: dto.title ?? '对话纪要',
       docType: dto.docType,
       text: dto.text,
+      idempotencyKey,
     });
   }
 

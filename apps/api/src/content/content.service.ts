@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { Prisma } from '@prisma/client';
 import { shanghaiDayEnd, shanghaiDayStart } from '../common/day-range.js';
 import { decodeUploadName } from '../common/upload-name.js';
+import { IdempotencyService } from '../common/idempotency.service.js';
 import { PrismaService } from '../prisma/prisma.module.js';
 import { FIELD_SPECS } from './extractors/fields.js';
 import { runExtraction } from './extractors/pipeline.js';
@@ -20,6 +21,7 @@ export class ContentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly llm: LlmService,
+    private readonly idem: IdempotencyService,
   ) {}
 
   assertFile(file?: Express.Multer.File): void {
@@ -31,8 +33,44 @@ export class ContentService {
     }
   }
 
-  /** 三源统一入口：建 job -> 执行管道 -> 落库抽取结果（状态 REVIEWING / FAILED） */
+  /**
+   * 三源统一入口：建 job -> 执行管道 -> 落库抽取结果（状态 REVIEWING / FAILED）。
+   *
+   * 入站幂等（1.7.24）：带 `idempotencyKey` 时（transcript 端点的 X-Idempotency-Key 头），
+   * 用 `(tenantId, key)` 抢占 —— 重复请求返回上次的详情摘要，不重复建 ExtractedDocument、
+   * 不重复同步产品。键加 `content-transcript:` 前缀，避免与其他业务的同名字段冲突
+   * （idempotency 表是租户内全局唯一，不分 kind）。
+   */
   async run(opts: {
+    tenantId: string;
+    userId: string;
+    source: 'UPLOAD' | 'URL' | 'TRANSCRIPT';
+    sourceRef: string;
+    docType: DocType;
+    text?: string;
+    file?: Express.Multer.File;
+    idempotencyKey?: string;
+  }) {
+    const rawKey = opts.idempotencyKey?.trim() || undefined;
+    const idemKey = rawKey ? `content-transcript:${rawKey}` : undefined;
+    if (idemKey) {
+      const claim = await this.idem.claim(opts.tenantId, idemKey, 'content-transcript');
+      if (!claim.fresh) {
+        if (claim.previous) return { ...(claim.previous as Record<string, unknown>), deduped: true };
+        return { deduped: true, inProgress: true };
+      }
+    }
+    try {
+      const out = await this.doRun(opts);
+      if (idemKey) await this.idem.complete(opts.tenantId, idemKey, 'content-transcript', out);
+      return out;
+    } catch (e) {
+      if (idemKey) await this.idem.release(opts.tenantId, idemKey);
+      throw e;
+    }
+  }
+
+  private async doRun(opts: {
     tenantId: string;
     userId: string;
     source: 'UPLOAD' | 'URL' | 'TRANSCRIPT';

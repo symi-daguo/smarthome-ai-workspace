@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import type { AuthProfile } from '../auth/auth.service.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
@@ -55,10 +55,35 @@ export class OrdersController {
    * 服务层会写幂等记录（IdempotencyRecord）、写额度流水（TokenLedger）
    * 并扣减租户额度余额，属于落库 + 扣费的写动作。
    */
+  /**
+   * 接单入站（1.7.24）：兼容采集端。
+   *
+   * - 机器 API Key 调本接口需要 `order:write`（服务账号角色需含该权限，如 tenant_admin / sales / operator / delivery / service；viewer 无）。
+   * - 可选 `source=digital-human` + `sourceRef`：自动建档并返回 `orderId`；
+   *   不带 source 保持原行为（只解析、不建档，解析完需再调 POST /api/orders）。
+   * - 幂等键：请求体 `clientRequestId` 优先；没带时取请求头 `X-Idempotency-Key`。
+   */
   @RequirePermissions('order:write')
   @Post('intake')
-  intake(@CurrentUser() user: AuthProfile & { activeTenantId?: string }, @Body(new ZodValidationPipe(intakeSchema)) dto: IntakeDto) {
-    return this.orders.intake(user.activeTenantId as string, user.id, dto.rawInput, dto.clientRequestId);
+  intake(
+    @CurrentUser() user: AuthProfile & { activeTenantId?: string },
+    @Body(new ZodValidationPipe(intakeSchema)) dto: IntakeDto,
+    @Headers('x-idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.orders.intake(user.activeTenantId as string, user.id, dto, idempotencyKey);
+  }
+
+  /**
+   * 需求单 → 方案草稿（DRAFT，未发布未冻结）。可重复调用：已有 planId 直接返回、
+   * 生成中返回 generating、失败可再调一次重试；不会生成重复方案。
+   */
+  @RequirePermissions('order:write')
+  @Post(':id/draft-plan')
+  draftPlan(
+    @CurrentUser() user: AuthProfile & { activeTenantId?: string },
+    @Param('id') id: string,
+  ) {
+    return this.orders.draftPlan(user.activeTenantId as string, user.id, id);
   }
 
   @RequirePermissions('order:write')
