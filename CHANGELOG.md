@@ -2,6 +2,26 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.8.3] - 2026-12-31
+
+依赖安全审计清零（无功能改动、无接口变化、无 schema 变化）。`pnpm audit --registry=https://registry.npmjs.org` 由 48 条（7 low / 15 moderate / 26 high）降为 **0 条**：全部是间接依赖，按既有纪律在 `pnpm-workspace.yaml` 的 `overrides` 里用精确版本选择器顶到已修复版本，不新增任何直接依赖。
+
+### 传递依赖修复（overrides）
+
+- `minimatch` 9.0.9 / 10.2.6 / 11.0.9 / 11.0.10 → **11.0.31**（DFA cache / 缓存键 / ReDoS 等 6 条 moderate/low）
+- `@isaacs/nonrecursive-glob-match` 1.1.0 → **1.1.14**（minimatch 11 传递依赖，DFA cache 内存放大）
+- `semver` 5.7.2 → **5.7.3**、6.3.1 → **6.3.2**、7.7.4 / 7.8.5 → **7.8.6**（ReDoS）
+- `parse5` 8.0.1 → **8.1.1**（低代理项解析 DoS；api 的 jsdom 解析 HTML 链路）
+- `mysql2` 3.24.4 → **3.27.0**（NO_BACKSLASH_ESCAPE 下 SQL 注入；prisma CLI 传递依赖）
+- `js-yaml` 4.3.2 → **4.3.3**（资源耗尽；electron-builder 打包期读配置）
+- `es-toolkit` 1.52.0 → **1.54.0**（compat template 编译问题；mermaid 渲染链路，同大版本）
+- `tar` 7.5.22 → **8.2.3**（解压安全/DoS 系列公告；修复版只在 8.x，仅 electron-builder 与 node-gyp 打包期使用）。兼容性实测：tar 8 仍提供 CJS 入口，`extract/create/c/x` 签名不变，`electron-builder --mac --dir` 实跑打包通过。
+
+### 验证
+
+- 升级后实跑：typecheck / check:docs / check:brand / check:templates(212) / check:pptx / check:plan-html / check:release-signing / check:map(59) / check:backup / build 全绿；smoke **1240/1240**（干净库基线 + 无模型 Key 环境）；`pnpm audit --registry=https://registry.npmjs.org` 0 条。
+- `COMPLIANCE.md` 补「依赖漏洞审计」一节记录口径与 tar 跨大版本的依据。
+
 ## [1.8.2] - 2026-12-31
 
 小版本迭代：客户地图加雷达扫描与城市覆盖圈、客户圆点全量显示（去掉聚合，百位客户逐个可点）；首页看板布局改为可按用户自定义并存服务端。接口新增两条（首页布局读/写），能力清单 238 → 240 条，无破坏性改动。

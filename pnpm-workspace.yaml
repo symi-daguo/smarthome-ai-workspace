@@ -90,5 +90,27 @@ overrides:
   #   @electron/universal 用命名导入 `{ minimatch }`；
   #   app-builder-lib 用 `new minimatch.Minimatch(pattern, opts)`。
   # 这两条只影响打包（开发期），不影响运行时与交付物内容。
-  minimatch@9.0.9: 11.0.9
-  minimatch@10.2.6: 11.0.9
+  minimatch@9.0.9: 11.0.31
+  minimatch@10.2.6: 11.0.31
+  # ===== 1.8.3 复审：新一轮 audit 公告（均已有修复版，全部 >24h 供应链窗口）=====
+  # minimatch 11.0.9 / 11.0.10 自身也落入新公告（DFA cache / 缓存键等，修复版要求 >=11.0.25）
+  minimatch@11.0.9: 11.0.31
+  minimatch@11.0.10: 11.0.31
+  # moderate：minimatch 11 的传递依赖（DFA cache eviction 内存放大），修复版 >=1.1.11
+  '@isaacs/nonrecursive-glob-match@1.1.0': 1.1.14
+  # moderate：semver ReDoS（5/6/7 三条线均已有补丁；只动被审计命中的旧版本）
+  semver@5.7.2: 5.7.3
+  semver@6.3.1: 6.3.2
+  semver@7.7.4: 7.8.6
+  semver@7.8.5: 7.8.6
+  # high：parse5 低代理项解析 DoS（api 的 jsdom 解析 HTML 链路，8.0.1 → 8.1.1 同大版本补丁）
+  parse5@8.0.1: 8.1.1
+  # high：mysql2 NO_BACKSLASH_ESCAPE 下 SQL 注入（prisma CLI 传递依赖，仅迁移/生成期）
+  mysql2@3.24.4: 3.27.0
+  # high：js-yaml 资源耗尽（electron-builder 打包期读取 yml 配置）
+  js-yaml@4.3.2: 4.3.3
+  # high：es-toolkit compat template 编译问题（mermaid 图表渲染链路，1.52.0 → 1.54.0 同大版本）
+  es-toolkit@1.52.0: 1.54.0
+  # high：tar 系列公告（解压安全/DoS，修复版全在 8.x；仅 electron-builder 与 node-gyp 打包期使用）
+  # 兼容性：tar 8 仍提供 CJS 入口，electron-builder 只用到 tar.extract({file,cwd,strip}) / tar.create 的原有签名
+  tar@7.5.22: 8.2.3

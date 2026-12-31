@@ -1,9 +1,9 @@
 # 智能家居 AI 工作台
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
-[![Version](https://img.shields.io/badge/version-1.8.2-informational.svg)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.8.3-informational.svg)](./CHANGELOG.md)
 
-> 当前版本：**1.8.2** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
+> 当前版本：**1.8.3** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
 > · 文档索引：[docs/README.md](./docs/README.md)
 
 **在线界面预览**：[https://www.cnsymi.cn/smarthome-ai-workspace/](https://www.cnsymi.cn/smarthome-ai-workspace/)（展示页源码在 [`docs/showcase/index.html`](./docs/showcase/index.html)，纯静态页面，无外部脚本与第三方统计）

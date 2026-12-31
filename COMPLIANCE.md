@@ -54,6 +54,13 @@
 > 图片素材的制作约束与口径见 [apps/web/public/images/README.md](./apps/web/public/images/README.md)。
 > `check:brand` 只扫文本文件，扫不到图片里的文字，因此图片侧另有「生成时禁止出现文字/logo/水印」的硬约束。
 
+## 二·补、依赖漏洞审计
+
+- 复审日期 **2026-12-31**（v1.8.3）：`pnpm audit --registry=https://registry.npmjs.org` 结果为 **0 条已知漏洞**。
+- 修复方式遵守「不新增直接依赖」：全部在 `pnpm-workspace.yaml` 的 `overrides` 里用**精确版本选择器**把传递依赖顶到已修复版本（minimatch 11.0.31、@isaacs/nonrecursive-glob-match 1.1.14、semver 5.7.3 / 6.3.2 / 7.8.6、parse5 8.1.1、mysql2 3.27.0、js-yaml 4.3.3、es-toolkit 1.54.0、tar 8.2.3），所有目标版本发布均已超过 24 小时供应链窗口。
+- 跨大版本顶版只有 tar（7.5.22 → 8.2.3，修复版只在 8.x）：仅 electron-builder 与 node-gyp 在**打包期**使用，tar 8 仍提供 CJS 入口且 `extract/create/c/x` 签名不变；已在 `electron-builder --mac --dir` 实跑打包通过。
+- 上游无修复的 `sprintf-js`（最新版 1.1.3）以现存最新版登记，见 `pnpm-workspace.yaml` 注释。
+
 ## 三、依赖许可
 
 35 个生产依赖逐个核对许可证：
