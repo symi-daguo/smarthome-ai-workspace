@@ -29,11 +29,11 @@ import {
   type MapTheme,
 } from '../../lib/mapProviders';
 import {
-  fetchCityBoundary,
   geoBounds,
   searchResidential,
   type GeoCollection,
 } from '../../lib/cityGeo';
+import { circlePolygon } from '../../lib/geoPolygons';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useAuth } from '../../store/AuthContext';
 import { effectivePermissions } from '../../lib/permissions';
@@ -88,6 +88,12 @@ interface MapCardProps {
   allItems: MapCustomer[];
   /** 坐标保存后回调：上层重新拉 `/api/map/customers`，标记立即更新 */
   onLocationsChanged: () => void;
+  /** 门店城市轮廓（1.8.2 起由首页层加载，与客户归属半径共用同一份） */
+  cityBoundary: GeoCollection | null;
+  /** 城市覆盖半径（km）：以城市中心为圆心、覆盖整个市域轮廓的圆 */
+  coverageKm: number;
+  /** 该城市暂无轮廓时的原因 */
+  boundaryNote: string | null;
 }
 
 /** 视口断点：需求口径是 1280 / 768，与 antd 的 xl/md 不完全一致，单独判断 */
@@ -260,6 +266,9 @@ export function MapCard({
   focusAllNonce,
   allItems,
   onLocationsChanged,
+  cityBoundary,
+  coverageKm,
+  boundaryNote,
 }: MapCardProps): ReactNode {
   const { token } = useToken();
   const navigate = useNavigate();
@@ -339,27 +348,35 @@ export function MapCard({
   /** 客户附近找不到城市时的提示（带城市选择入口，不留空白画布） */
   const [focusHint, setFocusHint] = useState<{ name: string; lng: number; lat: number } | null>(null);
   /**
-   * 城市轮廓与小区（1.8.1）：
-   * - `boundary`：当前门店城市的真实边界多边形（API 按 adcode 取，数据截至 2026-12-31）；
+   * 城市轮廓、覆盖圈与小区（1.8.1 / 1.8.2）：
+   * - `boundary`：门店城市的真实边界（首页层 `useCityBoundary` 加载后传入）；
+   * - `coverage`：以城市中心为圆心、覆盖整个市域轮廓的覆盖圆（半径 `coverageKm`）；
    * - `areaPick`：点击底图小区轮廓 / 搜索结果选中的小区名称；
    * - `areaHits`：按名称搜到的小区（含多边形，点一下高亮并飞过去）。
    */
-  const [boundary, setBoundary] = useState<GeoCollection | null>(null);
-  const [boundaryNote, setBoundaryNote] = useState<string | null>(null);
+  const boundary = cityBoundary;
+  const coverage = useMemo(() => (city ? circlePolygon(city, coverageKm) : null), [city, coverageKm]);
   const [areaHits, setAreaHits] = useState<Array<{ name: string; lng: number; lat: number; areas: GeoCollection }>>([]);
   const [areaFocus, setAreaFocus] = useState<GeoCollection | null>(null);
   const [areaPick, setAreaPick] = useState<string | null>(null);
   const [areaSearching, setAreaSearching] = useState(false);
   const [areaNote, setAreaNote] = useState<string | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
-  const boundaryBounds = useMemo(() => geoBounds(boundary), [boundary]);
+  /**
+   * 取景范围：按**城市轮廓**包围盒（1.8.1 口径）—— 市域轮廓包含全部远郊（如淳安千岛湖），
+   * 客户点都在轮廓内；覆盖圆（半径取到轮廓最远点，通常比轮廓本身大一圈）只画不参与取景，
+   * 否则圆会把视口撑到周边省份、城市本身缩成一小块。
+   */
+  const boundaryBounds = useMemo<[[number, number], [number, number]] | null>(() => {
+    const bb = geoBounds(boundary);
+    return bb ? [[bb[0][0], bb[0][1]], [bb[1][0], bb[1][1]]] : null;
+  }, [boundary]);
   const boundaryBoundsRef = useRef<[[number, number], [number, number]] | null>(null);
   boundaryBoundsRef.current = boundaryBounds;
   const fitAllRef = useRef(false);
 
   // 城市变化（含首次推断出来）→ 飞过去；城市由上层持有，这里只跟随
   const cityKey = city?.key ?? null;
-  const cityAdcode = city?.adcode ?? null;
   const cityRef = useRef(city);
   cityRef.current = city;
   /** 本次切城市是为了定位某位客户：轮廓到达后不要再把视口拉回整个市域 */
@@ -369,9 +386,7 @@ export function MapCard({
     fitAllRef.current = false;
     // 换了城市，「附近没有预设城市」的提示就不再成立
     setFocusHint(null);
-    // 上一个城市的轮廓 / 小区结果不能带到新城市
-    setBoundary(null);
-    setBoundaryNote(null);
+    // 上一个城市的小区结果不能带到新城市
     setAreaHits([]);
     setAreaFocus(null);
     setAreaPick(null);
@@ -392,30 +407,18 @@ export function MapCard({
   }, [cityKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
-   * 城市轮廓（1.8.1）：按 adcode 取真实边界；到了就把视口框到**整个市域**。
-   * 用户已经手动拖过相机、或这次切城市是为了定位某位客户时，不抢镜头。
+   * 城市轮廓 / 覆盖圈到达（1.8.2：由首页层的 `useCityBoundary` 异步加载后传入）：
+   * 到了就把视口框到**整个市域轮廓（含覆盖圈）**。用户已经手动拖过相机、
+   * 或这次切城市是为了定位某位客户时，不抢镜头。
    */
   useEffect(() => {
     const cur = cityRef.current;
-    if (!cur || !cityAdcode) return undefined;
-    let alive = true;
-    fetchCityBoundary(cityAdcode).then((res) => {
-      if (!alive) return;
-      if (!res.boundary) {
-        setBoundary(null);
-        setBoundaryNote(res.reason || '该城市暂无轮廓数据');
-        return;
-      }
-      setBoundary(res.boundary);
-      const b = geoBounds(res.boundary);
-      if (b && !userMovedRef.current && !skipBoundaryViewRef.current && cityRef.current?.adcode === cityAdcode) {
-        setView((prev) => viewOf(cur, itemsRef.current, prev.nonce > 0, prev.nonce + 1, false, b));
-      }
-    });
-    return () => {
-      alive = false;
-    };
-  }, [cityAdcode]);
+    if (!cur || !cityBoundary) return;
+    const b = geoBounds(cityBoundary);
+    if (b && !userMovedRef.current && !skipBoundaryViewRef.current) {
+      setView((prev) => viewOf(cur, itemsRef.current, prev.nonce > 0, prev.nonce + 1, false, boundaryBoundsRef.current ?? b));
+    }
+  }, [cityBoundary]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filtered = useMemo(() => searchCustomers(items, search), [items, search]);
   const selected = useMemo(() => filtered.find((it) => it.pointId === selectedId) ?? null, [filtered, selectedId]);
@@ -652,6 +655,11 @@ export function MapCard({
       {city && savedCityKey === city.key ? (
         <Tag style={{ marginInlineEnd: 0 }}>门店城市</Tag>
       ) : null}
+      {city ? (
+        <Tooltip title={`覆盖圈以${city.name}中心为圆心、半径 ${coverageKm} km，覆盖整个市域轮廓；半径内的已定位客户全部显示在地图上`}>
+          <Tag color="blue" style={{ marginInlineEnd: 0 }}>覆盖半径 {coverageKm} km</Tag>
+        </Tooltip>
+      ) : null}
       {!savedCityKey && suggestedCity ? (
         <Tooltip title={`按本店客户分布推断：${suggestedCity.name}。保存后下次进入直接定位到这里`}>
           <Button size="small" onClick={onSaveStoreCity}>建议门店城市：{suggestedCity.name}</Button>
@@ -786,7 +794,7 @@ export function MapCard({
           <span style={{ color: 'var(--app-ink-muted)' }}>{stageCounts[stage]}</span>
         </button>
       ))}
-      <span className="warroom-legend-note">圈越大客户越多 · 门店为品牌色脉冲</span>
+      <span className="warroom-legend-note">每位客户一个圆点（按阶段着色）· 门店为品牌色脉冲 + 雷达扫描 · 虚线圆为本城覆盖范围</span>
     </div>
   );
 
@@ -826,6 +834,8 @@ export function MapCard({
               setView((prev) => viewOf(city, items, true, prev.nonce + 1, true));
             }}
             cityBoundary={boundary}
+            coverage={coverage}
+            coverageKm={coverageKm}
             focusAreas={areaFocus}
             onAreaSelect={(name, lng, lat) => focusArea(name, lng, lat, null, false)}
             pickMode={pickMode}
@@ -842,6 +852,7 @@ export function MapCard({
           view={view}
           city={city}
           cityBoundary={boundary}
+          coverage={coverage}
           focusAreas={areaFocus}
           reducedMotion={reducedMotion}
           onReady={() => setMapError(null)}
@@ -1311,7 +1322,7 @@ export function MapCard({
             <Text type="secondary" style={{ fontSize: 12 }}>
               本店共 {total} 套房屋，当前显示 {filtered.length} 套 · 点击圆点或列表定位。
               {city ? (webgl2 ? ' 城市视图为 3D 街区，点「全城」可看全部客户。' : ' 城市视图为 2D 简化底图，点「全城」可看全部客户。') : ''}
-              {city ? ` 城市轮廓与小区边界数据截至 ${CITY_DATA_AS_OF}；点小区轮廓看名称，搜索框回车按名称找小区。` : ''}
+              {city ? ` 覆盖圈半径 ${coverageKm} km（以门店城市中心为圆心，覆盖整个市域）；城市轮廓与小区边界数据截至 ${CITY_DATA_AS_OF}；点小区轮廓看名称，搜索框回车按名称找小区。` : ''}
               {stageFilter ? ` 已按「${JOURNEY_LABELS[stageFilter]}」筛选，点图例或上方标签可取消。` : ''}
               {projectsUnlocated > 0 ? ` 另有 ${projectsUnlocated} 个项目未定位。` : ''}
             </Text>

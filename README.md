@@ -1,9 +1,9 @@
 # 智能家居 AI 工作台
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
-[![Version](https://img.shields.io/badge/version-1.8.1-informational.svg)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.8.2-informational.svg)](./CHANGELOG.md)
 
-> 当前版本：**1.8.1** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
+> 当前版本：**1.8.2** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
 > · 文档索引：[docs/README.md](./docs/README.md)
 
 **在线界面预览**：[https://www.cnsymi.cn/smarthome-ai-workspace/](https://www.cnsymi.cn/smarthome-ai-workspace/)（展示页源码在 [`docs/showcase/index.html`](./docs/showcase/index.html)，纯静态页面，无外部脚本与第三方统计）
@@ -105,7 +105,7 @@ bash deploy/upgrade.sh   # 备份 → 构建 → 迁移 → 重启 → 健康检
 
 ## Agent / MCP 接入
 
-系统对外是一套完整 HTTP API（**21 个分组、238 条操作**，以
+系统对外是一套完整 HTTP API（**21 个分组、240 条操作**，以
 `apps/api/src/agent/manifest.ts` 为唯一事实源），每条操作都声明所需权限、标注会不会删数据；
 Agent 读一次能力清单就能上手。采集端入站（1.8.0）：内容提取 `transcript` 支持 `X-Idempotency-Key` 幂等；
 接单 `POST /api/orders/intake` 带 `source=digital-human` 自动建档并返回 `orderId`

@@ -55,6 +55,8 @@ interface Map2DProps {
   city: CityPreset | null;
   /** 门店城市轮廓（1.8.1）：2D 同样画出城市边界与搜到的小区高亮 */
   cityBoundary?: GeoCollection | null;
+  /** 城市覆盖圈（1.8.2）：以门店城市中心为圆心、覆盖整个市域轮廓的圆 */
+  coverage?: GeoCollection | null;
   focusAreas?: GeoCollection | null;
   reducedMotion: boolean;
   onReady: () => void;
@@ -126,6 +128,7 @@ export function Map2D({
   view,
   city,
   cityBoundary = null,
+  coverage = null,
   focusAreas = null,
   reducedMotion,
   onReady,
@@ -368,7 +371,24 @@ export function Map2D({
   // ---------- 几何 ----------
   const outline = useMemo(outlinePath, []);
 
-  /** 多边形集合 → 屏幕 SVG path（城市轮廓与小区高亮共用，只投影可见形状） */
+  const tenDash = useMemo(tenDashPath, []);
+  const world = worldSizeOf(camera.zoom);
+  const [centerX, centerY] = unitOf(camera.lng, camera.lat);
+  const offsetX = size.width / 2 - centerX * world;
+  const offsetY = size.height / 2 - centerY * world;
+
+  const toScreen = useCallback(
+    (lng: number, lat: number): [number, number] => {
+      const p = projectPoint(lng, lat, camera, size);
+      return [p.x, p.y];
+    },
+    [camera, size],
+  );
+
+  /**
+   * 多边形集合 → 屏幕 SVG path（覆盖圈 / 城市轮廓 / 小区高亮共用，只投影视口附近的形状）。
+   * 必须放在 `toScreen` 之后：useMemo 回调在渲染时立即执行，放在前面会撞上 const 的暂时性死区。
+   */
   const pathOfPolygons = (fc: GeoCollection | null, margin: number): string => {
     if (!fc || size.width === 0) return '';
     const parts: string[] = [];
@@ -386,22 +406,11 @@ export function Map2D({
     return parts.join('');
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  const coveragePath = useMemo(() => pathOfPolygons(city ? coverage : null, 400), [city, coverage, camera, size]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const boundaryPath = useMemo(() => pathOfPolygons(city ? cityBoundary : null, 4000), [city, cityBoundary, camera, size]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const focusPath = useMemo(() => pathOfPolygons(city ? focusAreas : null, 200), [city, focusAreas, camera, size]);
-  const tenDash = useMemo(tenDashPath, []);
-  const world = worldSizeOf(camera.zoom);
-  const [centerX, centerY] = unitOf(camera.lng, camera.lat);
-  const offsetX = size.width / 2 - centerX * world;
-  const offsetY = size.height / 2 - centerY * world;
-
-  const toScreen = useCallback(
-    (lng: number, lat: number): [number, number] => {
-      const p = projectPoint(lng, lat, camera, size);
-      return [p.x, p.y];
-    },
-    [camera, size],
-  );
 
   /** 国家视图标签：窄屏只留必显行政区划（与 3D 同一套规则） */
   const countryLabels = useMemo(() => {
@@ -435,7 +444,14 @@ export function Map2D({
       const [x, y] = toScreen(item.longitude, item.latitude);
       return { id: item.pointId, x, y };
     });
-    const spread = spreadOverlaps(projected);
+    /**
+     * 错位口径与 3D 一致：全国视图错开 30px；城市视图缩略尺度保留真实坐标（不错位），
+     * 放大到街区级（zoom ≥ 12.5）后用 14px 小半径把同小区重合的点分开。
+     */
+    const noSpread = projected.map((p) => ({ ...p, groupSize: 1, spread: false, offsetX: 0, offsetY: 0 }));
+    const spread = city
+      ? (camera.zoom >= 12.5 ? spreadOverlaps(projected, 14) : noSpread)
+      : spreadOverlaps(projected);
     return items.map((item, i) => {
       const rawX = spread[i].x;
       const rawY = spread[i].y;
@@ -549,6 +565,20 @@ export function Map2D({
                 vectorEffect="non-scaling-stroke"
               />
             </g>
+          ) : null}
+
+          {/* 城市覆盖圈（1.8.2）：以门店城市中心为圆心的虚线圆，包住整个市域轮廓 */}
+          {city && coveragePath ? (
+            <path
+              d={coveragePath}
+              fill={theme === 'dark' ? '#A9B4FF' : '#3F4AB5'}
+              fillOpacity={0.03}
+              stroke={theme === 'dark' ? '#A9B4FF' : '#3F4AB5'}
+              strokeOpacity={0.6}
+              strokeWidth={1.6}
+              strokeDasharray="6 4"
+              fillRule="evenodd"
+            />
           ) : null}
 
           {/* 城市轮廓（1.8.1）：真实边界多边形，品牌色描边 + 淡填充 */}
@@ -695,6 +725,18 @@ export function Map2D({
             );
           })}
         </svg>
+      ) : null}
+
+      {/* 门店雷达扫描（1.8.2）：与 3D 同一套 CSS，定位在门店屏幕坐标上 */}
+      {city && storeScreen && size.width > 0 ? (
+        <div
+          className={reducedMotion ? 'warroom-store-radar warroom-2d-radar no-sweep' : 'warroom-store-radar warroom-2d-radar'}
+          style={{ left: storeScreen[0], top: storeScreen[1] }}
+          aria-hidden="true"
+        >
+          <span className="warroom-store-radar-sweep" />
+          <span className="warroom-store-radar-ring" />
+        </div>
       ) : null}
 
       {/* 缩放控件：390 上没有滚轮，必须给按钮 */}

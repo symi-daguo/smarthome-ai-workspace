@@ -4,7 +4,6 @@ import {
   NavigationControl,
   Point,
   type GeoJSONSource,
-  type MapGeoJSONFeature,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
@@ -71,6 +70,10 @@ interface WarRoomMapProps {
   trailItems: MapCustomer[];
   /** 门店城市轮廓（1.8.1）：GeoJSON 多边形，城市视图绘制并作为默认取景范围 */
   cityBoundary?: GeoCollection | null;
+  /** 城市覆盖圈（1.8.2）：GeoJSON 多边形（圆），城市视图绘制成虚线圆 */
+  coverage?: GeoCollection | null;
+  /** 覆盖半径（km），只用于无障碍说明 */
+  coverageKm?: number;
   /** 搜到的小区高亮（1.8.1）：按名称检索得到的真实坐标多边形 */
   focusAreas?: GeoCollection | null;
   /** 点击底图上的居住区（小区）轮廓：回传名称与点击位置 */
@@ -111,38 +114,22 @@ interface WarRoomMapProps {
   onPick?: (point: { longitude: number; latitude: number }) => void;
 }
 
-const MARKERS_SOURCE = 'warroom-markers';
 const TRAIL_SOURCE = 'warroom-trails';
 const COMET_SOURCE = 'warroom-comets';
-const SELECTED_SOURCE = 'warroom-selected';
 const BLOCKS_SOURCE = 'warroom-blocks';
 const STREETS_SOURCE = 'warroom-streets';
 /** 标签引线：国尺度上港澳标签错开摆放时，用来指回真实坐标（1.7.13 修 B1） */
 const LABEL_LEADER_SOURCE = 'warroom-label-leaders';
 /** 城市轮廓（1.8.1）：GeoJSON 边界多边形，由 API 按 adcode 取回 */
 const CITY_BOUNDARY_SOURCE = 'warroom-city-boundary';
+/** 城市覆盖圈（1.8.2）：以门店城市中心为圆心、覆盖整个市域轮廓的圆 */
+const COVERAGE_SOURCE = 'warroom-coverage';
 /** 搜到的小区高亮（1.8.1） */
 const AREA_FOCUS_SOURCE = 'warroom-area-focus';
 /** 底图矢量瓦片上的居住区图层（真实 OSM 小区/居住区边界，随瓦片加载，不额外发请求） */
 const RESIDENTIAL_FILL_LAYER = 'warroom-residential-fill';
 const RESIDENTIAL_LINE_LAYER = 'warroom-residential-line';
 const RESIDENTIAL_LABEL_LAYER = 'warroom-residential-label';
-
-/** 客户点 → GeoJSON（聚合靠 cluster，阶段色由属性带出） */
-function markersGeoJson(items: MapCustomer[]) {
-  return {
-    type: 'FeatureCollection' as const,
-    features: items.map((it) => ({
-      type: 'Feature' as const,
-      geometry: { type: 'Point' as const, coordinates: [it.longitude, it.latitude] },
-      properties: {
-        pointId: it.pointId,
-        stage: stageOf(it),
-        label: it.customerName,
-      },
-    })),
-  };
-}
 
 /**
  * 全国视图的标记位置（1.7.19）。
@@ -158,12 +145,12 @@ function markersGeoJson(items: MapCustomer[]) {
  * 只在国家视图生效：城市视图的相机由 fitBounds 拉开点位，不需要也不该错位
  * （那里错位会让标记偏离真实坐标几百米）。
  */
-function countryMarkerPositions(map: MapLibreMap, items: MapCustomer[]): Map<string, [number, number]> {
+function countryMarkerPositions(map: MapLibreMap, items: MapCustomer[], minGap = 30): Map<string, [number, number]> {
   const projected = items.map((it) => {
     const p = map.project([it.longitude, it.latitude]);
     return { id: it.pointId, x: p.x, y: p.y };
   });
-  const spread = spreadOverlaps(projected);
+  const spread = spreadOverlaps(projected, minGap);
   const out = new Map<string, [number, number]>();
   for (const sp of spread) {
     const ll = map.unproject([sp.x, sp.y]);
@@ -321,6 +308,7 @@ export function WarRoomMap({
   city,
   trailItems,
   cityBoundary = null,
+  coverage = null,
   focusAreas = null,
   onAreaSelect,
   autoRotate,
@@ -347,8 +335,6 @@ export function WarRoomMap({
    * DOM 标记永远画在 canvas 之上，既能看全，也能被真实鼠标点到。
    */
   const dotMarkersRef = useRef<Map<string, Marker>>(new Map());
-  /** 城市视图聚合圈里的数量（1.7.20）：DOM 文本，按 cluster_id 复用 */
-  const clusterCountRef = useRef<Map<string, Marker>>(new Map());
   const trailsRef = useRef<Array<{ points: number[][]; phase: number }>>([]);
   const styleReadyRef = useRef(false);
   const callbacksRef = useRef({ onSelect, onError, onReady, onTileFallback, onUnsupported, onUserMove, onTilesChange, onAreaSelect });
@@ -364,8 +350,8 @@ export function WarRoomMap({
    * 如果直接用初始化时的 props，切到城市视图后重装 overlay 仍按「国家视图」处理，
    * 中国的 fill 会把整个城市盖住（看起来地图是空白/米色）。
    */
-  const renderRef = useRef({ items, selectedId, city, theme, provider, mode, cityBoundary, focusAreas });
-  renderRef.current = { items, selectedId, city, theme, provider, mode, cityBoundary, focusAreas };
+  const renderRef = useRef({ items, selectedId, city, theme, provider, mode, cityBoundary, coverage, focusAreas });
+  renderRef.current = { items, selectedId, city, theme, provider, mode, cityBoundary, coverage, focusAreas };
 
   // 初始化一次；样式切换、数据更新都在后续 effect 里做（重建地图会丢相机）
   useEffect(() => {
@@ -418,7 +404,7 @@ export function WarRoomMap({
       styleReadyRef.current = true;
       const cur = renderRef.current;
       installOverlays(map, cur.theme, cur.provider, cur.mode);
-      applyData(map, cur.items, cur.selectedId, cur.city, trailsItemsRef.current, cur.provider, cur.mode, cur.cityBoundary, cur.focusAreas);
+      applyData(map, cur.items, cur.selectedId, cur.city, trailsItemsRef.current, cur.provider, cur.mode, cur.cityBoundary, cur.coverage, cur.focusAreas);
       callbacksRef.current.onReady();
     };
     map.on('style.load', onStyleLoad);
@@ -449,45 +435,20 @@ export function WarRoomMap({
         pickRef.current.onPick?.({ longitude: event.lngLat.lng, latitude: event.lngLat.lat });
         return;
       }
-      const layers = [MARKERS_SOURCE, 'warroom-clusters'];
-      const hits = map.queryRenderedFeatures(event.point, { layers });
-      const hit = hits[0] as MapGeoJSONFeature | undefined;
-      if (!hit) {
-        callbacksRef.current.onSelect(null);
-        return;
-      }
-      if (hit.properties?.cluster) {
-        const clusterId = Number(hit.properties.cluster_id);
-        const source = map.getSource(MARKERS_SOURCE) as GeoJSONSource | undefined;
-        void source?.getClusterExpansionZoom(clusterId).then((zoom) => {
-          const [lng, lat] = (hit.geometry as unknown as { coordinates: [number, number] }).coordinates;
-          map.easeTo({ center: [lng, lat], zoom, duration: reducedMotion ? 0 : 500 });
-        });
-        return;
-      }
-      const pointId = String(hit.properties?.pointId ?? '');
-      const found = itemsRef.current.find((it) => it.pointId === pointId) ?? null;
-      callbacksRef.current.onSelect(found);
+      // 客户圆点是 DOM 标记（自己处理点击并 stopPropagation）；点到画布空白处 = 取消选中
+      callbacksRef.current.onSelect(null);
     });
 
-    // 点在没有客户标记的地方：再看是不是点在一处居住区（小区）轮廓上
+    // 点在空白/小区上：看是不是点在一处居住区（小区）轮廓上
     map.on('click', (event) => {
       if (pickRef.current.pickMode) return;
       if (!map.getLayer(RESIDENTIAL_FILL_LAYER)) return;
-      const markerHit = map.queryRenderedFeatures(event.point, { layers: [MARKERS_SOURCE, 'warroom-clusters'] });
-      if (markerHit.length > 0) return;
       const areaHit = map.queryRenderedFeatures(event.point, { layers: [RESIDENTIAL_FILL_LAYER] })[0];
       if (!areaHit) return;
       const name = String(areaHit.properties?.name ?? '').trim();
       if (name) callbacksRef.current.onAreaSelect?.(name, event.lngLat.lng, event.lngLat.lat);
     });
 
-    map.on('mouseenter', [MARKERS_SOURCE, 'warroom-clusters'], () => {
-      map.getCanvas().style.cursor = 'pointer';
-    });
-    map.on('mouseleave', [MARKERS_SOURCE, 'warroom-clusters'], () => {
-      map.getCanvas().style.cursor = '';
-    });
     map.on('mouseenter', RESIDENTIAL_FILL_LAYER, () => {
       map.getCanvas().style.cursor = 'pointer';
     });
@@ -502,8 +463,6 @@ export function WarRoomMap({
       storeMarkerRef.current = null;
       for (const dot of dotMarkersRef.current.values()) dot.remove();
       dotMarkersRef.current.clear();
-      for (const label of clusterCountRef.current.values()) label.remove();
-      clusterCountRef.current.clear();
       styleReadyRef.current = false;
       map.remove();
       mapRef.current = null;
@@ -528,7 +487,7 @@ export function WarRoomMap({
     if (map.isStyleLoaded()) {
       styleReadyRef.current = true;
       installOverlays(map, theme, provider, mode);
-      applyData(map, items, selectedId, city, trailItems, provider, mode, cityBoundary, focusAreas);
+      applyData(map, items, selectedId, city, trailItems, provider, mode, cityBoundary, coverage, focusAreas);
     }
   }, [provider, theme, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -563,32 +522,38 @@ export function WarRoomMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReadyRef.current) return;
-    applyData(map, items, selectedId, city, trailItems, provider, mode, cityBoundary, focusAreas);
-  }, [items, selectedId, city, trailItems, provider, mode, cityBoundary, focusAreas]);
+    applyData(map, items, selectedId, city, trailItems, provider, mode, cityBoundary, coverage, focusAreas);
+  }, [items, selectedId, city, trailItems, provider, mode, cityBoundary, coverage, focusAreas]);
 
   /**
-   * 全国视图：客户标记用 DOM 标记渲染，并按当前缩放错开重合点（1.7.19）。
+   * 客户标记：DOM 圆点 + 屏幕错开（1.7.19 全国视图 → 1.8.2 起城市视图同口径）。
    *
-   * 为什么不用 canvas 图层：
-   *   1. 国家视图有一块 220km 高的国家板（fill-extrusion），canvas 图层要过深度测试，
-   *      陆地上的圆点会被板子挡掉 —— 实测 3 个同城点只显示 2 个，第三个完全不见；
-   *   2. 同城客户在全国视图下的屏幕距离是 0–1px，不聚合就互相盖住、聚合就变成 1 个圈，
-   *      两种都与 KPI / 列表的「3 位」对不上。
-   * DOM 标记画在 canvas 之上（连地名标签也压不住），每个客户各有一个可点的圆点，
-   * 位置由 `countryMarkerPositions` 按屏幕距离错开后再反投影，缩放停止时重算一次。
+   * 为什么两种视图都用 DOM 标记、都不聚合：
+   *   1. 全国视图有一块 220km 高的国家板（fill-extrusion），canvas 圆点要过深度测试，
+   *      陆地上的点会被板子挡掉；DOM 标记永远画在 canvas 之上；
+   *   2. 城市视图原先按屏幕距离聚合，一年上百位客户会被收成十几个数字圈 ——
+   *      数字对得上但每个客户的坐标看不出来。现在**不合并、只错位**：
+   *      位置按 `spreadOverlaps` 错开（全国 30px / 城市 16px），每位客户都有自己的标记与命中区，
+   *      地图上的圆点数恒等于筛选后的客户数，与 KPI / 列表同数。
    */
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return undefined;
-    if (mode !== 'country') {
-      for (const dot of dotMarkersRef.current.values()) dot.remove();
-      dotMarkersRef.current.clear();
-      return undefined;
-    }
-
     const sync = (): void => {
       const list = itemsRef.current;
-      const positions = countryMarkerPositions(map, list);
+      /**
+       * 错位口径（1.8.2）：
+       * - 全国视图：整座城市只占 1–2 像素，必须用 30px 错位把同城点摊开，否则只看见一个点；
+       * - 城市视图（缩略尺度）：**不动坐标**，客户在哪就画在哪 —— 城市尺度下错位会把
+       *   「西湖区的客户」画到隔壁片区，坐标就不准了；
+       * - 城市视图放大到街区级（zoom ≥ 12.5）：同一小区 / 同一栋楼的客户坐标几乎重合，
+       *   此时用 14px 小半径错开，让每位客户都单独可点（偏移只有十几个像素、仍在同一小区范围内）。
+       */
+      const positions: Map<string, [number, number]> = (() => {
+        if (mode === 'country') return countryMarkerPositions(map, list, 30);
+        if (map.getZoom() >= 12.5) return countryMarkerPositions(map, list, 14);
+        return new Map(list.map((it) => [it.pointId, [it.longitude, it.latitude] as [number, number]]));
+      })();
       const alive = new Set<string>();
       for (const it of list) {
         const pos = positions.get(it.pointId);
@@ -620,7 +585,7 @@ export function WarRoomMap({
         node.title = label;
         node.setAttribute('aria-label', label);
       }
-      // 数据变少 / 换城市视图后残留的点要清掉，否则会出现「点还在、列表里没有」
+      // 数据变少 / 换筛选后残留的点要清掉，否则会出现「点还在、列表里没有」
       for (const [id, marker] of dotMarkersRef.current) {
         if (alive.has(id)) continue;
         marker.remove();
@@ -628,98 +593,38 @@ export function WarRoomMap({
       }
     };
 
+    /**
+     * 拖动 / 飞行过程中：每帧只把圆点挪到**真实经纬度**（不做散开计算），松手后再跑完整散开。
+     * 之前在 `move` 里直接跑完整 sync（100 位客户 → 每帧 100 次投影 + 散开 + DOM 写入），
+     * 实测会把主线程占满、瓦片迟迟加载不完（9 秒看门狗误判底图不可达）。这里按 rAF 节流，
+     * 只在动画帧里做一次轻量 setLngLat。
+     */
+    let raf = 0;
+    const quickFollow = (): void => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        for (const it of itemsRef.current) {
+          const m = dotMarkersRef.current.get(it.pointId);
+          if (m) m.setLngLat([it.longitude, it.latitude]);
+        }
+      });
+    };
     sync();
     map.on('zoomend', sync);
     map.on('moveend', sync);
     map.on('resize', sync);
+    map.on('move', quickFollow);
     return () => {
+      cancelAnimationFrame(raf);
       map.off('zoomend', sync);
       map.off('moveend', sync);
       map.off('resize', sync);
+      map.off('move', quickFollow);
       for (const dot of dotMarkersRef.current.values()) dot.remove();
       dotMarkersRef.current.clear();
     };
   }, [mode, items, selectedId, theme]);
-
-  /**
-   * 城市视图聚合数量（1.7.20）。
-   *
-   * 聚合圈的半径是数量线索，但没有数字 —— 离线包不带字体 glyph，canvas 的 symbol 层
-   * 写不出文字。这里用 DOM 标记叠在聚合圈中心（与全国视图的客户圆点同一套方案），
-   * 文本直接来自 `querySourceFeatures` 的 `point_count`。
-   *
-   * `pointer-events: none`：点数字要穿透到下面的画布，仍然走同一套「点击聚合放大」逻辑。
-   */
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return undefined;
-    const clear = (): void => {
-      for (const label of clusterCountRef.current.values()) label.remove();
-      clusterCountRef.current.clear();
-    };
-    if (mode !== 'city') {
-      clear();
-      return undefined;
-    }
-
-    const sync = (): void => {
-      if (!map.getSource(MARKERS_SOURCE)) return;
-      const seen = new Set<string>();
-      const features = map.querySourceFeatures(MARKERS_SOURCE, { filter: ['has', 'point_count'] });
-      for (const feature of features) {
-        const count = Number(feature.properties?.point_count ?? 0);
-        const clusterId = String(feature.properties?.cluster_id ?? '');
-        if (!count || !clusterId) continue;
-        seen.add(clusterId);
-        const coords = (feature.geometry as unknown as { coordinates: [number, number] }).coordinates;
-        let label = clusterCountRef.current.get(clusterId);
-        if (!label) {
-          const el = document.createElement('div');
-          el.className = 'warroom-cluster-count';
-          label = new Marker({ element: el, anchor: 'center' }).setLngLat(coords).addTo(map);
-          clusterCountRef.current.set(clusterId, label);
-        } else {
-          label.setLngLat(coords);
-        }
-        const el = label.getElement();
-        el.textContent = String(count);
-        // 圈内是品牌色的浅底，文字用品牌主色，再补一层同色系光晕保证在瓦片上也清楚
-        el.style.color = theme === 'dark' ? '#A9B4FF' : '#3F4AB5';
-        el.style.textShadow = theme === 'dark' ? '0 0 3px rgba(8,8,10,.9)' : '0 0 3px rgba(255,255,255,.95)';
-      }
-      for (const [id, label] of clusterCountRef.current) {
-        if (seen.has(id)) continue;
-        label.remove();
-        clusterCountRef.current.delete(id);
-      }
-    };
-
-    let raf = 0;
-    const schedule = (): void => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        sync();
-      });
-    };
-    sync();
-    map.on('move', schedule);
-    map.on('moveend', schedule);
-    map.on('idle', schedule);
-    map.on('sourcedata', schedule);
-    map.on('resize', schedule);
-    map.on('style.load', schedule);
-    return () => {
-      cancelAnimationFrame(raf);
-      map.off('move', schedule);
-      map.off('moveend', schedule);
-      map.off('idle', schedule);
-      map.off('sourcedata', schedule);
-      map.off('resize', schedule);
-      map.off('style.load', schedule);
-      clear();
-    };
-  }, [mode, items, theme]);
 
   // 视口目标（城市切换、搜索 flyTo、复位）
   useEffect(() => {
@@ -875,10 +780,25 @@ export function WarRoomMap({
     map.on('style.load', apply);
 
     if (city) {
-      const el = document.createElement('div');
-      el.className = reducedMotion ? 'warroom-store no-pulse' : 'warroom-store';
-      el.title = `门店位置：${city.name}`;
-      const marker = new Marker({ element: el, anchor: 'center' }).setLngLat([city.lng, city.lat]).addTo(map);
+      /**
+       * 门店标记（1.8.2）：品牌色脉冲点 + 雷达扫描（旋转扇区 + 扩散波纹）。
+       * 雷达是 DOM 叠加层，跟随门店坐标随相机移动；"减少动态效果" 下只留静态圈、不旋转。
+       */
+      const wrap = document.createElement('div');
+      wrap.className = 'warroom-store-wrap';
+      wrap.title = `门店位置：${city.name}`;
+      const radar = document.createElement('div');
+      radar.className = reducedMotion ? 'warroom-store-radar no-sweep' : 'warroom-store-radar';
+      radar.setAttribute('aria-hidden', 'true');
+      const sweep = document.createElement('span');
+      sweep.className = 'warroom-store-radar-sweep';
+      const ring = document.createElement('span');
+      ring.className = 'warroom-store-radar-ring';
+      radar.append(sweep, ring);
+      const dot = document.createElement('div');
+      dot.className = reducedMotion ? 'warroom-store no-pulse' : 'warroom-store';
+      wrap.append(radar, dot);
+      const marker = new Marker({ element: wrap, anchor: 'center' }).setLngLat([city.lng, city.lat]).addTo(map);
       storeMarkerRef.current = marker;
     }
 
@@ -1174,76 +1094,32 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
     });
   }
 
-  if (!map.getSource(MARKERS_SOURCE)) {
-    /**
-     * 聚合**只在城市视图**开（1.7.19）。
-     *
-     * 全国视图下同城客户的屏幕距离是 0–1px，聚合会把 3 个点收成一个圈：
-     * 圆按 point_count 放大，却没有数字（离线不带 glyph），用户只看到「1 个」，
-     * 与 KPI / 列表的 3 位对不上，被收进圈里的点也点不开。国家视图因此改成
-     * 「不聚合 + 屏幕错位」（见 `countryMarkerPositions`），每个客户各有一个可点的标记。
-     */
-    map.addSource(MARKERS_SOURCE, {
-      type: 'geojson',
-      data: markersGeoJson([]),
-      cluster: mode === 'city',
-      clusterRadius: 46,
-      clusterMaxZoom: 15,
+  /**
+   * 城市覆盖圈（1.8.2）：以门店城市中心为圆心、半径覆盖整个市域轮廓的圆。
+   * 虚线 + 极淡填充：圈内就是「本店覆盖的城市范围」，所有本城客户都落在这个圈里。
+   */
+  if (!map.getSource(COVERAGE_SOURCE)) {
+    map.addSource(COVERAGE_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'warroom-coverage-fill',
+      type: 'fill',
+      source: COVERAGE_SOURCE,
+      paint: { 'fill-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5', 'fill-opacity': theme === 'dark' ? 0.045 : 0.03 },
     });
     map.addLayer({
-      id: 'warroom-clusters',
-      type: 'circle',
-      source: MARKERS_SOURCE,
-      filter: ['has', 'point_count'],
+      id: 'warroom-coverage-line',
+      type: 'line',
+      source: COVERAGE_SOURCE,
+      layout: { 'line-join': 'round' },
       paint: {
-        // 聚合圈的大小就是「数量」，不依赖字体 glyph，离线也能渲染
-        'circle-color': theme === 'dark' ? 'rgba(169, 180, 255, 0.22)' : 'rgba(63, 74, 181, 0.16)',
-        'circle-stroke-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5',
-        'circle-stroke-width': 1,
-        'circle-radius': ['step', ['get', 'point_count'], 15, 5, 20, 15, 26, 40, 33],
-      },
-    });
-    map.addLayer({
-      id: MARKERS_SOURCE,
-      type: 'circle',
-      source: MARKERS_SOURCE,
-      filter: ['!', ['has', 'point_count']],
-      paint: {
-        'circle-radius': 7,
-        'circle-color': [
-          'match',
-          ['get', 'stage'],
-          'intake', STAGE_COLORS.intake,
-          'invite', STAGE_COLORS.invite,
-          'visit', STAGE_COLORS.visit,
-          'design', STAGE_COLORS.design,
-          'deal', STAGE_COLORS.deal,
-          'engineering', STAGE_COLORS.engineering,
-          'acceptance', STAGE_COLORS.acceptance,
-          'aftercare', STAGE_COLORS.aftercare,
-          STAGE_COLORS.intake,
-        ],
-        'circle-stroke-color': theme === 'dark' ? '#0B0C10' : '#FFFFFF',
-        'circle-stroke-width': 2,
+        'line-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5',
+        'line-width': 1.6,
+        'line-opacity': 0.6,
+        'line-dasharray': [3, 2],
       },
     });
   }
 
-  if (!map.getSource(SELECTED_SOURCE)) {
-    map.addSource(SELECTED_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addLayer({
-      id: 'warroom-selected',
-      type: 'circle',
-      source: SELECTED_SOURCE,
-      paint: {
-        'circle-radius': 17,
-        'circle-color': 'rgba(0,0,0,0)',
-        'circle-stroke-color': theme === 'dark' ? '#FFFFFF' : '#121214',
-        'circle-stroke-width': 2,
-        'circle-stroke-opacity': 0.75,
-      },
-    });
-  }
 }
 
 /** 数据 → 图层（城市切换时只换数据，不重建样式） */
@@ -1256,29 +1132,16 @@ function applyData(
   provider: MapProviderMeta,
   mode: MapMode,
   cityBoundary?: GeoCollection | null,
+  coverage?: GeoCollection | null,
   focusAreas?: GeoCollection | null,
 ): void {
-  // 城市轮廓只在城市视图画；全国视图有自己的轮廓层
+  // 城市轮廓 / 覆盖圈只在城市视图画；全国视图有自己的轮廓层
   const boundarySource = map.getSource(CITY_BOUNDARY_SOURCE) as GeoJSONSource | undefined;
   boundarySource?.setData((mode === 'city' && cityBoundary ? cityBoundary : { type: 'FeatureCollection', features: [] }) as never);
+  const coverageSource = map.getSource(COVERAGE_SOURCE) as GeoJSONSource | undefined;
+  coverageSource?.setData((mode === 'city' && coverage ? coverage : { type: 'FeatureCollection', features: [] }) as never);
   const focusSource = map.getSource(AREA_FOCUS_SOURCE) as GeoJSONSource | undefined;
   focusSource?.setData((mode === 'city' && focusAreas ? focusAreas : { type: 'FeatureCollection', features: [] }) as never);
-  const markers = map.getSource(MARKERS_SOURCE) as GeoJSONSource | undefined;
-  /**
-   * 国家视图的客户点由 DOM 标记负责（`dotMarkers` effect）：canvas 圆点会被国家板深度遮挡，
-   * 而 DOM 标记永远在上层。这里把 canvas 源清空，避免同一客户被画两次。
-   * 城市视图仍走 canvas（有聚合、有街区块，点位已被 fitBounds 拉开）。
-   */
-  markers?.setData(markersGeoJson(mode === 'country' ? [] : items) as never);
-
-  const selected = items.find((it) => it.pointId === selectedId);
-  const selectedSource = map.getSource(SELECTED_SOURCE) as GeoJSONSource | undefined;
-  selectedSource?.setData({
-    type: 'FeatureCollection',
-    features: selected && mode !== 'country'
-      ? [{ type: 'Feature', geometry: { type: 'Point', coordinates: [selected.longitude, selected.latitude] }, properties: {} }]
-      : [],
-  } as never);
 
   const blocksSource = map.getSource(BLOCKS_SOURCE) as GeoJSONSource | undefined;
   const streetsSource = map.getSource(STREETS_SOURCE) as GeoJSONSource | undefined;

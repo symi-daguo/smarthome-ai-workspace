@@ -111,3 +111,76 @@ export function polygonCenter(rings: number[][][]): { lng: number; lat: number }
   return { lng: sx / pts.length, lat: sy / pts.length };
 }
 
+
+/** 两个经纬度点之间的球面距离（km，haversine 公式） */
+export function groundDistanceKm(aLng: number, aLat: number, bLng: number, bLat: number): number {
+  const rad = Math.PI / 180;
+  const dLat = (bLat - aLat) * rad;
+  const dLng = (bLng - aLng) * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** 无城市轮廓时的兜底覆盖半径（km）：与客户归属的旧口径一致 */
+export const DEFAULT_COVERAGE_KM = 60;
+
+/**
+ * 城市覆盖半径（km，1.8.2）：以门店城市中心为圆心，覆盖**整个市域轮廓**的最小圆半径。
+ *
+ * 取边界所有顶点到中心的最大距离并向上取整；没有轮廓（该城市暂无边界数据）时
+ * 回退 DEFAULT_COVERAGE_KM。它同时决定「客户归属本城的半径」与地图上的覆盖圈大小，
+ * 保证远郊客户也落在这个圆里、不会被旧的固定 60km 半径挡在城市视图之外。
+ */
+export function coverageRadiusKm(
+  center: { lng: number; lat: number },
+  boundary: GeoCollection | null | undefined,
+): number {
+  if (!boundary) return DEFAULT_COVERAGE_KM;
+  let max = 0;
+  for (const rings of polygonsOf(boundary)) {
+    for (const ring of rings) {
+      for (const pt of ring) {
+        if (!Array.isArray(pt) || pt.length < 2) continue;
+        const km = groundDistanceKm(center.lng, center.lat, pt[0], pt[1]);
+        if (km > max) max = km;
+      }
+    }
+  }
+  if (!Number.isFinite(max) || max <= 0) return DEFAULT_COVERAGE_KM;
+  return Math.max(1, Math.ceil(max));
+}
+
+/**
+ * 覆盖圆 → GeoJSON Polygon（64 边近似）。半径按纬度折算经度跨度（cos(lat)），
+ * 圆在东向西方向不会因为经度收缩而变扁。
+ */
+export function circlePolygon(
+  center: { lng: number; lat: number },
+  radiusKm: number,
+  steps = 64,
+): GeoCollection {
+  const ring: number[][] = [];
+  const latRad = (center.lat * Math.PI) / 180;
+  const dLat = radiusKm / 111.32;
+  const dLng = radiusKm / (111.32 * Math.max(0.05, Math.cos(latRad)));
+  for (let i = 0; i < steps; i += 1) {
+    const t = (i / steps) * Math.PI * 2;
+    ring.push([
+      Math.round((center.lng + Math.cos(t) * dLng) * 1e5) / 1e5,
+      Math.round((center.lat + Math.sin(t) * dLat) * 1e5) / 1e5,
+    ]);
+  }
+  ring.push([...ring[0]]);
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: [ring] },
+        properties: { kind: 'coverage', radiusKm },
+      },
+    ],
+  };
+}

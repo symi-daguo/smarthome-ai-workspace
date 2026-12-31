@@ -72,6 +72,9 @@ export const OP_PERMISSIONS: Record<string, string[]> = {
 
   // 工作台首页：每个登录成员都能进，区块可见性由服务按有效权限裁剪
   'GET /api/dashboard/summary': [],
+  // 1.8.2：首页看板布局是登录用户自己的偏好，所有登录成员可读可写
+  'GET /api/dashboard/layout': [],
+  'PUT /api/dashboard/layout': [],
 
   'GET /api/team/role-templates': ['tenant:member:manage'],  'GET /api/team/members': ['tenant:member:manage'],
   // 建成员时可指定角色模板 —— 这就是「分配角色」动作，与下面改成员角色同一件事，
@@ -449,7 +452,8 @@ export const MANIFEST: ManifestGroup[] = [
   {
     id: 'dashboard',
     name: '工作台概览',
-    about: '首页一屏取数：今日接待/方案/报价、进行中与今日完成的任务、最近方案与报价、今日动态、待处理事项。区块按调用者权限裁剪。',
+    about: '首页一屏取数：今日接待/方案/报价、进行中与今日完成的任务、最近方案与报价、今日动态、待处理事项。区块按调用者权限裁剪。'
+      + '首页看板布局按用户存服务端（卡片顺序与显隐），Agent 可读可写同一份偏好（1.8.2）。',
     ops: [
       {
         m: 'GET',
@@ -457,6 +461,21 @@ export const MANIFEST: ManifestGroup[] = [
         d: '工作台首页聚合数据。无权限的区块返回 null（不是 0），有权限但无数据返回 0 / 空数组；'
           + '「今日」按 Asia/Shanghai 日历日、与各列表页的日期筛选同口径（updatedAt）',
         risk: R,
+      },
+      {
+        m: 'GET',
+        p: '/api/dashboard/layout',
+        d: '首页看板自定义布局（当前登录用户）：layout.order 为卡片顺序、layout.hidden 为隐藏的卡片 id；'
+          + 'widgets 列出全部卡片 id 与名称（kpi / map / pipeline / trend / pending / activity）。未设置过返回默认顺序',
+        risk: R,
+      },
+      {
+        m: 'PUT',
+        p: '/api/dashboard/layout',
+        d: '保存首页看板布局（只影响当前登录用户）：order 为卡片 id 顺序，hidden 为隐藏的卡片 id；'
+          + '未知 id 被忽略、缺失的卡片按默认顺序补到末尾，返回规整后的 layout',
+        risk: W,
+        q: { order: '卡片 id 数组（见 GET 的 widgets）', hidden: '隐藏的卡片 id 数组' },
       },
     ],
   },

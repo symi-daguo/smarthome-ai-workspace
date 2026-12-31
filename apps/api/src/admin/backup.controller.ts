@@ -82,6 +82,8 @@ const BACKUP_TABLE_SPECS: BackupTableSpec[] = [
   // 身份骨架：不删（删了会级联清掉成员关系与额度流水），只按备份内容更新
   { table: 'tenant', scope: 'self', clear: false, write: 'upsert', note: '租户行不删：删它会级联清掉成员关系与额度流水；改成按备份内容更新（名称/费率/余额）' },
   { table: 'user', scope: 'member', clear: false, write: 'upsert', note: '账号可能被多个租户共享，删用户会连带删掉别的租户的成员关系 → 只更新不删' },
+  // 用户级界面偏好（1.8.2）：按本租户成员圈定；不随备份带走的只是界面偏好，不会造成业务数据缺失
+  { table: 'userPreference', scope: 'child', parent: 'user', fk: 'userId', clear: true, write: 'create', note: '按成员账号圈定；换机恢复后首页布局等界面偏好一并还原' },
   // 角色目录：只含本租户自定义角色；系统模板（tenantId=null）是部署级种子，不动
   { table: 'role', scope: 'own', clear: true, write: 'create' },
   { table: 'permission', scope: 'global', clear: false, write: 'skip', note: '动作目录是静态契约（由 PERMISSIONS 与种子生成）：从上传文件写回等于允许注入新动作，不写' },
@@ -278,7 +280,9 @@ export class BackupController {
     for (const spec of BACKUP_TABLE_SPECS) {
       if (spec.scope !== 'child' || !spec.parent) continue;
       if (out[spec.parent]) continue;
-      const rows = await db[spec.parent].findMany({ where: { tenantId }, select: { id: true } });
+      // user 没有 tenantId 列（账号是全局的，靠成员关系圈定）；其余父表都是自带 tenantId 的业务表
+      const where = spec.parent === 'user' ? { memberships: { some: { tenantId } } } : { tenantId };
+      const rows = await db[spec.parent].findMany({ where, select: { id: true } });
       out[spec.parent] = rows
         .map((r) => String((r as { id?: unknown }).id ?? ''))
         .filter((id) => id.length > 0);

@@ -915,5 +915,38 @@ check('本城已命中的搜索不弹「其他城市」提示',
 check('空关键字不产生跨城提示', otherCityMatches(cityPoints, hangzhou, '   ').length === 0);
 
 
+
+// —— 16. 首页看板自定义布局与地图全量标记（1.8.2）——
+// 这些是「布局是否走服务端、客户端标记是否还在聚合」的结构断言：必须在源码里成立，
+// 否则界面看起来正常，实际又回到写死顺序 / 聚合圈吞客户。
+{
+  const { readFileSync } = await import('node:fs');
+  const { join, dirname } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+  const dash = readFileSync(join(root, 'pages', 'Dashboard.tsx'), 'utf8');
+  const map3d = readFileSync(join(root, 'components', 'warroom', 'WarRoomMap.tsx'), 'utf8');
+  const mapCard = readFileSync(join(root, 'components', 'warroom', 'MapCard.tsx'), 'utf8');
+
+  check('首页布局读写走服务端接口（fetchDashboardLayout / saveDashboardLayout）',
+    /fetchDashboardLayout\(/.test(dash) && /saveDashboardLayout\(/.test(dash) && /commitLayout\(/.test(dash));
+  check('首页卡片按布局顺序渲染并带 data-widget 标识（可自定义、不是写死顺序）',
+    /data-widget=\{id\}/.test(dash) && /visibleOrder\.map/.test(dash) && /自定义首页布局/.test(dash));
+  check('首页布局支持上移 / 下移 / 隐藏与恢复（moveWidget + hidden）',
+    /moveWidget\(/.test(dash) && /隐藏/.test(dash) && /显示「/.test(dash));
+  const { moveWidget: _mw, DEFAULT_LAYOUT_ORDER: _ord } = await import('../src/lib/widgetOrder.ts');
+  check('默认布局包含六张卡片且互不重复', _ord.length === 6 && new Set(_ord).size === 6, _ord.join(','));
+
+  check('3D 地图不再用聚合圈（每人一个圆点，坐标全量显示）',
+    !/warroom-clusters/.test(map3d) && !/cluster:\s*true/.test(map3d) && /node\.className = 'warroom-country-dot'/.test(map3d));
+  check('3D 地图绘制覆盖圈（warroom-coverage）与雷达扫描（warroom-store-radar）',
+    /COVERAGE_SOURCE = 'warroom-coverage'/.test(map3d) && /warroom-coverage-line/.test(map3d) && /warroom-store-radar-sweep/.test(map3d));
+  check('2D 地图同样有覆盖圈与雷达（降级路径不丢功能）',
+    /coveragePath/.test(readFileSync(join(root, 'components', 'warroom', 'Map2D.tsx'), 'utf8'))
+    && /warroom-2d-radar/.test(readFileSync(join(root, 'components', 'warroom', 'Map2D.tsx'), 'utf8')));
+  check('地图卡展示覆盖半径并把城市轮廓 / 覆盖圈传给地图',
+    /覆盖半径/.test(mapCard) && /coverage=\{coverage\}/.test(mapCard) && /cityBoundary=\{boundary\}/.test(mapCard));
+}
+
 console.log(`\n小计: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

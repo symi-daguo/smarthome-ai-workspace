@@ -3,6 +3,8 @@ import { api } from './api';
 import { fetchMapCustomers, stageOf, type MapCustomer, type MapCustomersResponse } from './customerMap';
 import { DEMO_MAP_CUSTOMERS } from '../data/warRoomDemo';
 import { cityByKey, inferStoreCity, type CityPreset, distanceKm } from './mapProviders';
+import { fetchCityBoundary, type GeoCollection } from './cityGeo';
+import { coverageRadiusKm } from './geoPolygons';
 import {
   cityFromRecord,
   clearTenantCity,
@@ -201,10 +203,56 @@ export function useStoreCity(
   return { city, setCity, savedKey, saveCity, suggested, loading, saving, error };
 }
 
-/** 城市半径内的客户（selected 城市为 null 时返回全部） */
-export function customersInCity(items: MapCustomer[], city: CityPreset | null): MapCustomer[] {
+/**
+ * 城市覆盖范围内的客户（city 为 null 时返回全部）。
+ *
+ * 半径默认沿用旧的 60km；1.8.2 起由 `useCityBoundary` 算出的**市域覆盖半径**传入
+ * （以城市中心为圆心、覆盖整个城市轮廓的最大距离），远郊客户不会再被固定 60km 挡在外面。
+ */
+export function customersInCity(items: MapCustomer[], city: CityPreset | null, radiusKm = 60): MapCustomer[] {
   if (!city) return items;
-  return items.filter((it) => distanceKm(it.longitude, it.latitude, city.lng, city.lat) <= 60);
+  const r = Number.isFinite(radiusKm) && radiusKm > 0 ? radiusKm : 60;
+  return items.filter((it) => distanceKm(it.longitude, it.latitude, city.lng, city.lat) <= r);
+}
+
+/**
+ * 门店城市的轮廓与覆盖半径（1.8.2，从 MapCard 提升到首页层）。
+ *
+ * 两处都要用同一份轮廓：地图画轮廓/覆盖圈，首页按覆盖半径筛本城客户。
+ * 在 MapCard 里各取一次会出现「地图画了一个圈、客户却按另一个半径筛」的口径不一致。
+ */
+export function useCityBoundary(city: CityPreset | null): {
+  boundary: GeoCollection | null;
+  boundaryNote: string | null;
+  coverageKm: number;
+} {
+  const [boundary, setBoundary] = useState<GeoCollection | null>(null);
+  const [boundaryNote, setBoundaryNote] = useState<string | null>(null);
+  const adcode = city?.adcode ?? null;
+  useEffect(() => {
+    if (!adcode || !city) {
+      setBoundary(null);
+      setBoundaryNote(null);
+      return undefined;
+    }
+    let alive = true;
+    fetchCityBoundary(adcode).then((res) => {
+      if (!alive) return;
+      if (res.boundary) {
+        setBoundary(res.boundary);
+        setBoundaryNote(null);
+      } else {
+        setBoundary(null);
+        setBoundaryNote(res.reason || '该城市暂无轮廓数据');
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [adcode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const coverageKm = useMemo(() => coverageRadiusKm(city ?? { lng: 0, lat: 0 }, boundary), [city, boundary]);
+  return { boundary, boundaryNote, coverageKm };
 }
 
 export interface WarRoomKpis {

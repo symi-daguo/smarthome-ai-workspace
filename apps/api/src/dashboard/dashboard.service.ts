@@ -110,9 +110,72 @@ function permissionsOf(user: AuthProfile): Set<string> {
   return set;
 }
 
+/** 首页看板的六张卡片（1.8.2）：布局只能由 id 引用这些卡片，避免前端写死顺序 */
+export const DASHBOARD_WIDGETS = [
+  { id: 'kpi', label: '核心指标' },
+  { id: 'map', label: '客户地图' },
+  { id: 'pipeline', label: '交付进度' },
+  { id: 'trend', label: '近 7 / 30 天趋势' },
+  { id: 'pending', label: '待处理事项' },
+  { id: 'activity', label: '最近动态' },
+] as const;
+
+export type DashboardWidgetId = (typeof DASHBOARD_WIDGETS)[number]['id'];
+
+const DASHBOARD_LAYOUT_KEY = 'dashboard.layout';
+const WIDGET_IDS: readonly string[] = DASHBOARD_WIDGETS.map((w) => w.id);
+
+export interface DashboardLayout {
+  /** 卡片显示顺序；未列出的卡片按默认顺序补在末尾（以后新增卡片旧布局也能正常显示） */
+  order: string[];
+  /** 被隐藏的卡片 id */
+  hidden: string[];
+}
+
+interface StoredLayout {
+  order?: unknown;
+  hidden?: unknown;
+}
+
+/** 把任意输入规整成合法布局：未知 id 忽略、重复去除、缺失补末尾；顺序恒为全部卡片的一个排列 */
+export function normalizeDashboardLayout(input: StoredLayout | null | undefined): DashboardLayout {
+  const rawOrder = Array.isArray(input?.order) ? input!.order : [];
+  const rawHidden = Array.isArray(input?.hidden) ? input!.hidden : [];
+  const order: string[] = [];
+  for (const id of rawOrder) {
+    if (typeof id === 'string' && WIDGET_IDS.includes(id) && !order.includes(id)) order.push(id);
+  }
+  for (const id of WIDGET_IDS) if (!order.includes(id)) order.push(id);
+  const hidden = WIDGET_IDS.filter((id) => rawHidden.some((h) => h === id));
+  return { order, hidden };
+}
+
 @Injectable()
 export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** 读当前用户自己的首页布局；没存过返回默认顺序（不写库，首次读取零副作用） */
+  async layout(userId: string): Promise<{ layout: DashboardLayout; widgets: { id: string; label: string }[] }> {
+    const row = await this.prisma.userPreference.findUnique({
+      where: { userId_key: { userId, key: DASHBOARD_LAYOUT_KEY } },
+      select: { value: true },
+    });
+    return {
+      layout: normalizeDashboardLayout(row?.value as StoredLayout | null),
+      widgets: DASHBOARD_WIDGETS.map((w) => ({ id: w.id, label: w.label })),
+    };
+  }
+
+  /** 写当前用户自己的首页布局（按用户存，不影响同租户其他人） */
+  async setLayout(userId: string, input: { order: string[]; hidden: string[] }): Promise<{ layout: DashboardLayout; widgets: { id: string; label: string }[] }> {
+    const layout = normalizeDashboardLayout(input);
+    await this.prisma.userPreference.upsert({
+      where: { userId_key: { userId, key: DASHBOARD_LAYOUT_KEY } },
+      create: { userId, key: DASHBOARD_LAYOUT_KEY, value: layout as unknown as object },
+      update: { value: layout as unknown as object },
+    });
+    return { layout, widgets: DASHBOARD_WIDGETS.map((w) => ({ id: w.id, label: w.label })) };
+  }
 
   async summary(user: AuthProfile): Promise<DashboardSummary> {
     const tenantId = user.activeTenantId as string;

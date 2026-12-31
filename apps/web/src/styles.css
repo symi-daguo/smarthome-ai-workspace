@@ -1064,6 +1064,90 @@ html[data-theme='dark'] .warroom-country-dot {
   opacity: 0.78;
 }
 
+
+/*
+ * 门店雷达扫描（1.8.2）：叠在门店标记之上，品牌色旋转扇区 + 扩散波纹。
+ * DOM 叠加层，跟随门店坐标随相机移动；"减少动态效果"下停止旋转与扩散（.no-sweep）。
+ */
+.warroom-store-wrap {
+  position: relative;
+  width: 12px;
+  height: 12px;
+}
+
+.warroom-store-radar {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 220px;
+  height: 220px;
+  margin: -110px 0 0 -110px;
+  border-radius: 50%;
+  pointer-events: none;
+  overflow: hidden;
+  border: 1px solid rgba(63, 74, 181, 0.22);
+}
+
+html[data-theme='dark'] .warroom-store-radar {
+  border-color: rgba(169, 180, 255, 0.24);
+}
+
+.warroom-store-radar-sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(63, 74, 181, 0.34) 0deg, rgba(63, 74, 181, 0.12) 46deg, rgba(63, 74, 181, 0) 92deg, rgba(63, 74, 181, 0) 360deg);
+  animation: warroom-radar-sweep 4.2s linear infinite;
+}
+
+html[data-theme='dark'] .warroom-store-radar-sweep {
+  background: conic-gradient(from 0deg, rgba(169, 180, 255, 0.36) 0deg, rgba(169, 180, 255, 0.12) 46deg, rgba(169, 180, 255, 0) 92deg, rgba(169, 180, 255, 0) 360deg);
+}
+
+.warroom-store-radar-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(63, 74, 181, 0.32);
+  animation: warroom-radar-ring 3.6s ease-out infinite;
+}
+
+html[data-theme='dark'] .warroom-store-radar-ring {
+  border-color: rgba(169, 180, 255, 0.34);
+}
+
+.warroom-store-radar.no-sweep .warroom-store-radar-sweep,
+.warroom-store-radar.no-sweep .warroom-store-radar-ring {
+  animation: none;
+}
+
+.warroom-store-radar.no-sweep .warroom-store-radar-sweep {
+  background: rgba(63, 74, 181, 0.14);
+}
+
+.warroom-2d-radar {
+  position: absolute;
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
+
+@keyframes warroom-radar-sweep {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes warroom-radar-ring {
+  0% { transform: scale(0.18); opacity: 0.85; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .warroom-store-radar-sweep,
+  .warroom-store-radar-ring {
+    animation: none;
+  }
+}
+
 /* 门店位置：自绘脉冲（不照搬任何第三方的雷达/光环） */
 .warroom-store {
   position: relative;
@@ -1403,6 +1487,61 @@ html[data-theme='dark'] .warroom-store::after {
 }
 
 /* 趋势 2/3 + 待办 1/3；1024 以下上下排 */
+
+/*
+ * 首页看板自定义布局（1.8.2）：12 栏栅格，卡片顺序与显隐由「自定义首页布局」决定。
+ * 每张卡片是一个 grid 项，跨度由 Dashboard 按 WIDGET_SPAN 写入；窄屏统一压成整行。
+ */
+.dash-layout-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: -4px 0 10px;
+}
+
+.dash-hidden-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  border: 1px dashed var(--app-line);
+  border-radius: 10px;
+  background: var(--app-surface);
+}
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.dash-widget {
+  min-width: 0;
+}
+
+.dash-widget-edit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border: 1px dashed var(--app-line);
+  border-radius: 8px;
+  background: var(--app-surface);
+}
+
+@media (max-width: 1100px) {
+  .dash-grid {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
 .warroom-secondary {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);

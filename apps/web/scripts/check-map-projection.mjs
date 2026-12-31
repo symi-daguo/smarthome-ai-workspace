@@ -382,5 +382,52 @@ const CARD = { width: 1088, height: 440 };
   );
 }
 
+
+// ---------------------------------------------------------------- 8. 城市覆盖圈与首页卡片排序（1.8.2）
+{
+  const { coverageRadiusKm, circlePolygon, groundDistanceKm, DEFAULT_COVERAGE_KM, geoBounds, polygonsOf } = await import(join(WEB_SRC, 'lib', 'geoPolygons.ts'));
+  const { moveWidget, DEFAULT_LAYOUT_ORDER } = await import(join(WEB_SRC, 'lib', 'widgetOrder.ts'));
+
+  const hz = { lng: 120.1551, lat: 30.2741 };
+  // 杭州市域轮廓的简化样例：东（约 113km）、西南（约 140km）两个远点，用来验证「覆盖半径 = 最远顶点距离」
+  const far = [
+    [121.2, 30.27],
+    [119.0, 29.3],
+  ];
+  const sampleBoundary = {
+    type: 'FeatureCollection',
+    features: [{ type: 'Feature', geometry: { type: 'MultiPolygon', coordinates: [[far] ] }, properties: {} }],
+  };
+  const expectedMax = Math.max(...far.map(([lng, lat]) => groundDistanceKm(hz.lng, hz.lat, lng, lat)));
+  const r = coverageRadiusKm(hz, sampleBoundary);
+  check('coverageRadiusKm = 边界最远顶点距离向上取整', r === Math.ceil(expectedMax), `r=${r} expected≈${expectedMax.toFixed(2)}`);
+  check('无轮廓时覆盖半径回退默认 60km', coverageRadiusKm(hz, null) === DEFAULT_COVERAGE_KM);
+
+  const circle = circlePolygon(hz, r);
+  const cb = geoBounds(circle);
+  check('circlePolygon 生成单个多边形且闭合', polygonsOf(circle).length === 1 && polygonsOf(circle)[0][0].length === 65);
+  check(
+    '覆盖圆包住城市中心与边界上所有顶点（含取整边界 1km 容差）',
+    far.every(([lng, lat]) => groundDistanceKm(hz.lng, hz.lat, lng, lat) <= r) && cb[0][0] < hz.lng && cb[1][0] > hz.lng,
+    `bounds=${JSON.stringify(cb)}`,
+  );
+  const circleTop = groundDistanceKm(hz.lng, hz.lat, hz.lng, cb[1][1]);
+  check('覆盖圆南北方向半径与设定半径一致（±2km）', Math.abs(circleTop - r) <= 2, `top=${circleTop.toFixed(1)} r=${r}`);
+
+  // 首页卡片排序：上移/下移只在可见卡片之间交换；边界不动；隐藏项留在原槽位
+  const order = [...DEFAULT_LAYOUT_ORDER];
+  const moved = moveWidget(order, 'map', -1, []);
+  check('moveWidget 上移：map 与 kpi 交换，顺序长度不变', moved[0] === 'map' && moved[1] === 'kpi' && moved.length === order.length);
+  check('moveWidget 移到顶后不再上移（返回原顺序）', moveWidget(moved, 'map', -1, []).join(',') === moved.join(','));
+  check('moveWidget 移到底后不再下移', moveWidget(order, 'activity', 1, []).join(',') === order.join(','));
+  const withHidden = moveWidget(order, 'activity', -1, ['pending']);
+  check(
+    'moveWidget 跳过隐藏卡片：pending 隐藏时 activity 上移到 trend 前面、pending 槽位不动',
+    withHidden[3] === 'activity' && withHidden[4] === 'pending' && withHidden[5] === 'trend' && withHidden.indexOf('pending') === order.indexOf('pending'),
+    withHidden.join(','),
+  );
+}
+
+
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`);
 process.exit(failed === 0 ? 0 : 1);

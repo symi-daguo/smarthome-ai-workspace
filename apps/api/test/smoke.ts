@@ -2847,7 +2847,11 @@ async function main(): Promise<void> {
         body: JSON.stringify({ tables: { planProject: [snapshot] }, mode: 'merge', confirmToken: 'RESTORE' }),
       },
     );
-    check('恢复成功并报告写入行数', restore.status === 201 && restore.body.restored.planProject === 1);
+    check(
+      '恢复成功并报告写入行数',
+      restore.status === 201 && restore.body.restored.planProject === 1,
+      `status=${restore.status} restored=${JSON.stringify(restore.body.restored)} failed=${JSON.stringify((restore.body as { failed?: unknown }).failed)}`,
+    );
     const afterRestore = await prisma.planProject.findUnique({ where: { id: rPlan.id } });
     check('恢复后内容与源一致', afterRestore?.title === snapshot?.title
       && JSON.stringify(afterRestore?.pages) === JSON.stringify(snapshot?.pages));
@@ -7805,6 +7809,50 @@ async function main(): Promise<void> {
     const realNorm = new Set([...real].map(norm));
     const ghost = [...declared].filter((r) => !realNorm.has(r)).sort();
     check(`能力清单没有虚构的路由（多出 ${ghost.length} 条${ghost.length ? '：' + ghost.slice(0, 6).join(' / ') : ''}）`, ghost.length === 0);
+  }
+
+  // ---------- 首页看板自定义布局（1.8.2）：默认顺序 / 保存规整 / 持久化 / 用户隔离 / 入参校验 ----------
+  {
+    type LayoutPayload = { layout: { order: string[]; hidden: string[] }; widgets: { id: string; label: string }[] };
+    const noAuthLayout = await request(base, '/api/dashboard/layout');
+    const initialLayout = await request<LayoutPayload>(base, '/api/dashboard/layout', authA);
+    check(
+      '首页布局未登录 401；首次读取返回默认六张卡片顺序且无隐藏项',
+      noAuthLayout.status === 401 && initialLayout.status === 200
+      && initialLayout.body.layout.order.length === 6 && initialLayout.body.layout.hidden.length === 0
+      && initialLayout.body.widgets.length === 6,
+      `noAuth=${noAuthLayout.status} status=${initialLayout.status} order=${JSON.stringify(initialLayout.body.layout?.order)}`,
+    );
+    const savedLayout = await request<LayoutPayload>(base, '/api/dashboard/layout', {
+      ...authA,
+      method: 'PUT',
+      body: JSON.stringify({ order: ['map', 'kpi', 'pipeline', 'trend', 'activity', 'pending', 'ghost'], hidden: ['trend', 'ghost'] }),
+    });
+    check(
+      '保存布局：未知卡片被忽略、hidden 只保留合法卡片',
+      savedLayout.status === 200
+      && savedLayout.body.layout.order.join(',') === 'map,kpi,pipeline,trend,activity,pending'
+      && savedLayout.body.layout.hidden.join(',') === 'trend',
+      `order=${JSON.stringify(savedLayout.body.layout?.order)} hidden=${JSON.stringify(savedLayout.body.layout?.hidden)}`,
+    );
+    const rereadLayout = await request<LayoutPayload>(base, '/api/dashboard/layout', authA);
+    check(
+      '布局持久化：同一用户再次读取与保存结果一致',
+      rereadLayout.body.layout.order.join(',') === 'map,kpi,pipeline,trend,activity,pending'
+      && rereadLayout.body.layout.hidden.join(',') === 'trend',
+    );
+    const otherUserLayout = await request<LayoutPayload>(base, '/api/dashboard/layout', authB);
+    check(
+      '布局按用户隔离：另一位用户读到的是自己的默认布局（不受前一用户修改影响）',
+      otherUserLayout.status === 200 && otherUserLayout.body.layout.hidden.length === 0 && otherUserLayout.body.layout.order[0] === 'kpi',
+      `hidden=${JSON.stringify(otherUserLayout.body.layout?.hidden)} first=${otherUserLayout.body.layout?.order?.[0]}`,
+    );
+    const badLayout = await request(base, '/api/dashboard/layout', {
+      ...authB,
+      method: 'PUT',
+      body: JSON.stringify({ order: 'not-array', hidden: [] }),
+    });
+    check('布局非法入参 400（不静默落库）', badLayout.status === 400, `status=${badLayout.status}`);
   }
 
   // ---------- 服务账号 + API Key 全生命周期 ----------

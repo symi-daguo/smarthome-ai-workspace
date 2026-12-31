@@ -1,9 +1,11 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Put, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import type { AuthProfile } from '../auth/auth.service.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
+import { ZodValidationPipe } from '../common/zod.pipe.js';
 import { TenantGuard } from '../tenants/tenant.guard.js';
 import { DashboardService } from './dashboard.service.js';
+import { dashboardLayoutSchema, type DashboardLayoutDto } from './dashboard.schemas.js';
 
 /**
  * 工作台首页概览（1.6.0）。
@@ -23,5 +25,23 @@ export class DashboardController {
   @Get('summary')
   summary(@CurrentUser() user: AuthProfile) {
     return this.dashboard.summary(user);
+  }
+
+  /**
+   * 首页看板布局（1.8.2）：读当前登录用户自己的卡片顺序与隐藏项。
+   * 与概览同口径：所有登录成员可用，按 userId 隔离，不挂额外权限。
+   */
+  @Get('layout')
+  getLayout(@CurrentUser() user: AuthProfile) {
+    return this.dashboard.layout(user.id);
+  }
+
+  /** 保存首页看板布局（当前用户自己的偏好）；order 为卡片 id 顺序，hidden 为隐藏的卡片 id */
+  @Put('layout')
+  setLayout(
+    @CurrentUser() user: AuthProfile,
+    @Body(new ZodValidationPipe(dashboardLayoutSchema)) dto: DashboardLayoutDto,
+  ) {
+    return this.dashboard.setLayout(user.id, dto);
   }
 }
