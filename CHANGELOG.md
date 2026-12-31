@@ -27,6 +27,13 @@
 - 文档计数同步：README 页面组件 35 个、接口 238 条；Agent 接入指南与协作与发布流程的条数口径同步。
 - `ROUTE_PERMISSIONS` 增加 `/roadmap`（所有登录成员可见，静态说明页，不请求接口）。
 
+### 发布与验证（本轮实测）
+
+- 门禁全绿：`typecheck` / `check:docs` / `check:brand` / `check:templates`（204）/ `check:pptx`（6）/ `check:plan-html`（47）/ `check:release-signing` / `check:map`（50）/ `check:backup`（61）/ `build`；`smoke` 1235/1235（干净库基线 + 无模型 Key 环境）。
+- 有头 Chrome（生产构建 + `vite preview`）实测：全国视图「全国」选项不再带后缀 → 城市下拉搜索「杭州」并选中 → `PUT /api/map/city` 200、`GET /api/map/city-boundary?adcode=330100` 200，视图框住整个杭州轮廓（国产矢量底图 + 品牌色描边）→ 搜索框输入「朝晖」回车 → `GET /api/map/residential` 返回 12 个小区并列出可点选项 → 点「朝晖八区」飞到 15.4 级并高亮轮廓、标题栏出现「小区：朝晖八区」→ 模拟定位坐标触发「定位我的城市」写入苏州并加载苏州轮廓；`/roadmap` 页面与侧栏入口正常；控制台无报错。2D 降级路径由 `check:map` 的几何断言与类型检查覆盖，未在无 WebGL2 的机器上做实机截图。
+- 桌面端：macOS arm64 包本机 Developer ID 签名 + Apple 公证并装订（`spctl` accepted、`stapler validate` app 与 dmg 均通过），以 `...-arm64.dmg` / `...-arm64-mac.zip` 上传 Release 并替换 `SHA256SUMS.txt`；Windows 包仍为 `-unsigned`。
+- 已知限制：`vite dev` 下 MapLibre 6 的 Worker 在本机拉不到矢量瓦片（`styleLoaded` 长时间为 false，城市底图不显示），生产构建正常；本地界面验证请用 `pnpm build` 后的 `vite preview` 或部署环境。
+
 ## [1.8.0] - 2026-12-31
 
 小版本迭代：开源规范补齐、跨项目协作契约、移动端 390 复核与真实 TTS 联调，依赖升到当前最新稳定版。接口无破坏性改动。

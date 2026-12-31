@@ -155,7 +155,7 @@ bash deploy/upgrade.sh   # 顺序固定：备份 → 构建 → 迁移 → 重�
 
 发布由 `.github/workflows/release.yml` 一条流水线产出（镜像 + 三平台安装包），
 只允许 `main` 上的提交发布，版本只认根 [VERSION](./VERSION)；
-macOS arm64 安装包在 v1.8.0 发布时已签名并公证（资产名不带 `-unsigned`）；Windows 安装包为 `-unsigned`；
+macOS arm64 安装包在 v1.8.0 起已签名并公证（资产名不带 `-unsigned`，v1.8.1 同口径）；Windows 安装包为 `-unsigned`；
 仓库 secrets 未配置签名凭据时，流水线自动降级输出 `-unsigned` 包；
 签名、公证与 unsigned 降级的细节见 [桌面打包方案](./docs/deployment/桌面打包方案.md)。
 
