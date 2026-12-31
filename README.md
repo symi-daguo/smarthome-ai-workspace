@@ -22,15 +22,14 @@
 ## 快速开始
 
 平台支持：**macOS arm64**（`.dmg`/`.zip`）与 **Windows x64**（`.exe`/`.zip`）；Linux 暂无预构建包，请用 Docker 自部署。
-当前发布的安装包为 **unsigned（未签名）构建**——未做代码签名与 Apple 公证：
-macOS 首次打开会被 Gatekeeper 拦截（右键「打开」，或在「系统设置 → 隐私与安全性」里允许）；
-Windows 首次运行有 SmartScreen 提示（点「更多信息 → 仍要运行」）。功能不受影响；
-配置签名证书后发布流水线会自动产出已签名 / 已公证的包（见[桌面打包方案](./docs/deployment/桌面打包方案.md)）。
+**macOS 包已做 Developer ID 签名、Apple 公证并装订**（v1.8.0 起，可直接打开）；
+**Windows 包当前为 unsigned（未签名）构建**：首次运行有 SmartScreen 提示（点「更多信息 → 仍要运行」），功能不受影响。
+发布流水线在仓库 secrets 未配置签名凭据时会自动降级输出 `-unsigned` 包（见[桌面打包方案](./docs/deployment/桌面打包方案.md)）。
 
 ### 一、桌面版
 
 安装包在 [Releases](https://github.com/symi-daguo/smarthome-ai-workspace/releases) 下载，文件名形如
-`smarthome-ai-workspace-<版本>-<平台>.<扩展名>`，未签名的包在文件名中带 `-unsigned`
+`smarthome-ai-workspace-<版本>-<平台>.<扩展名>`，未签名的包在文件名中带 `-unsigned`（已签名的 macOS 包不带此后缀）
 （`<版本>` 与根 [VERSION](./VERSION) 一致；v1.6.6 / v1.6.7 的资产不可用）。默认账号 `13800000000` / `Admin@123456`，登录后进
 「系统管理 → 模型配置」填模型接口并点「连通性测试」。数据在 macOS `~/Library/Application Support/智能家居AI工作台/`、
 Windows `%APPDATA%\智能家居AI工作台\`；换机用「个人中心 → 令牌与备份」导出全库 JSON。
@@ -156,7 +155,8 @@ bash deploy/upgrade.sh   # 顺序固定：备份 → 构建 → 迁移 → 重�
 
 发布由 `.github/workflows/release.yml` 一条流水线产出（镜像 + 三平台安装包），
 只允许 `main` 上的提交发布，版本只认根 [VERSION](./VERSION)；
-当前仓库未配置签名证书与公证凭据，产物为 `-unsigned` 包；
+macOS arm64 安装包在 v1.8.0 发布时已签名并公证（资产名不带 `-unsigned`）；Windows 安装包为 `-unsigned`；
+仓库 secrets 未配置签名凭据时，流水线自动降级输出 `-unsigned` 包；
 签名、公证与 unsigned 降级的细节见 [桌面打包方案](./docs/deployment/桌面打包方案.md)。
 
 ---

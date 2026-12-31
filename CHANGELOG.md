@@ -29,7 +29,7 @@
 
 ### 已知边界
 
-- 桌面端仍为 unsigned（未签名 / 未公证）：GitHub 仓库 secrets 未配置 `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD`（需从钥匙串导出 .p12 由维护者设置）；本机已有 Developer ID 身份与公证凭据，配齐后流水线自动产出已签名并公证的包。
+- 桌面端签名：v1.8.0 的 macOS arm64 包已在本机用 Developer ID Application 签名、经 Apple 公证并装订（`verify:signature` 129 个 Mach-O 全签、`stapler validate` 通过、`spctl` accepted）后上传 Release（资产名不带 `-unsigned`：`...-arm64.dmg` / `...-arm64-mac.zip`）；Windows 包仍为 `-unsigned`。仓库 secrets 未配置时 `release.yml` 仍会自动降级出 `-unsigned` 包；如需 CI 直接产出签名包，补配 `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD` 等 5 个 secrets 即可。
 - 本轮本地验证的模型侧使用本地 OpenAI 兼容桩服务（固定结构化回复），用于验证接口 / UI / 数据库链路；TTS 为真实 8767 服务。
 
 ## [1.7.24] - 2026-12-28
