@@ -76,7 +76,7 @@ pnpm db:migrate && pnpm db:seed && pnpm dev    # web 5173 + api 3080
 | `apps/web` | React 19 + Ant Design 6 + Vite 8，34 个页面组件（React.lazy 按路由拆包）；`lib/planPages.ts` 是交付页序唯一来源 |
 | `apps/desktop` | Electron 桌面壳，内嵌 PostgreSQL 与本地 API |
 | `deploy` / `scripts` | 升级回滚脚本（`upgrade.sh`）；门禁、备份、恢复与运维脚本 |
-| `docs` / `review` | 使用 / 开发 / 部署 / 合规 / 历史文档（[索引](./docs/README.md)）；版本对标与审查报告 |
+| `docs` | 使用 / 开发 / 部署 / 合规 / 历史文档（[索引](./docs/README.md)）；审查记录（`docs/reviews/`）与历史归档 |
 
 对外只有一套 HTTP API；能力清单以 `apps/api/src/agent/manifest.ts` 为唯一事实源，
 「清单 ↔ 真实路由」有双向漂移断言守着。数据模型与实现取舍见
