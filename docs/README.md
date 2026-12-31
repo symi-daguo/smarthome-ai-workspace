@@ -1,6 +1,6 @@
 # 文档索引
 
-> 当前版本：**1.7.24** · 许可：[GNU AGPL-3.0](../LICENSE)（自由软件：商用免费，二次开发须同样开源）
+> 当前版本：**1.8.0** · 许可：[GNU AGPL-3.0](../LICENSE)（自由软件：商用免费，二次开发须同样开源）
 
 根目录只保留仓库级文件（README、LICENSE、CHANGELOG、NOTICE、COMPLIANCE、AGENTS）。
 其余文档按用途收在本目录下，按「使用 / 开发 / 部署 / 合规 / 历史」分类。
@@ -40,6 +40,7 @@
 | [LICENSE](../LICENSE) | GNU AGPL-3.0 许可正文 |
 | [CONTRIBUTING.md](../.github/CONTRIBUTING.md) | 贡献流程、提交前门禁与许可口径 |
 | [SECURITY.md](../.github/SECURITY.md) | 漏洞报告渠道、支持版本与部署安全基线 |
+| [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) | 社区行为准则（Contributor Covenant 2.1 中文要点） |
 
 ## 审查
 

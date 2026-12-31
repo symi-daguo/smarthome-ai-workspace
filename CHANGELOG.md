@@ -2,6 +2,36 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.8.0] - 2026-12-31
+
+小版本迭代：开源规范补齐、跨项目协作契约、移动端 390 复核与真实 TTS 联调，依赖升到当前最新稳定版。接口无破坏性改动。
+
+### 开源规范（对齐主流开源项目）
+
+- 新增 `CODE_OF_CONDUCT.md`（Contributor Covenant 2.1 中文要点）、`.github/ISSUE_TEMPLATE/{bug_report,feature_request}.md`、`.github/PULL_REQUEST_TEMPLATE.md`、`.github/dependabot.yml`（保留生态声明与分组规则、关闭自动 PR，与 Open Smart Space 同一约定）。
+- README 顶部加 License（AGPL-3.0-only）与版本徽章；`docs/README.md` 合规表补 CODE_OF_CONDUCT 一行。
+- `scripts/check-brand.mjs` 允许域名增加 `www.contributor-covenant.org`（行为准则原文站）。
+
+### 协作契约（给 Open Smart Space 的调用示例）
+
+- `docs/usage/Agent接入指南.md` 新增 §4.2「与 Open Smart Space 协作：跨平台调用示例」：服务账号最小权限（`operator` / `sales` 角色，含 `order:write`、`content:read`、`content:generate`、`content:extract`）、完整调用序列（`orders/intake` → `orders/{id}/draft-plan` → `plans/{id}` → `plans/{id}/publish` → `plans/{id}/narration-audio`）、边界与状态口径。
+- 分工口径落文档：合同 / 进销存 / 采购 / 财务 / 售后 / 多租户数据权限 / 3D 数字孪生归 Open Smart Space，本系统不重复实现。
+
+### 移动端 390 复核与真实 TTS（本轮实测）
+
+- Chrome（agent-browser）登录后逐页验证：工作台（1920 / 390）、开始接单（点「2 邀约」：UI `1/8 → 2/8`，数据库 `journeyStage=invite` 且 `journeyHistory` 留痕）、方案页（9 页）、客户分享页（发布前 404、发布后 200）；390 视口下四页面 `scrollWidth = innerWidth = 390` 无横向溢出；console 无报错。
+- 讲解音频用真实数字人 8767 `/api/tts/synthesize` 实测：返回 WAV 272,896 字节 / 8.4 秒，`/file` 下载为 `RIFF` 开头。
+
+### 依赖升级
+
+- NestJS 12.7.6 → **12.8.0**（common / core / platform-express）、`tsx` 4.23.16 → **4.23.18**、Electron 45.8.2 → **45.8.3**。
+- 有证据地保持：`lucide` 1.96.0（1.97.0 发布于 2026-12-30，未满 24 小时供应链窗口，被 `minimumReleaseAge: 1440` 拦下）；Prisma 家族 7.10.1（`@prisma/client` / `@prisma/adapter-pg` 的 latest 仍是 7.10.1，CLI 8.0.1 不能单升）；api / desktop 的 TypeScript 6.0.3（Nest CLI 12 不支持 TS7 编译器 API）；`@embedded-postgres/*` 18.4.0-beta.17（仅 beta 通道，不跨大版本）。
+
+### 已知边界
+
+- 桌面端仍为 unsigned（未签名 / 未公证）：GitHub 仓库 secrets 未配置 `MAC_CSC_LINK` / `MAC_CSC_KEY_PASSWORD`（需从钥匙串导出 .p12 由维护者设置）；本机已有 Developer ID 身份与公证凭据，配齐后流水线自动产出已签名并公证的包。
+- 本轮本地验证的模型侧使用本地 OpenAI 兼容桩服务（固定结构化回复），用于验证接口 / UI / 数据库链路；TTS 为真实 8767 服务。
+
 ## [1.7.24] - 2026-12-28
 
 接住采集端自动投递的智能家居内容，闭环到产品库、客户需求单、方案草稿与讲解音频。

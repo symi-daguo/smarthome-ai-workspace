@@ -1,6 +1,6 @@
 # Agent 接入指南
 
-> 适用版本：**1.7.24**
+> 适用版本：**1.8.0**
 
 面向任何能发 HTTP 请求的外部 AI Agent（桌面助手、命令行工具、云端大模型平台、自研脚本……）。
 本文只讲**怎么把本系统接进来并安全地用起来**；具体有哪些能力由
@@ -173,7 +173,7 @@ curl -X POST "$API/api/media/images" \
 
 ---
 
-### 4.1 采集端入站（1.7.24）
+### 4.1 采集端入站（1.8.0）
 
 面向采集端（如数字人服务）自动投递内容的约定。**机器 API Key 调这些接口需要对应权限**，
 权限不足会返回 403，body 的 `message` 写明缺少的 action（`PERMISSION_DENIED: 缺少所需权限（order:write）`）。
@@ -196,6 +196,54 @@ intake 建档成功后异步调用方案草稿生成，**不阻塞建单**；失
 （采集端 8767 的 `/api/tts/synthesize`）。未配置或服务不可用时只影响音频（503，错误码
 `NARRATION_TTS_NOT_CONFIGURED` / `NARRATION_TTS_UNREACHABLE` / `NARRATION_TTS_FAILED` / `NARRATION_TTS_NOT_AUDIO`），
 不影响方案草稿、方案读取与报价。
+
+---
+
+### 4.2 与 Open Smart Space 协作：跨平台调用示例（1.8.0）
+
+`Open Smart Space`（多租户经营平台，Java + Vue 的另一仓库）**不重写 AI 生成能力**：需要「方案草稿 / 讲解音频」时通过本系统的 HTTP API 调用。两边不共库、不做双向数据同步；本系统这边只要开一个服务账号（API Key），权限按最小集合给。
+
+**服务账号与最小权限**（用管理员登录 token 创建）：
+
+- 建议角色：`operator`（含 `order:write`、`content:read`、`content:generate`、`content:extract`）或 `sales`；
+  `viewer` 只有读权限，调写接口会被 403 拒绝（`message` 写明缺少的 action）；
+- 租户自建角色时，至少包含：`order:write`、`content:read`、`content:generate`、`content:extract`。
+
+```bash
+# 0) 建服务账号 + 签发 Key（Key 只返回一次）
+curl -X POST "$API/api/agent/service-accounts" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"name":"Open Smart Space","roleKey":"operator"}'
+curl -X POST "$API/api/agent/keys" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"name":"oss-prod","ttlDays":365,"serviceAccountId":"<上一步返回的 id>"}'
+
+# 1) 采集端接单入站（幂等键放请求头；同一 key 重复请求返回同一 orderId，不重复建档）
+KEY="<上一步返回的 apiKey>"
+IK="oss-order-20261231-0001"
+curl -X POST "$API/api/orders/intake" -H "Authorization: Bearer $KEY" \
+  -H "X-Idempotency-Key: $IK" -H 'Content-Type: application/json' \
+  -d '{"rawInput":"客户 120㎡ 三室两厅，预算 4-6 万，想做客厅灯光与主卧窗帘","source":"digital-human","sourceRef":"oss-project-42"}'
+# → { ..., "orderId": "...", "draftPlanAuto": false, "draftPlanStatus": "none" }
+
+# 2) 需求单 → 方案草稿（重复调用返回同一 planId；失败可再次调用重试，不会重复建方案）
+curl -X POST "$API/api/orders/$ORDER_ID/draft-plan" -H "Authorization: Bearer $KEY"
+# → { "orderId": "...", "planId": "...", "status": "ready", "deduped": false }
+
+# 3) 读方案确认是 DRAFT（draft=true 时 /api/public/plans/{shareToken} 返回 404）
+curl "$API/api/plans/$PLAN_ID" -H "Authorization: Bearer $KEY"
+
+# 4) 人工确认后发布（解除 DRAFT；也可以在工作台点发布）
+curl -X POST "$API/api/plans/$PLAN_ID/publish" -H "Authorization: Bearer $KEY"
+# → { "id": "...", "draft": false, "shareToken": "...", "alreadyPublished": false }
+
+# 5) 按页讲稿合成讲解音频（需服务端配置 NARRATION_TTS_URL；失败只影响音频，不影响方案 / 报价）
+curl -X POST "$API/api/plans/$PLAN_ID/narration-audio" -H "Authorization: Bearer $KEY" \
+  -H 'Content-Type: application/json' -d '{"text":"第一页封面讲稿……"}'
+# → { "available": true, "versionNo": 1, "bytes": 123456, "durationSec": 12.3, "downloadUrl": "/api/plans/{id}/narration-audio/file" }
+```
+
+**边界**：合同 / 印章 / 项目施工 / 进销存 / 采购 / 财务 / 售后 / 多租户与部门数据权限归 Open Smart Space，本系统不重复实现；反过来对方也不调用上面之外的接口做数据写入。两边都不改写对方数据库。
+
+**状态口径**：草稿 `draft=true` 未发布未冻结（不创建报价单）；`POST /api/plans/{id}/publish` 后客户分享链接才可访问；讲解音频按方案版本缓存（文件名 `{planId}-v{versionNo}.wav`，版本号变化后需重新生成）。
 
 ---
 
