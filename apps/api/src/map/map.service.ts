@@ -149,7 +149,7 @@ export class MapService {
     return { city: tenantCityOf(saved) };
   }
 
-  /** 清空门店城市：地图回到全国视图（含台湾省），而不是沿用上一位使用者的城市 */
+  /** 清空门店城市：地图回到全国视图，而不是沿用上一位使用者的城市 */
   async clearCity(tenantId: string) {
     await this.prisma.tenant.update({
       where: { id: tenantId },

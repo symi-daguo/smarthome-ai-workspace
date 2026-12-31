@@ -92,6 +92,8 @@ export const SIDEBAR_ENTRIES: SidebarEntry[] = [
   { key: '/audit', label: '审计与快照', desc: '操作审计、手动打点与按快照还原', group: '系统管理' },
   { key: '/tokens', label: '个人中心', desc: '资料、设置、备份与存储治理', group: '系统管理' },
   { key: '/model-config', label: '模型配置', desc: '接入自有模型服务（需管理权限）', group: '系统管理' },
+  // 1.8.1：立项拆解的 9 个能力域与四版规划以前只在本地文档里，产品内看不到；这一页把现状与缺口摊开
+  { key: '/roadmap', label: '迭代路线图', desc: '能力域现状、缺口与版本排期', group: '系统管理' },
 ];
 
 /** 分组的显示顺序 */

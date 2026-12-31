@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import { fetchMapCustomers, stageOf, type MapCustomer, type MapCustomersResponse } from './customerMap';
 import { DEMO_MAP_CUSTOMERS } from '../data/warRoomDemo';
-import { CITY_PRESETS, inferStoreCity, type CityPreset, distanceKm } from './mapProviders';
+import { cityByKey, inferStoreCity, type CityPreset, distanceKm } from './mapProviders';
 import {
   cityFromRecord,
   clearTenantCity,
@@ -83,7 +83,7 @@ export function useCustomerMap(): {
  *
  * 事实源是租户档案（`/api/map/city`）：换干净浏览器、重新登录、重启 API 后，
  * 同一租户的地图仍以同一座城市为中心。localStorage 只做首屏缓存与接口不可达兜底。
- * 没有设置过城市时地图回全国视图（含台湾省），不按客户分布自动把视口带走；
+ * 没有设置过城市时地图回全国视图，不按客户分布自动把视口带走；
  * 推断出来的城市只作为「建议门店城市」展示。
  */
 export function useStoreCity(
@@ -189,7 +189,7 @@ export function useStoreCity(
       void commit(null);
       return;
     }
-    const preset = CITY_PRESETS.find((c) => c.key === key);
+    const preset = cityByKey(key);
     if (preset) void commit(preset);
   }, [commit]);
 

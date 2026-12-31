@@ -1,9 +1,9 @@
 # 智能家居 AI 工作台
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
-[![Version](https://img.shields.io/badge/version-1.8.0-informational.svg)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.8.1-informational.svg)](./CHANGELOG.md)
 
-> 当前版本：**1.8.0** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
+> 当前版本：**1.8.1** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
 > · 文档索引：[docs/README.md](./docs/README.md)
 
 **在线界面预览**：[https://www.cnsymi.cn/smarthome-ai-workspace/](https://www.cnsymi.cn/smarthome-ai-workspace/)（展示页源码在 [`docs/showcase/index.html`](./docs/showcase/index.html)，纯静态页面，无外部脚本与第三方统计）
@@ -73,7 +73,7 @@ pnpm db:migrate && pnpm db:seed && pnpm dev    # web 5173 + api 3080
 | 目录 | 内容 |
 |---|---|
 | `apps/api` | NestJS 12 + Prisma 7 + PostgreSQL 18，25 个业务域模块（共 29 个 Nest 模块）；`prisma/schema.prisma` 是数据模型唯一事实源 |
-| `apps/web` | React 19 + Ant Design 6 + Vite 8，34 个页面组件（React.lazy 按路由拆包）；`lib/planPages.ts` 是交付页序唯一来源 |
+| `apps/web` | React 19 + Ant Design 6 + Vite 8，35 个页面组件（React.lazy 按路由拆包）；`lib/planPages.ts` 是交付页序唯一来源 |
 | `apps/desktop` | Electron 桌面壳，内嵌 PostgreSQL 与本地 API |
 | `deploy` / `scripts` | 升级回滚脚本（`upgrade.sh`）；门禁、备份、恢复与运维脚本 |
 | `docs` | 使用 / 开发 / 部署 / 合规 / 历史文档（[索引](./docs/README.md)）；审查记录（`docs/reviews/`）与历史归档 |
@@ -105,7 +105,7 @@ bash deploy/upgrade.sh   # 备份 → 构建 → 迁移 → 重启 → 健康检
 
 ## Agent / MCP 接入
 
-系统对外是一套完整 HTTP API（**21 个分组、236 条操作**，以
+系统对外是一套完整 HTTP API（**21 个分组、238 条操作**，以
 `apps/api/src/agent/manifest.ts` 为唯一事实源），每条操作都声明所需权限、标注会不会删数据；
 Agent 读一次能力清单就能上手。采集端入站（1.8.0）：内容提取 `transcript` 支持 `X-Idempotency-Key` 幂等；
 接单 `POST /api/orders/intake` 带 `source=digital-human` 自动建档并返回 `orderId`
@@ -149,7 +149,7 @@ bash deploy/upgrade.sh   # 顺序固定：备份 → 构建 → 迁移 → 重�
 
 | 分类 | 入口 |
 |---|---|
-| 使用 / 开发 | [使用指南](./docs/usage/使用指南.md) · [Agent 接入指南](./docs/usage/Agent接入指南.md) · [架构与实现说明](./docs/development/架构与实现说明.md) · [协作与发布流程](./docs/development/协作与发布流程.md) |
+| 使用 / 开发 | [使用指南](./docs/usage/使用指南.md) · [Agent 接入指南](./docs/usage/Agent接入指南.md) · [架构与实现说明](./docs/development/架构与实现说明.md) · [协作与发布流程](./docs/development/协作与发布流程.md) · [迭代路线图](./docs/development/迭代路线图.md) |
 | 部署 | [运维手册](./docs/deployment/运维手册.md) · [桌面打包方案](./docs/deployment/桌面打包方案.md) |
 | 合规 / 历史 | [COMPLIANCE.md](./COMPLIANCE.md) · [NOTICE.md](./NOTICE.md) · [迭代与走查记录](./docs/history/README.md) · [CHANGELOG](./CHANGELOG.md) |
 

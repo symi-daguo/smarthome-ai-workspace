@@ -69,4 +69,6 @@ export const ROUTE_PERMISSIONS: Record<string, string | undefined> = {
   '/team': 'tenant:member:manage',
   '/audit': 'platform:audit:view',
   '/model-config': 'platform:billing:manage',
+  // 1.8.1：迭代路线图是静态说明页，所有登录成员可见
+  '/roadmap': undefined,
 };

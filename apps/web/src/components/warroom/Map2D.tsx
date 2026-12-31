@@ -6,6 +6,7 @@ import { CHINA_OUTLINE } from '../../data/chinaOutline';
 import { CHINA_TEN_DASH_LINE } from '../../data/boundary/tenDashLine';
 import { COUNTRY_LABEL_SPECS, layoutMapLabels, type MapLabelSpec } from '../../lib/mapLabels';
 import { spreadOverlaps } from '../../lib/mapSpread';
+import { polygonsOf, type GeoCollection } from '../../lib/cityGeo';
 import {
   cameraForBounds,
   clampZoom,
@@ -52,6 +53,9 @@ interface Map2DProps {
   theme: MapTheme;
   view: MapView;
   city: CityPreset | null;
+  /** 门店城市轮廓（1.8.1）：2D 同样画出城市边界与搜到的小区高亮 */
+  cityBoundary?: GeoCollection | null;
+  focusAreas?: GeoCollection | null;
   reducedMotion: boolean;
   onReady: () => void;
   /** 用户手动平移/缩放（接管相机）：上层据此决定筛选/搜索是否还移动地图 */
@@ -121,6 +125,8 @@ export function Map2D({
   theme,
   view,
   city,
+  cityBoundary = null,
+  focusAreas = null,
   reducedMotion,
   onReady,
   onUserMove,
@@ -199,7 +205,7 @@ export function Map2D({
     if (size.width === 0 || size.height === 0) return;
     userMovedRef.current = false; // 应用主动下发视口 → 相机控制权交还自动适配
     if (view.bounds) {
-      setCamera(cameraForBounds(view.bounds, size, 28, 14));
+      setCamera(cameraForBounds(view.bounds, size, 28, view.maxZoom ?? 14));
       return;
     }
     if (city) {
@@ -361,6 +367,28 @@ export function Map2D({
 
   // ---------- 几何 ----------
   const outline = useMemo(outlinePath, []);
+
+  /** 多边形集合 → 屏幕 SVG path（城市轮廓与小区高亮共用，只投影可见形状） */
+  const pathOfPolygons = (fc: GeoCollection | null, margin: number): string => {
+    if (!fc || size.width === 0) return '';
+    const parts: string[] = [];
+    for (const rings of polygonsOf(fc)) {
+      for (const ring of rings) {
+        for (let i = 0; i < ring.length; i += 1) {
+          const [x, y] = toScreen(ring[i][0], ring[i][1]);
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+          if (x < -margin || y < -margin || x > size.width + margin || y > size.height + margin) continue;
+          parts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`);
+        }
+        parts.push('Z');
+      }
+    }
+    return parts.join('');
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const boundaryPath = useMemo(() => pathOfPolygons(city ? cityBoundary : null, 4000), [city, cityBoundary, camera, size]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const focusPath = useMemo(() => pathOfPolygons(city ? focusAreas : null, 200), [city, focusAreas, camera, size]);
   const tenDash = useMemo(tenDashPath, []);
   const world = worldSizeOf(camera.zoom);
   const [centerX, centerY] = unitOf(camera.lng, camera.lat);
@@ -521,6 +549,33 @@ export function Map2D({
                 vectorEffect="non-scaling-stroke"
               />
             </g>
+          ) : null}
+
+          {/* 城市轮廓（1.8.1）：真实边界多边形，品牌色描边 + 淡填充 */}
+          {city && boundaryPath ? (
+            <g>
+              <path
+                d={boundaryPath}
+                fill={theme === 'dark' ? '#A9B4FF' : '#3F4AB5'}
+                fillOpacity={0.05}
+                stroke={theme === 'dark' ? '#A9B4FF' : '#3F4AB5'}
+                strokeWidth={2}
+                strokeOpacity={0.9}
+                fillRule="evenodd"
+              />
+            </g>
+          ) : null}
+
+          {/* 搜到的小区高亮（1.8.1） */}
+          {city && focusPath ? (
+            <path
+              d={focusPath}
+              fill={theme === 'dark' ? '#A9B4FF' : '#3F4AB5'}
+              fillOpacity={0.2}
+              stroke={theme === 'dark' ? '#A9B4FF' : '#3F4AB5'}
+              strokeWidth={1.8}
+              fillRule="evenodd"
+            />
           ) : null}
 
           {/* 城市中心 + 门店脉冲（3D 用 DOM 标记，这里用 SVG，同一套视觉语言） */}

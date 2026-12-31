@@ -31,7 +31,7 @@ import {
   ThunderboltOutlined,
   ToolOutlined,
   VideoCameraOutlined,
-  WalletOutlined, ApartmentOutlined, TeamOutlined,
+  WalletOutlined, ApartmentOutlined, TeamOutlined, ReadOutlined,
 } from '@ant-design/icons';
 import {
   App as AntApp,
@@ -402,6 +402,7 @@ export function MainLayout(): ReactNode {
         { key: '/audit', icon: <AuditOutlined /> },
         { key: '/tokens', icon: <WalletOutlined /> },
         { key: '/model-config', icon: <ThunderboltOutlined /> },
+        { key: '/roadmap', icon: <ReadOutlined /> },
       ]),
     ].filter((g) => ((g as { children?: unknown[] }).children ?? []).length > 0);
     // canManageModels / canManageTeam 已并入 may()，这里保留依赖项以表达「权限变化要重算」
@@ -430,7 +431,7 @@ export function MainLayout(): ReactNode {
     if (p.startsWith('/floorplan') || p.startsWith('/device-layout')) return '/floorplan';
     // 项目工作区不是侧栏一级入口：选中态统一落在「客户与项目」
     if (p.startsWith('/projects')) return '/customers';
-    for (const k of ['/agents', '/canvas', '/image', '/video', '/plan', '/order', '/customers', '/biography', '/treasure', '/products', '/knowledge', '/works', '/benchmark', '/content', '/tasks', '/team', '/audit', '/tokens', '/model-config', '/lighting', '/lighting-diagnosis', '/feedback', '/quota', '/page-images']) {
+    for (const k of ['/agents', '/canvas', '/image', '/video', '/plan', '/order', '/customers', '/biography', '/treasure', '/products', '/knowledge', '/works', '/benchmark', '/content', '/tasks', '/team', '/audit', '/tokens', '/model-config', '/roadmap', '/lighting', '/lighting-diagnosis', '/feedback', '/quota', '/page-images']) {
       if (p.startsWith(k)) return k;
     }
     return '/';

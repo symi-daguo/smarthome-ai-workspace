@@ -14,6 +14,7 @@ import { JOURNEY_LABELS, JOURNEY_STAGES, journeyIndex, type JourneyStageKey } fr
 import { nextStepOf, searchCustomers, STAGE_COLORS, stageOf, stageTextColor, type MapCustomer } from '../../lib/customerMap';
 import { boundsOfPoints, boundsToLngLat, otherCityMatches } from '../../lib/mapFocus';
 import {
+  CITY_DATA_AS_OF,
   CITY_PRESETS,
   CITY_VIEW,
   COUNTRY_BOUNDS,
@@ -21,11 +22,18 @@ import {
   MAP_THEME,
   attributionOf,
   cityOfPoint,
+  nearestCity,
   providerById,
   type CityPreset,
   type MapProviderMeta,
   type MapTheme,
 } from '../../lib/mapProviders';
+import {
+  fetchCityBoundary,
+  geoBounds,
+  searchResidential,
+  type GeoCollection,
+} from '../../lib/cityGeo';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useAuth } from '../../store/AuthContext';
 import { effectivePermissions } from '../../lib/permissions';
@@ -95,6 +103,21 @@ function useMediaQuery(query: string): boolean {
   return hit;
 }
 
+/**
+ * 城市下拉选项（1.8.1）：全国 370 个城市（地级行政区 + 港澳台条目）全量可选、可搜索。
+ * 之前只有 40 个预设，部署方门店所在城市不在清单里时只能将就选邻近城市。
+ */
+const CITY_OPTIONS: { value: string; label: string }[] = [
+  { value: 'country', label: '全国' },
+  ...CITY_PRESETS.map((c) => ({ value: c.key, label: c.name })),
+];
+
+function filterCityOption(input: string, option?: { label?: string }): boolean {
+  const kw = input.trim().toLowerCase();
+  if (!kw) return true;
+  return String(option?.label ?? '').toLowerCase().includes(kw);
+}
+
 /** 客户点包络（含门店点），用于 fitBounds */
 function boundsOf(city: CityPreset, items: MapCustomer[]): [[number, number], [number, number]] {
   let minLng = city.lng;
@@ -120,7 +143,14 @@ function boundsOf(city: CityPreset, items: MapCustomer[]): [[number, number], [n
  * 不因为客户分布偏向城西就把中心挪走（那样两台设备看到的中心还不一样）。
  * 想看全部客户点「全城」（只显示聚合，不假装有 3D 建筑）。
  */
-function viewOf(city: CityPreset | null, items: MapCustomer[], animate: boolean, nonce: number, fitAll = false): MapView {
+function viewOf(
+  city: CityPreset | null,
+  items: MapCustomer[],
+  animate: boolean,
+  nonce: number,
+  fitAll = false,
+  boundaryBounds: [[number, number], [number, number]] | null = null,
+): MapView {
   if (!city) {
     // 全国视图用 bounds：宽屏（1920/2560/3840）下也把中国全图铺满，而不是缩在中间
     return {
@@ -132,6 +162,31 @@ function viewOf(city: CityPreset | null, items: MapCustomer[], animate: boolean,
       animate,
       nonce,
       bounds: COUNTRY_BOUNDS,
+    };
+  }
+  /**
+   * 有城市轮廓（1.8.1）：默认取景就是**整个市域轮廓**，门店脉冲与客户点落在轮廓里；
+   * 「全城」再把轮廓与客户包络取并集，保证客户在更远的县区也框得进来。
+   */
+  if (boundaryBounds) {
+    let target: [[number, number], [number, number]] = boundaryBounds;
+    if (fitAll && items.length > 0) {
+      const b = boundsOf(city, items);
+      target = [
+        [Math.min(b[0][0], boundaryBounds[0][0]), Math.min(b[0][1], boundaryBounds[0][1])],
+        [Math.max(b[1][0], boundaryBounds[1][0]), Math.max(b[1][1], boundaryBounds[1][1])],
+      ];
+    }
+    return {
+      lng: city.lng,
+      lat: city.lat,
+      zoom: 11.5,
+      pitch: 26,
+      bearing: 0,
+      animate,
+      nonce,
+      bounds: target,
+      maxZoom: 11.5,
     };
   }
   if (items.length > 1 && fitAll) {
@@ -281,18 +336,51 @@ export function MapCard({
    * 这里记下「切完城市后要飞到的坐标」，cityKey 的 effect 会消费它。
    */
   const pendingFocusRef = useRef<{ lng: number; lat: number } | null>(null);
-  /** 客户附近没有预设城市时的提示（带城市选择入口，不留空白画布） */
+  /** 客户附近找不到城市时的提示（带城市选择入口，不留空白画布） */
   const [focusHint, setFocusHint] = useState<{ name: string; lng: number; lat: number } | null>(null);
+  /**
+   * 城市轮廓与小区（1.8.1）：
+   * - `boundary`：当前门店城市的真实边界多边形（API 按 adcode 取，数据截至 2026-12-31）；
+   * - `areaPick`：点击底图小区轮廓 / 搜索结果选中的小区名称；
+   * - `areaHits`：按名称搜到的小区（含多边形，点一下高亮并飞过去）。
+   */
+  const [boundary, setBoundary] = useState<GeoCollection | null>(null);
+  const [boundaryNote, setBoundaryNote] = useState<string | null>(null);
+  const [areaHits, setAreaHits] = useState<Array<{ name: string; lng: number; lat: number; areas: GeoCollection }>>([]);
+  const [areaFocus, setAreaFocus] = useState<GeoCollection | null>(null);
+  const [areaPick, setAreaPick] = useState<string | null>(null);
+  const [areaSearching, setAreaSearching] = useState(false);
+  const [areaNote, setAreaNote] = useState<string | null>(null);
+  const [geoError, setGeoError] = useState<string | null>(null);
+  const boundaryBounds = useMemo(() => geoBounds(boundary), [boundary]);
+  const boundaryBoundsRef = useRef<[[number, number], [number, number]] | null>(null);
+  boundaryBoundsRef.current = boundaryBounds;
+  const fitAllRef = useRef(false);
 
   // 城市变化（含首次推断出来）→ 飞过去；城市由上层持有，这里只跟随
   const cityKey = city?.key ?? null;
+  const cityAdcode = city?.adcode ?? null;
+  const cityRef = useRef(city);
+  cityRef.current = city;
+  /** 本次切城市是为了定位某位客户：轮廓到达后不要再把视口拉回整个市域 */
+  const skipBoundaryViewRef = useRef(false);
   useEffect(() => {
     setFitAll(false);
+    fitAllRef.current = false;
     // 换了城市，「附近没有预设城市」的提示就不再成立
     setFocusHint(null);
+    // 上一个城市的轮廓 / 小区结果不能带到新城市
+    setBoundary(null);
+    setBoundaryNote(null);
+    setAreaHits([]);
+    setAreaFocus(null);
+    setAreaPick(null);
+    setAreaNote(null);
+    setGeoError(null);
     userMovedRef.current = false; // 切城市是显式导航：交还相机控制权
     const focus = pendingFocusRef.current;
     pendingFocusRef.current = null;
+    skipBoundaryViewRef.current = Boolean(focus);
     setView((prev) => (
       focus
         // 刚为了定位客户切了城市：直接飞到该客户，而不是回到城市重心
@@ -302,6 +390,32 @@ export function MapCard({
     // 换城市 / 换主题都重新给底图一次机会：上一处不可达不代表这一处可达
     setTileFallback(false);
   }, [cityKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * 城市轮廓（1.8.1）：按 adcode 取真实边界；到了就把视口框到**整个市域**。
+   * 用户已经手动拖过相机、或这次切城市是为了定位某位客户时，不抢镜头。
+   */
+  useEffect(() => {
+    const cur = cityRef.current;
+    if (!cur || !cityAdcode) return undefined;
+    let alive = true;
+    fetchCityBoundary(cityAdcode).then((res) => {
+      if (!alive) return;
+      if (!res.boundary) {
+        setBoundary(null);
+        setBoundaryNote(res.reason || '该城市暂无轮廓数据');
+        return;
+      }
+      setBoundary(res.boundary);
+      const b = geoBounds(res.boundary);
+      if (b && !userMovedRef.current && !skipBoundaryViewRef.current && cityRef.current?.adcode === cityAdcode) {
+        setView((prev) => viewOf(cur, itemsRef.current, prev.nonce > 0, prev.nonce + 1, false, b));
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [cityAdcode]);
 
   const filtered = useMemo(() => searchCustomers(items, search), [items, search]);
   const selected = useMemo(() => filtered.find((it) => it.pointId === selectedId) ?? null, [filtered, selectedId]);
@@ -352,26 +466,93 @@ export function MapCard({
     if (isNarrow) setMobilePanel('map');
   }, [city, isNarrow, onCityChange]);
 
+  /** 定位一处小区：选中名称、高亮多边形（有几何时）并飞过去 */
+  const focusArea = useCallback((name: string, lng: number, lat: number, areas?: GeoCollection | null, fly = true) => {
+    setAreaPick(name);
+    setAreaFocus(areas ?? null);
+    if (!fly) return;
+    userMovedRef.current = false; // 显式导航
+    setSelectedId(null);
+    setView((prev) => ({
+      lng,
+      lat,
+      zoom: 15.4,
+      pitch: CITY_VIEW.pitch,
+      bearing: CITY_VIEW.bearing,
+      animate: true,
+      nonce: prev.nonce + 1,
+    }));
+    if (isNarrow) setMobilePanel('map');
+  }, [isNarrow]);
+
   const onSubmitSearch = useCallback(() => {
-    if (filtered.length === 0) {
-      /**
-       * 本城没命中但其他城市有：**不自动切城市**。
-       *
-       * 自动切会让人莫名「城市怎么变了」；改为保留当前城市并显示
-       * 「在其他城市还有 N 位」的提示与切换按钮（见下方 Alert），
-       * 由用户决定要不要切过去。搜索本身仍然不是静默无结果。
-       */
-      if (isNarrow && city && otherCities.length > 0) setMobilePanel('list');
+    if (filtered.length > 0) {
+      // 多个命中时定位第一个，其余留在下方列表里，不静默丢掉搜索结果
+      flyToCustomer(filtered[0]);
       return;
     }
-    // 多个命中时定位第一个，其余留在下方列表里，不静默丢掉搜索结果
-    flyToCustomer(filtered[0]);
-  }, [filtered, flyToCustomer, otherCities, city, isNarrow]);
+    /**
+     * 本城没命中客户时（1.8.1）：再按名称找**小区**（真实坐标多边形，OpenStreetMap 居住区数据）。
+     * 关键字至少 2 个字才发请求，避免一次回车打一次外部数据源。
+     */
+    const kw = search.trim();
+    if (isNarrow && city && otherCities.length > 0) setMobilePanel('list');
+    if (!city || kw.length < 2) return;
+    setAreaSearching(true);
+    setAreaNote(null);
+    setAreaHits([]);
+    setAreaFocus(null);
+    void searchResidential(city.adcode, city, kw).then((res) => {
+      setAreaSearching(false);
+      const grouped = new Map<string, GeoCollection>();
+      for (const f of res.areas.features) {
+        const nm = String(f.properties?.name ?? '').trim();
+        if (!nm) continue;
+        const g = grouped.get(nm);
+        if (g) g.features.push(f);
+        else grouped.set(nm, { type: 'FeatureCollection', features: [f] });
+      }
+      if (grouped.size === 0) {
+        setAreaNote(res.reason || `没有匹配「${kw}」的小区`);
+        return;
+      }
+      const hits = [...grouped.entries()].map(([name, areas]) => {
+        const b = geoBounds(areas);
+        return {
+          name,
+          areas,
+          lng: b ? (b[0][0] + b[1][0]) / 2 : city.lng,
+          lat: b ? (b[0][1] + b[1][1]) / 2 : city.lat,
+        };
+      });
+      hits.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'));
+      setAreaHits(hits);
+      if (hits.length === 1) focusArea(hits[0].name, hits[0].lng, hits[0].lat, hits[0].areas);
+      else setAreaNote(`「${kw}」匹配到 ${hits.length} 个小区，点一个定位`);
+    });
+  }, [filtered, flyToCustomer, otherCities, city, isNarrow, search, focusArea]);
+
+  /** 定位我的城市：浏览器定位 → 最近的城市 → 写入门店城市（租户档案） */
+  const locateMyCity = useCallback(() => {
+    setGeoError(null);
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoError('当前浏览器不支持定位，直接在城市下拉里搜索你的城市');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const found = nearestCity(pos.coords.longitude, pos.coords.latitude);
+        if (found) onCityChange(found.key);
+      },
+      () => setGeoError('没拿到定位授权，直接在城市下拉里搜索你的城市'),
+      { timeout: 8000, maximumAge: 600_000 },
+    );
+  }, [onCityChange]);
 
   const resetView = useCallback(() => {
     userMovedRef.current = false; // 复位是显式导航
-    setView((prev) => viewOf(city, items, true, prev.nonce + 1, fitAll));
-  }, [city, items, fitAll]);
+    setView((prev) => viewOf(city, items, true, prev.nonce + 1, fitAll, boundaryBounds));
+  }, [city, items, fitAll, boundaryBounds]);
 
   // 选点模式下 Esc = 放弃选点，回到弹窗（手填经纬度仍然可用）
   useEffect(() => {
@@ -386,9 +567,10 @@ export function MapCard({
 
   const showAll = useCallback(() => {
     setFitAll(true);
+    fitAllRef.current = true;
     userMovedRef.current = false; // 全城是显式导航
-    setView((prev) => viewOf(city, items, true, prev.nonce + 1, true));
-  }, [city, items]);
+    setView((prev) => viewOf(city, items, true, prev.nonce + 1, true, boundaryBounds));
+  }, [city, items, boundaryBounds]);
 
   /**
    * KPI 卡与 pipeline 点击后的联动（1.7.16；1.7.18 起受相机控制权约束）。
@@ -402,7 +584,7 @@ export function MapCard({
     stageRef.current = stageFilter;
     if (userMovedRef.current) return; // 已接管：只筛结果，不动相机
     if (!stageFilter) {
-      setView((prev) => viewOf(city, itemsRef.current, true, prev.nonce + 1, fitAll));
+      setView((prev) => viewOf(city, itemsRef.current, true, prev.nonce + 1, fitAllRef.current, boundaryBoundsRef.current));
       return;
     }
     const range = boundsOfPoints(filtered);
@@ -426,8 +608,9 @@ export function MapCard({
   useEffect(() => {
     if (focusAllNonce <= 0) return;
     setFitAll(true);
+    fitAllRef.current = true;
     if (userMovedRef.current) return;
-    setView((prev) => viewOf(city, itemsRef.current, true, prev.nonce + 1, true));
+    setView((prev) => viewOf(city, itemsRef.current, true, prev.nonce + 1, true, boundaryBoundsRef.current));
   }, [focusAllNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const trailItems = useMemo(
@@ -454,12 +637,18 @@ export function MapCard({
         value={city?.key ?? 'country'}
         onChange={(v) => onCityChange(v === 'country' ? null : v)}
         style={{ minWidth: 132 }}
-        options={[
-          { value: 'country', label: '全国（含台湾省）' },
-          ...CITY_PRESETS.map((c) => ({ value: c.key, label: c.name })),
-        ]}
-        aria-label="门店城市"
+        options={CITY_OPTIONS}
+        showSearch
+        allowClear={false}
+        optionFilterProp="label"
+        filterOption={filterCityOption}
+        placeholder="搜索城市（如 杭州）"
+        notFoundContent="没有这个城市"
+        aria-label="门店城市（可搜索全国城市）"
       />
+      <Tooltip title="用浏览器定位找到你所在的城市并设为门店城市（需要允许位置权限）">
+        <Button size="small" icon={<AimOutlined />} onClick={locateMyCity} aria-label="定位我的城市">定位我的城市</Button>
+      </Tooltip>
       {city && savedCityKey === city.key ? (
         <Tag style={{ marginInlineEnd: 0 }}>门店城市</Tag>
       ) : null}
@@ -636,6 +825,9 @@ export function MapCard({
               userMovedRef.current = false; // 系统级重新适配，不算用户接管
               setView((prev) => viewOf(city, items, true, prev.nonce + 1, true));
             }}
+            cityBoundary={boundary}
+            focusAreas={areaFocus}
+            onAreaSelect={(name, lng, lat) => focusArea(name, lng, lat, null, false)}
             pickMode={pickMode}
             onPick={onMapPick}
           />
@@ -649,6 +841,8 @@ export function MapCard({
           theme={mapTheme}
           view={view}
           city={city}
+          cityBoundary={boundary}
+          focusAreas={areaFocus}
           reducedMotion={reducedMotion}
           onReady={() => setMapError(null)}
           onUserMove={markUserMove}
@@ -888,6 +1082,19 @@ export function MapCard({
               阶段：{JOURNEY_LABELS[stageFilter]}
             </Tag>
           ) : null}
+          {areaPick ? (
+            <Tag
+              closable
+              color="blue"
+              onClose={() => {
+                setAreaPick(null);
+                setAreaFocus(null);
+              }}
+              style={{ marginInlineEnd: 0 }}
+            >
+              小区：{areaPick}
+            </Tag>
+          ) : null}
         </div>
       </div>
 
@@ -900,12 +1107,60 @@ export function MapCard({
         />
       ) : null}
 
+      {geoError ? (
+        <Alert type="info" showIcon closable title={geoError} onClose={() => setGeoError(null)} />
+      ) : null}
+
+      {areaSearching ? (
+        <Text type="secondary" style={{ fontSize: 12 }}>正在按名称查找小区（真实坐标与轮廓）…</Text>
+      ) : null}
+
+      {areaHits.length > 0 ? (
+        <Alert
+          type="info"
+          showIcon
+          title={areaNote || `匹配到 ${areaHits.length} 个小区`}
+          description={(
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {areaHits.slice(0, 8).map((hit) => (
+                <Button
+                  key={hit.name}
+                  size="small"
+                  type={areaPick === hit.name ? 'primary' : 'default'}
+                  onClick={() => focusArea(hit.name, hit.lng, hit.lat, hit.areas)}
+                >
+                  {hit.name}
+                </Button>
+              ))}
+              {areaHits.length > 8 ? <Text type="secondary" style={{ fontSize: 12 }}>等 {areaHits.length} 个</Text> : null}
+            </div>
+          )}
+          onClose={() => {
+            setAreaHits([]);
+            setAreaNote(null);
+          }}
+        />
+      ) : null}
+
+      {areaNote && areaHits.length === 0 && !areaSearching ? (
+        <Alert type="info" showIcon closable title={areaNote} onClose={() => setAreaNote(null)} />
+      ) : null}
+
+      {city && boundaryNote ? (
+        <Alert
+          type="info"
+          showIcon
+          title={`${city.name} 暂无城市轮廓：${boundaryNote}`}
+          description="仍按门店中心显示城市视图；客户标记、搜索与筛选不受影响。"
+        />
+      ) : null}
+
       {providerFallback ? (
         <Alert
           type="info"
           showIcon
           title="当前是示意底图，不是最终底图"
-          description={`${providerFallback}。示意轮廓含台湾省、香港特别行政区、澳门特别行政区、海南省与南海诸岛十段线；接入合规底图源后国界、注记与 3D 建筑由底图源提供。`}
+          description={`${providerFallback}。全国轮廓按我国主张口径绘制（覆盖全部省级行政区与南海诸岛十段线）；接入合规底图源后国界、注记与 3D 建筑由底图源提供。`}
         />
       ) : null}
 
@@ -947,9 +1202,12 @@ export function MapCard({
           action={(
             <Select
               size="small"
-              placeholder="选择城市"
-              style={{ width: 140 }}
+              placeholder="搜索城市"
+              style={{ width: 160 }}
               aria-label="选择客户所在城市"
+              showSearch
+              optionFilterProp="label"
+              filterOption={filterCityOption}
               options={CITY_PRESETS.map((c) => ({ value: c.key, label: c.name }))}
               onChange={(key) => {
                 const target = CITY_PRESETS.find((c) => c.key === key);
@@ -1026,7 +1284,7 @@ export function MapCard({
         <>
           {!city ? (
             <Text type="secondary" style={{ fontSize: 11 }}>
-              全国视图：本地中国轮廓含大陆 31 个省级行政区、台湾省、香港特别行政区、澳门特别行政区、海南省，并画南海诸岛十段线；
+              全国视图：本地全国轮廓覆盖 31 个省级行政区与港澳台地区，并画南海诸岛十段线；
               南海诸岛逐岛要素暂无地图数据。当前是开源占位轮廓，没有审图号，公开商用前替换为标准地图。
             </Text>
           ) : null}
@@ -1053,6 +1311,7 @@ export function MapCard({
             <Text type="secondary" style={{ fontSize: 12 }}>
               本店共 {total} 套房屋，当前显示 {filtered.length} 套 · 点击圆点或列表定位。
               {city ? (webgl2 ? ' 城市视图为 3D 街区，点「全城」可看全部客户。' : ' 城市视图为 2D 简化底图，点「全城」可看全部客户。') : ''}
+              {city ? ` 城市轮廓与小区边界数据截至 ${CITY_DATA_AS_OF}；点小区轮廓看名称，搜索框回车按名称找小区。` : ''}
               {stageFilter ? ` 已按「${JOURNEY_LABELS[stageFilter]}」筛选，点图例或上方标签可取消。` : ''}
               {projectsUnlocated > 0 ? ` 另有 ${projectsUnlocated} 个项目未定位。` : ''}
             </Text>

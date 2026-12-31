@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { RbacModule } from '../rbac/rbac.module.js';
+import { GeoService } from './geo.service.js';
 import { MapController } from './map.controller.js';
 import { MapService } from './map.service.js';
 
@@ -13,6 +14,6 @@ import { MapService } from './map.service.js';
 @Module({
   imports: [AuthModule, RbacModule],
   controllers: [MapController],
-  providers: [MapService],
+  providers: [MapService, GeoService],
 })
 export class MapModule {}

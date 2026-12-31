@@ -48,6 +48,7 @@ const Customers = lazy(() => import('./pages/Customers').then((m) => ({ default:
 const ProjectWorkspace = lazy(() => import('./pages/ProjectWorkspace').then((m) => ({ default: m.ProjectWorkspace })));
 const BiographyStudio = lazy(() => import('./pages/BiographyStudio').then((m) => ({ default: m.BiographyStudio })));
 const Benchmark = lazy(() => import('./pages/Benchmark').then((m) => ({ default: m.Benchmark })));
+const Roadmap = lazy(() => import('./pages/Roadmap').then((m) => ({ default: m.Roadmap })));
 const PlanShareView = lazy(() => import('./pages/PlanShareView').then((m) => ({ default: m.PlanShareView })));
 const QuoteShareView = lazy(() => import('./pages/QuoteShareView').then((m) => ({ default: m.QuoteShareView })));
 
@@ -106,6 +107,7 @@ const PAGES: { path: string; element: ReactNode }[] = [
   { path: 'audit', element: <AuditCenter /> },
   { path: 'tokens', element: <TokenCenter /> },
   { path: 'model-config', element: <ModelConfig /> },
+  { path: 'roadmap', element: <Roadmap /> },
 ];
 
 function ProtectedRoutes(): React.ReactNode {

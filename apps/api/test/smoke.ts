@@ -10730,6 +10730,29 @@ async function main(): Promise<void> {
           `del=${delCity.status} body=${JSON.stringify(afterDelCity.body)}`,
         );
 
+        // —— 城市轮廓与小区检索（1.8.1）：权限、入参校验与降级口径 ——
+        const badBoundaryAdcode = await request(base, '/api/map/city-boundary?adcode=33', authA);
+        const badResidentialBbox = await request(base, '/api/map/residential?adcode=330100&q=%E6%9C%9D%E6%99%96&bbox=0,0,10,10', authA);
+        const badResidentialQuery = await request(base, '/api/map/residential?adcode=330100&bbox=119.8,29.8,120.6,30.6', authA);
+        check(
+          '城市轮廓 / 小区检索非法入参 400（adcode 非 6 位、bbox 超城市量级、缺 q）',
+          badBoundaryAdcode.status === 400 && badResidentialBbox.status === 400 && badResidentialQuery.status === 400,
+          `codes=${badBoundaryAdcode.status},${badResidentialBbox.status},${badResidentialQuery.status}`,
+        );
+        const boundaryNoAuth = await request(base, '/api/map/city-boundary?adcode=330100');
+        const boundaryRead = await request<{ boundary: unknown; dataAsOf: string; reason: string | null }>(
+          base,
+          '/api/map/city-boundary?adcode=330100',
+          viewerAuth,
+        );
+        check(
+          '城市轮廓需登录（无 token 401）、只读成员可读（200）且带数据日期；上游不可达时返回 boundary=null + reason 而不是 5xx',
+          boundaryNoAuth.status === 401 && boundaryRead.status === 200
+          && boundaryRead.body.dataAsOf === '2026-12-31'
+          && (boundaryRead.body.boundary !== null || typeof boundaryRead.body.reason === 'string'),
+          `noAuth=${boundaryNoAuth.status} read=${boundaryRead.status} has=${boundaryRead.body.boundary ? 'boundary' : boundaryRead.body.reason}`,
+        );
+
         // —— 项目坐标与多房屋映射（1.7.16）——
         const secondHouse = await request<{ id: string; name: string }>(base, `/api/customers/${gateCustomer.id}/houses`, {
           ...authA,

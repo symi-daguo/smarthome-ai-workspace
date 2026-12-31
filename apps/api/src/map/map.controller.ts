@@ -6,14 +6,19 @@ import { ZodValidationPipe } from '../common/zod.pipe.js';
 import { PermissionsGuard } from '../rbac/permissions.guard.js';
 import { RequirePermissions } from '../rbac/require-permissions.decorator.js';
 import { TenantGuard } from '../tenants/tenant.guard.js';
+import { GeoService } from './geo.service.js';
 import { MapService } from './map.service.js';
 import {
+  cityBoundaryQuerySchema,
   mapCustomersQuerySchema,
   mapImportSchema,
+  residentialQuerySchema,
   setCitySchema,
   setLocationSchema,
+  type CityBoundaryQueryDto,
   type MapCustomersQueryDto,
   type MapImportDto,
+  type ResidentialQueryDto,
   type SetCityDto,
   type SetLocationDto,
 } from './map.schemas.js';
@@ -31,7 +36,10 @@ import {
 @UseGuards(AuthGuard('jwt'), TenantGuard, PermissionsGuard)
 @Controller()
 export class MapController {
-  constructor(private readonly map: MapService) {}
+  constructor(
+    private readonly map: MapService,
+    private readonly geo: GeoService,
+  ) {}
 
   /** 写入 / 覆盖一套房屋的坐标：任意受支持坐标系进来，统一换算成 WGS84 落库 */
   @RequirePermissions('order:write')
@@ -97,11 +105,34 @@ export class MapController {
     return this.map.setCity(user.activeTenantId as string, dto);
   }
 
-  /** 清空门店城市：地图回到全国视图（含台湾省），不是把视口留在上一座城市 */
+  /** 清空门店城市：地图回到全国视图，不是把视口留在上一座城市 */
   @RequirePermissions('order:write')
   @Delete('map/city')
   clearCity(@CurrentUser() user: AuthProfile & { activeTenantId?: string }) {
     return this.map.clearCity(user.activeTenantId as string);
+  }
+
+  /**
+   * 城市轮廓（1.8.1）：按 adcode 取该地级行政区的边界多边形（GeoJSON）。
+   *
+   * 数据日期 2026-12-31；上游不可达时返回 boundary=null + reason（HTTP 200），
+   * 前端拿到后只跳过轮廓绘制，不影响客户标记与筛选。
+   */
+  @RequirePermissions('order:read')
+  @Get('map/city-boundary')
+  cityBoundary(@Query(new ZodValidationPipe(cityBoundaryQuerySchema)) q: CityBoundaryQueryDto) {
+    return this.geo.cityBoundary(q.adcode);
+  }
+
+  /**
+   * 小区按名检索（1.8.1）：城市范围内匹配 `landuse=residential` 且有名称的居住区，
+   * 返回真实坐标的多边形。只接受城市量级 bbox（面积上限在 GeoService 校验）。
+   */
+  @RequirePermissions('order:read')
+  @Get('map/residential')
+  residential(@Query(new ZodValidationPipe(residentialQuerySchema)) q: ResidentialQueryDto) {
+    const bbox = q.bbox.split(',').map(Number) as [number, number, number, number];
+    return this.geo.searchResidential({ adcode: q.adcode, bbox, q: q.q });
   }
 
   /**

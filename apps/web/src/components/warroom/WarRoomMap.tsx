@@ -13,6 +13,7 @@ import { JOURNEY_LABELS } from '../../lib/journey';
 import { CHINA_TEN_DASH_LINE } from '../../data/boundary/tenDashLine';
 import { COUNTRY_LABEL_SPECS, layoutMapLabels, type MapLabelSpec } from '../../lib/mapLabels';
 import { spreadOverlaps } from '../../lib/mapSpread';
+import type { GeoCollection } from '../../lib/cityGeo';
 import { hasWebgl2 } from '../../lib/mapCapability';
 import {
   CHINA_OUTLINE_DATA,
@@ -47,6 +48,8 @@ export interface MapView {
   nonce: number;
   /** 是否用飞行动画 */
   animate: boolean;
+  /** fitBounds 的最大缩放（城市轮廓取景时压低，避免小城市被放大到街区级） */
+  maxZoom?: number;
   /**
    * 需要完整框住的经纬度范围（城市视图用）。
    * 有 bounds 时走 fitBounds：本店客户可能横跨整个市域，固定 zoom 会把大半标记留在屏外。
@@ -66,6 +69,12 @@ interface WarRoomMapProps {
   city: CityPreset | null;
   /** 需要画「待办飞线」的客户（从门店到客户） */
   trailItems: MapCustomer[];
+  /** 门店城市轮廓（1.8.1）：GeoJSON 多边形，城市视图绘制并作为默认取景范围 */
+  cityBoundary?: GeoCollection | null;
+  /** 搜到的小区高亮（1.8.1）：按名称检索得到的真实坐标多边形 */
+  focusAreas?: GeoCollection | null;
+  /** 点击底图上的居住区（小区）轮廓：回传名称与点击位置 */
+  onAreaSelect?: (name: string, lng: number, lat: number) => void;
   autoRotate: boolean;
   reducedMotion: boolean;
   onReady: () => void;
@@ -110,6 +119,14 @@ const BLOCKS_SOURCE = 'warroom-blocks';
 const STREETS_SOURCE = 'warroom-streets';
 /** 标签引线：国尺度上港澳标签错开摆放时，用来指回真实坐标（1.7.13 修 B1） */
 const LABEL_LEADER_SOURCE = 'warroom-label-leaders';
+/** 城市轮廓（1.8.1）：GeoJSON 边界多边形，由 API 按 adcode 取回 */
+const CITY_BOUNDARY_SOURCE = 'warroom-city-boundary';
+/** 搜到的小区高亮（1.8.1） */
+const AREA_FOCUS_SOURCE = 'warroom-area-focus';
+/** 底图矢量瓦片上的居住区图层（真实 OSM 小区/居住区边界，随瓦片加载，不额外发请求） */
+const RESIDENTIAL_FILL_LAYER = 'warroom-residential-fill';
+const RESIDENTIAL_LINE_LAYER = 'warroom-residential-line';
+const RESIDENTIAL_LABEL_LAYER = 'warroom-residential-label';
 
 /** 客户点 → GeoJSON（聚合靠 cluster，阶段色由属性带出） */
 function markersGeoJson(items: MapCustomer[]) {
@@ -303,6 +320,9 @@ export function WarRoomMap({
   view,
   city,
   trailItems,
+  cityBoundary = null,
+  focusAreas = null,
+  onAreaSelect,
   autoRotate,
   reducedMotion,
   onReady,
@@ -331,8 +351,8 @@ export function WarRoomMap({
   const clusterCountRef = useRef<Map<string, Marker>>(new Map());
   const trailsRef = useRef<Array<{ points: number[][]; phase: number }>>([]);
   const styleReadyRef = useRef(false);
-  const callbacksRef = useRef({ onSelect, onError, onReady, onTileFallback, onUnsupported, onUserMove, onTilesChange });
-  callbacksRef.current = { onSelect, onError, onReady, onTileFallback, onUnsupported, onUserMove, onTilesChange };
+  const callbacksRef = useRef({ onSelect, onError, onReady, onTileFallback, onUnsupported, onUserMove, onTilesChange, onAreaSelect });
+  callbacksRef.current = { onSelect, onError, onReady, onTileFallback, onUnsupported, onUserMove, onTilesChange, onAreaSelect };
   const pickRef = useRef({ pickMode: Boolean(pickMode), onPick });
   pickRef.current = { pickMode: Boolean(pickMode), onPick };
   const itemsRef = useRef(items);
@@ -344,8 +364,8 @@ export function WarRoomMap({
    * 如果直接用初始化时的 props，切到城市视图后重装 overlay 仍按「国家视图」处理，
    * 中国的 fill 会把整个城市盖住（看起来地图是空白/米色）。
    */
-  const renderRef = useRef({ items, selectedId, city, theme, provider, mode });
-  renderRef.current = { items, selectedId, city, theme, provider, mode };
+  const renderRef = useRef({ items, selectedId, city, theme, provider, mode, cityBoundary, focusAreas });
+  renderRef.current = { items, selectedId, city, theme, provider, mode, cityBoundary, focusAreas };
 
   // 初始化一次；样式切换、数据更新都在后续 effect 里做（重建地图会丢相机）
   useEffect(() => {
@@ -398,7 +418,7 @@ export function WarRoomMap({
       styleReadyRef.current = true;
       const cur = renderRef.current;
       installOverlays(map, cur.theme, cur.provider, cur.mode);
-      applyData(map, cur.items, cur.selectedId, cur.city, trailsItemsRef.current, cur.provider, cur.mode);
+      applyData(map, cur.items, cur.selectedId, cur.city, trailsItemsRef.current, cur.provider, cur.mode, cur.cityBoundary, cur.focusAreas);
       callbacksRef.current.onReady();
     };
     map.on('style.load', onStyleLoad);
@@ -450,10 +470,28 @@ export function WarRoomMap({
       callbacksRef.current.onSelect(found);
     });
 
+    // 点在没有客户标记的地方：再看是不是点在一处居住区（小区）轮廓上
+    map.on('click', (event) => {
+      if (pickRef.current.pickMode) return;
+      if (!map.getLayer(RESIDENTIAL_FILL_LAYER)) return;
+      const markerHit = map.queryRenderedFeatures(event.point, { layers: [MARKERS_SOURCE, 'warroom-clusters'] });
+      if (markerHit.length > 0) return;
+      const areaHit = map.queryRenderedFeatures(event.point, { layers: [RESIDENTIAL_FILL_LAYER] })[0];
+      if (!areaHit) return;
+      const name = String(areaHit.properties?.name ?? '').trim();
+      if (name) callbacksRef.current.onAreaSelect?.(name, event.lngLat.lng, event.lngLat.lat);
+    });
+
     map.on('mouseenter', [MARKERS_SOURCE, 'warroom-clusters'], () => {
       map.getCanvas().style.cursor = 'pointer';
     });
     map.on('mouseleave', [MARKERS_SOURCE, 'warroom-clusters'], () => {
+      map.getCanvas().style.cursor = '';
+    });
+    map.on('mouseenter', RESIDENTIAL_FILL_LAYER, () => {
+      map.getCanvas().style.cursor = 'pointer';
+    });
+    map.on('mouseleave', RESIDENTIAL_FILL_LAYER, () => {
       map.getCanvas().style.cursor = '';
     });
 
@@ -490,7 +528,7 @@ export function WarRoomMap({
     if (map.isStyleLoaded()) {
       styleReadyRef.current = true;
       installOverlays(map, theme, provider, mode);
-      applyData(map, items, selectedId, city, trailItems, provider, mode);
+      applyData(map, items, selectedId, city, trailItems, provider, mode, cityBoundary, focusAreas);
     }
   }, [provider, theme, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -525,8 +563,8 @@ export function WarRoomMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReadyRef.current) return;
-    applyData(map, items, selectedId, city, trailItems, provider, mode);
-  }, [items, selectedId, city, trailItems, provider, mode]);
+    applyData(map, items, selectedId, city, trailItems, provider, mode, cityBoundary, focusAreas);
+  }, [items, selectedId, city, trailItems, provider, mode, cityBoundary, focusAreas]);
 
   /**
    * 全国视图：客户标记用 DOM 标记渲染，并按当前缩放错开重合点（1.7.19）。
@@ -695,7 +733,7 @@ export function WarRoomMap({
         pitch: view.pitch,
         bearing: view.bearing,
         duration,
-        maxZoom: 14,
+        maxZoom: view.maxZoom ?? 14,
         essential: true,
       });
       return;
@@ -933,6 +971,98 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
     });
   }
 
+  /**
+   * 城市轮廓（1.8.1）：真实边界多边形，明显品牌色描边 + 淡填充。
+   * 数据在 applyData 里写入；这里只建空源与图层（幂等）。
+   */
+  if (!map.getSource(CITY_BOUNDARY_SOURCE)) {
+    map.addSource(CITY_BOUNDARY_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'warroom-city-boundary-fill',
+      type: 'fill',
+      source: CITY_BOUNDARY_SOURCE,
+      paint: { 'fill-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5', 'fill-opacity': theme === 'dark' ? 0.12 : 0.08 },
+    });
+    map.addLayer({
+      id: 'warroom-city-boundary-line',
+      type: 'line',
+      source: CITY_BOUNDARY_SOURCE,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 2, 11, 3, 14, 3.6],
+        'line-opacity': 1,
+      },
+    });
+  }
+
+  /**
+   * 居住区（小区）轮廓（1.8.1）：直接用城市底图矢量瓦片的 landuse 图层绘制，
+   * 几何是 OpenStreetMap 的真实居住区边界（随瓦片一起到，不额外发请求）。
+   * 只在开源矢量底图（openfreemap）下存在；内置示意底图没有矢量瓦片，跳过。
+   */
+  if (provider.id === 'openfreemap' && map.getSource('openmaptiles') && !map.getLayer(RESIDENTIAL_FILL_LAYER)) {
+    map.addLayer({
+      id: RESIDENTIAL_FILL_LAYER,
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landuse',
+      filter: ['==', ['get', 'class'], 'residential'],
+      minzoom: 9,
+      paint: { 'fill-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5', 'fill-opacity': theme === 'dark' ? 0.1 : 0.07 },
+    });
+    map.addLayer({
+      id: RESIDENTIAL_LINE_LAYER,
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'landuse',
+      filter: ['==', ['get', 'class'], 'residential'],
+      minzoom: 11,
+      paint: {
+        'line-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.5, 15, 1.3],
+        'line-opacity': 0.5,
+      },
+    });
+    map.addLayer({
+      id: RESIDENTIAL_LABEL_LAYER,
+      type: 'symbol',
+      source: 'openmaptiles',
+      'source-layer': 'landuse',
+      filter: ['all', ['==', ['get', 'class'], 'residential'], ['!=', ['get', 'name'], '']],
+      minzoom: 13.5,
+      layout: {
+        'text-field': ['get', 'name'],
+        'text-font': ['Noto Sans Regular'],
+        'text-size': 11,
+        'text-max-width': 8,
+        'text-padding': 4,
+      },
+      paint: {
+        'text-color': c.label,
+        'text-halo-color': c.labelHalo,
+        'text-halo-width': 1.2,
+      },
+    });
+  }
+
+  /** 搜到的小区高亮（1.8.1）：名称检索结果的多边形，品牌色实线 + 稍深填充 */
+  if (!map.getSource(AREA_FOCUS_SOURCE)) {
+    map.addSource(AREA_FOCUS_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'warroom-area-focus-fill',
+      type: 'fill',
+      source: AREA_FOCUS_SOURCE,
+      paint: { 'fill-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5', 'fill-opacity': 0.2 },
+    });
+    map.addLayer({
+      id: 'warroom-area-focus-line',
+      type: 'line',
+      source: AREA_FOCUS_SOURCE,
+      paint: { 'line-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5', 'line-width': 2.2, 'line-opacity': 0.95 },
+    });
+  }
+
   // OpenFreeMap 的深色样式不带 3D 建筑：用同一个 openmaptiles 源自己补一层挤出
   if (provider.id === 'openfreemap' && mode === 'city' && theme === 'dark' && map.getSource('openmaptiles') && !map.getLayer('warroom-ofm-3d')) {
     map.addLayer({
@@ -1125,7 +1255,14 @@ function applyData(
   trailItems: MapCustomer[],
   provider: MapProviderMeta,
   mode: MapMode,
+  cityBoundary?: GeoCollection | null,
+  focusAreas?: GeoCollection | null,
 ): void {
+  // 城市轮廓只在城市视图画；全国视图有自己的轮廓层
+  const boundarySource = map.getSource(CITY_BOUNDARY_SOURCE) as GeoJSONSource | undefined;
+  boundarySource?.setData((mode === 'city' && cityBoundary ? cityBoundary : { type: 'FeatureCollection', features: [] }) as never);
+  const focusSource = map.getSource(AREA_FOCUS_SOURCE) as GeoJSONSource | undefined;
+  focusSource?.setData((mode === 'city' && focusAreas ? focusAreas : { type: 'FeatureCollection', features: [] }) as never);
   const markers = map.getSource(MARKERS_SOURCE) as GeoJSONSource | undefined;
   /**
    * 国家视图的客户点由 DOM 标记负责（`dotMarkers` effect）：canvas 圆点会被国家板深度遮挡，

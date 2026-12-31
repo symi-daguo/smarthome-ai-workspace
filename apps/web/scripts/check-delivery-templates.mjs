@@ -900,7 +900,8 @@ check('范围转成 MapLibre 的 [[西南], [东北]] 顺序',
   lngLat[0][0] === clusterBounds.minLng && lngLat[0][1] === clusterBounds.minLat
   && lngLat[1][0] === clusterBounds.maxLng && lngLat[1][1] === clusterBounds.maxLat);
 
-const hangzhou = CITY_PRESETS.find((c) => c.key === 'hangzhou');
+// 1.8.1 起城市 key 即 adcode（旧拼音 key 走 cityByKey 迁移）
+const hangzhou = CITY_PRESETS.find((c) => c.key === '330100');
 const cityPoints = [
   mkPoint({ pointId: 'house:h1', customerId: 'c1', customerName: '王倩', longitude: 120.05, latitude: 30.28 }),
   mkPoint({ pointId: 'house:h2', customerId: 'c2', customerName: '陈建国', longitude: 120.01, latitude: 30.38 }),
@@ -908,7 +909,7 @@ const cityPoints = [
 ];
 check('城市视图搜索命中其他城市时返回可切换的城市（不静默无结果）',
   otherCityMatches(cityPoints, hangzhou, '李明').length === 1
-  && otherCityMatches(cityPoints, hangzhou, '李明')[0].city.key === 'shanghai');
+  && otherCityMatches(cityPoints, hangzhou, '李明')[0].city.key === '310000');
 check('本城已命中的搜索不弹「其他城市」提示',
   otherCityMatches(cityPoints, hangzhou, '王倩').length === 0);
 check('空关键字不产生跨城提示', otherCityMatches(cityPoints, hangzhou, '   ').length === 0);

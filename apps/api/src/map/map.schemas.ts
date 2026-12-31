@@ -87,3 +87,21 @@ export const mapImportSchema = z.object({
   rows: z.array(z.unknown()).min(1, 'rows 至少 1 行').max(500, '单次最多导入 500 行'),
 });
 export type MapImportDto = z.infer<typeof mapImportSchema>;
+
+/**
+ * 城市轮廓与小区检索的入参（1.8.1）。
+ *
+ * bbox 用 `w,s,e,n` 逗号串（不让调用方传四个独立参数，省得四个都必填还容易漏）：
+ * `119.8,29.8,120.6,30.6`。范围与面积限制在 GeoService 里校验，越界报 400。
+ */
+export const cityBoundaryQuerySchema = z.object({
+  adcode: z.string().trim().regex(/^\d{6}$/, '行政区划代码应为 6 位数字'),
+});
+export type CityBoundaryQueryDto = z.infer<typeof cityBoundaryQuerySchema>;
+
+export const residentialQuerySchema = z.object({
+  adcode: z.string().trim().regex(/^\d{6}$/, '行政区划代码应为 6 位数字'),
+  q: z.string().trim().min(1, '小区名称关键字不能为空').max(20, '小区名称关键字最多 20 字'),
+  bbox: z.string().trim().regex(/^-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?$/, 'bbox 应为 w,s,e,n 四个数字'),
+});
+export type ResidentialQueryDto = z.infer<typeof residentialQuerySchema>;

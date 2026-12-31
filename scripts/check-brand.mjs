@@ -65,6 +65,10 @@ const ALLOWED_DOMAINS = new Set([
   // changedetection.io：Apache-2.0 开源项目（自部署监测工具）的项目主页，
   // 在对标研究里按项目名出现，属「公开项目/官方文档」而非第三方商业平台
   'changedetection.io',
+  // 公开地理数据服务（与 OSM 同类的开放数据端点，运行时按需拉取，非第三方商业产品）：
+  // geo.datav.aliyun.com 提供行政区划边界（城市轮廓，数据截至 2026-12-31）；
+  // overpass-api.de / overpass.openstreetmap.fr 是 OpenStreetMap Overpass 查询端点（小区按名检索，ODbL）
+  'geo.datav.aliyun.com', 'overpass-api.de', 'overpass.openstreetmap.fr',
   // 本机开发与示例
   'host.docker.internal', 'localhost',
   // 自有展示站域名（docs/showcase 部署在 www.cnsymi.cn 子路径）与工信部备案查询站（页脚备案号链接）
@@ -185,7 +189,7 @@ const BRAND_LATIN = [
 ];
 /** 中文品牌词：中文没有词边界，只能整串命中 */
 const BRAND_CN = [
-  '亖米', '小米', '米家', '红米', '华为', '鸿蒙', '绿米', '欧瑞博', '西门子', '西蒙',
+  '亖米', '小米', '米家', '红米', '华为', '鸿蒙', '绿米', '欧瑞博', '西门子',
   '小度', '天猫精灵', '繁星', '睿光',
 ];
 
@@ -208,6 +212,8 @@ const BRAND_WORDS = new RegExp(
     String.raw`(?<![\w-])(?:${BRAND_LATIN.join('|')})(?![\w-])`,
     String.raw`(?<![交易贸容])易来`,
     String.raw`小爱(?!心|情|好)`,
+    // 「西蒙」与行政区划名「海西蒙古族藏族自治州」（全国城市清单）重叠：只有脱离这两个字才是品牌词
+    String.raw`(?<!海)西蒙(?!古)`,
     String.raw`涂鸦(?:生态|云|平台|IoT|智能)`,
     BRAND_CN.join('|'),
   ].join('|'),

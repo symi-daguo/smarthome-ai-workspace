@@ -318,5 +318,69 @@ const CARD = { width: 1088, height: 440 };
   check('单点保持原位（不因散开逻辑被挪走）', single[0].x === 42 && single[0].y === 77 && single[0].spread === false);
 }
 
+
+// ---------------------------------------------------------------- 7. 城市清单 / 城市轮廓 / 小区几何（1.8.1）
+{
+  const {
+    CITY_PRESETS,
+    CITY_DATA_AS_OF,
+    cityByAdcode,
+    cityByKey,
+    nearestCity,
+    cityOfPoint,
+  } = await import(join(WEB_SRC, 'lib', 'mapProviders.ts'));
+  const { geoBounds, polygonsOf, searchBboxOf, polygonCenter } = await import(join(WEB_SRC, 'lib', 'geoPolygons.ts'));
+
+  check('城市清单覆盖全国 370 个城市（363 地级 + 4 直辖市 + 港澳台）', CITY_PRESETS.length === 370, `实际 ${CITY_PRESETS.length}`);
+  check('城市 key / adcode 全局唯一', new Set(CITY_PRESETS.map((c) => c.key)).size === 370 && new Set(CITY_PRESETS.map((c) => c.adcode)).size === 370);
+  check('城市坐标全部落在合理经纬度范围（73–136E，3–54N）', CITY_PRESETS.every((c) => c.lng >= 73 && c.lng <= 136 && c.lat >= 3 && c.lat <= 54));
+  check('城市数据日期标注为 2026-12-31', CITY_DATA_AS_OF === '2026-12-31', CITY_DATA_AS_OF);
+
+  // 之前只有 40 个预设：抽查几个原先不在清单里的城市
+  for (const [name, adcode] of [['北京', '110000'], ['上海', '310000'], ['唐山', '130200'], ['东莞', '441900'], ['苏州', '320500'], ['琼海', '469002'], ['香港', '810000']]) {
+    const c = cityByAdcode(adcode);
+    check(`城市清单包含 ${name}（${adcode}）`, Boolean(c && c.name === name), c ? c.name : 'missing');
+  }
+  check('1.7.x 拼音 key 可迁移到 adcode（hangzhou → 330100）', cityByKey('hangzhou')?.adcode === '330100');
+  check('adcode 直接当 key 可用（330100 → 杭州）', cityByKey('330100')?.name === '杭州');
+
+  // 定位我的城市：按真实坐标找最近城市
+  check('nearestCity(杭州中心) → 杭州', nearestCity(120.16, 30.28)?.adcode === '330100');
+  check('nearestCity(上海中心) → 上海', nearestCity(121.48, 31.23)?.adcode === '310000');
+  check('cityOfPoint(杭州中心) 命中杭州（60km 半径口径）', cityOfPoint(120.16, 30.28)?.adcode === '330100');
+
+  // 小区检索范围：±0.8° 且面积 ≤ 服务端上限 6 平方度
+  const bbox = searchBboxOf({ lng: 120.1551, lat: 30.2741 }).split(',').map(Number);
+  check('小区检索 bbox 为 w,s,e,n 且面积 ≤ 6 平方度', bbox.length === 4 && (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]) <= 6, bbox.join(','));
+
+  // 城市轮廓几何：MultiPolygon 与 Polygon 都能取包围盒 / 展开成多边形
+  const multi = {
+    type: 'FeatureCollection',
+    features: [
+      { type: 'Feature', geometry: { type: 'MultiPolygon', coordinates: [[[[119.0, 29.0], [121.0, 29.0], [121.0, 31.0], [119.0, 31.0], [119.0, 29.0]]]] }, properties: { name: '杭州市' } },
+      { type: 'Feature', geometry: { type: 'MultiPolygon', coordinates: [[[[121.5, 30.0], [122.0, 30.0], [122.0, 30.5], [121.5, 30.5], [121.5, 30.0]]]] }, properties: { name: '岛屿' } },
+    ],
+  };
+  const b = geoBounds(multi);
+  check('geoBounds 合并 MultiPolygon 外接矩形', Boolean(b) && b[0][0] === 119 && b[0][1] === 29 && b[1][0] === 122 && b[1][1] === 31, JSON.stringify(b));
+  check('polygonsOf 把 MultiPolygon 展开成 2 个多边形', polygonsOf(multi).length === 2);
+  check('geoBounds 对空集合返回 null', geoBounds({ type: 'FeatureCollection', features: [] }) === null);
+  const center = polygonCenter(polygonsOf(multi)[0]);
+  check('polygonCenter 返回环的经纬度均值', Boolean(center) && Math.abs(center.lng - 120) < 1e-9 && Math.abs(center.lat - 30) < 1e-9);
+
+  // 城市轮廓取景：fitBounds 后整个城市边界都在画布内（以杭州约 1.2°×1.4° 的市域框为例）
+  const hzBounds = [[118.35, 29.18], [120.72, 30.56]];
+  const fitCity = cameraForBounds(hzBounds, CARD, 44, 11.5);
+  const corners = [
+    projectPoint(hzBounds[0][0], hzBounds[0][1], fitCity, CARD),
+    projectPoint(hzBounds[1][0], hzBounds[1][1], fitCity, CARD),
+  ];
+  check(
+    '城市轮廓取景：fitBounds(杭州全域, maxZoom 11.5) 四角都在画布内',
+    corners.every((p) => p.x >= 0 && p.x <= CARD.width && p.y >= 0 && p.y <= CARD.height),
+    JSON.stringify(corners),
+  );
+}
+
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`);
 process.exit(failed === 0 ? 0 : 1);

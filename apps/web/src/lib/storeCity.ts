@@ -1,5 +1,5 @@
 import { api } from './api';
-import { CITY_PRESETS, cityByAdcode, type CityPreset } from './mapProviders';
+import { cityByAdcode, cityByKey, type CityPreset } from './mapProviders';
 
 /**
  * 门店城市的服务端读写与本地缓存（1.7.16）。
@@ -72,7 +72,7 @@ export async function saveTenantCity(city: CityPreset): Promise<StoreCityRecord 
   return isValid(saved) ? saved : null;
 }
 
-/** 清空服务端门店城市：地图回全国视图（含台湾省） */
+/** 清空服务端门店城市：地图回全国视图 */
 export async function clearTenantCity(): Promise<void> {
   await api('/api/map/city', { method: 'DELETE' });
 }
@@ -86,7 +86,7 @@ export function readCachedCity(tenantId: string): StoreCityRecord | null {
       if (isValid(parsed)) return parsed;
     }
     const legacyKey = localStorage.getItem(`${LEGACY_PREFIX}:${tenantId}`);
-    const preset = legacyKey ? CITY_PRESETS.find((c) => c.key === legacyKey) ?? null : null;
+    const preset = legacyKey ? cityByKey(legacyKey) : null;
     if (!preset) return null;
     return {
       adcode: preset.adcode,
