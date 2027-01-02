@@ -96,6 +96,11 @@ jobs:
         # 公开仓库必须持续证明「没有别人的东西」，不能靠人记得检查
         run: pnpm check:brand
 
+      - name: 设计规范检查
+        # DESIGN.md 已实例化 / tokens.css 单一来源且与 tokens.ts 同值 /
+        # 展示页 token 同步与结构项 / README 与展示页的操作数·页面数·版本号对账
+        run: pnpm check:design
+
       - name: 发布流水线自检
         # 没有签名/公证 secrets 是常态：判断步骤必须稳定输出 false 而不是崩。
         # v1.6.6 的 macOS job 就是在这里 exit 1、把整条流水线拖成半套发布的 ——

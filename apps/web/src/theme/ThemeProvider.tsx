@@ -45,7 +45,7 @@ function readStoredMode(): ThemeMode {
 /**
  * 明暗两套主题的唯一装配点。
  *
- * 所有页面的颜色都从 antd token 或 styles.css 的 CSS 变量取，页面里不再写死颜色；
+ * 所有页面的颜色都从 antd token 或 tokens.css 的语义 CSS 变量取，页面里不再写死颜色；
  * 这样「浅色白底黑字 / 深色黑底白字」只在这里定义一次。
  */
 export function ThemeProvider({ children }: { children: ReactNode }): ReactNode {
@@ -68,7 +68,7 @@ export function ThemeProvider({ children }: { children: ReactNode }): ReactNode 
 
   /**
    * 把主题模式同步给浏览器：color-scheme 决定原生滚动条、输入框与下拉面板的明暗，
-   * data-theme 给 styles.css 里少数 antd 没暴露 token 的细节使用。
+   * data-theme 给 tokens.css / styles.css 里少数 antd 没暴露 token 的细节使用。
    */
   useEffect(() => {
     document.documentElement.style.colorScheme = resolved;

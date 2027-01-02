@@ -1,65 +1,10 @@
-:root {
-  /* 与 theme/fonts.ts 的 FONT_STACK_CSS 保持一致。CSS 里无法 import TS 常量，
-     这里是唯一的手写副本 —— 改动请两边同步（smoke 有断言比对）。
+@import './tokens.css';
 
-     字体来源与许可（全部免费可商用，且仓库不打包任何字体文件，只按名引用）：
-     - system-ui：操作系统界面字体（macOS San Francisco / Windows Segoe UI / Android Roboto）
-     - -apple-system / BlinkMacSystemFont：WebKit / Chromium 对系统字体的别名
-     - 'Segoe UI'：Windows 系统字体
-     - Inter：SIL OFL 1.1，https://github.com/rsms/inter （用户本机装了就用，没装自动跳过）
-     - 'PingFang SC' / 'Hiragino Sans GB'：macOS / iOS 系统自带中文字体
-     - 'Microsoft YaHei'：Windows 系统自带中文字体
-     - 'Noto Sans SC' / 'Source Han Sans SC'：SIL OFL 1.1，Google / Adobe 同一套字形
-     - 'WenQuanYi Micro Hei'：Linux 常见中文兜底（Apache-2.0 / GPLv3 + 字体嵌入例外）
-     许可证细节与「为什么不构成再分发」见 theme/fonts.ts 文件头。 */
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', 'Source Han Sans SC', 'WenQuanYi Micro Hei',
-    sans-serif;
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-  -webkit-text-size-adjust: 100%;
-
-  /* ---------- 布局变量（纯 CSS 场景用；TS 侧同一数值见 theme/tokens.ts） ---------- */
-  /* 唯一强调色，与 tokens.ts 的 BRAND_PRIMARY 一致 */
-  --app-brand: #3f4ab5;
-  /* 顶栏高度：MainLayout 的 Header 与各页面的 calc 都引用它 */
-  --app-header-height: 56px;
-  /* 侧栏展开 / 折叠宽度 */
-  --app-sider-width: 264px;
-  --app-sider-collapsed-width: 48px;
-  /* 页面外边距：与 tokens.ts 的 PAGE_GUTTER 同值 */
-  --app-page-gutter: clamp(16px, 1.6vw, 32px);
-
-  /* ---------- 黑白表面与描边（明暗两套；页面只引用变量，不写死颜色） ---------- */
-  --app-bg: #f6f6f7;
-  --app-surface: #ffffff;
-  --app-surface-elevated: #ffffff;
-  --app-ink: #121214;
-  --app-ink-secondary: rgba(18, 18, 20, 0.72);
-  --app-ink-muted: rgba(18, 18, 20, 0.56);
-  --app-line: rgba(18, 18, 20, 0.12);
-  --app-line-soft: rgba(18, 18, 20, 0.07);
-  --app-fill: rgba(18, 18, 20, 0.04);
-  --app-fill-strong: rgba(18, 18, 20, 0.07);
-  --app-focus: #3f4ab5;
-  --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --app-transition: 160ms ease;
-}
-
-html[data-theme='dark'] {
-  --app-bg: #08080a;
-  --app-surface: #141416;
-  --app-surface-elevated: #1b1b1e;
-  --app-ink: #f4f4f5;
-  --app-ink-secondary: rgba(244, 244, 245, 0.74);
-  --app-ink-muted: rgba(244, 244, 245, 0.56);
-  --app-line: rgba(255, 255, 255, 0.16);
-  --app-line-soft: rgba(255, 255, 255, 0.08);
-  --app-fill: rgba(255, 255, 255, 0.06);
-  --app-fill-strong: rgba(255, 255, 255, 0.1);
-  --app-focus: #a9b4ff;
-  --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-}
+/*
+ * 应用样式（1.8.4 起 token 抽到 tokens.css，见 DESIGN.md §2）。
+ * 本文件只写组件/页面规则，颜色、字号、间距、圆角、动效一律引用语义 token 或 --app-* 别名；
+ * 不要再在文件顶部定义颜色常量。
+ */
 
 /* 移动端横屏时 iOS 会把字号自动放大，导致 12px 说明文字变成 14px 挤掉布局 */
 html {

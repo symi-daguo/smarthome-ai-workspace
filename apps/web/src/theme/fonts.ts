@@ -31,16 +31,16 @@
  */
 
 /**
- * 字体栈的**唯一来源是 styles.css 的 `:root { font-family }`**，
+ * 字体栈的**唯一来源是 tokens.css 的 `--font-sans`**，
  * 这里用 Vite 的 `?raw` 直接读取并提取，不再维护第二份副本。
  *
  * 为什么不各写一份：0.1.57 最初把 CSS 栈与 TS 常量分开写了两遍，
  * 结果 smoke 立刻报「两者不一致」——两份副本本身就是漂移风险源。
- * 一份之后就不可能不一致。
+ * 1.8.4 起 CSS 变量统一收口到 tokens.css（DESIGN.md §2），提取源随之迁移。
  */
-import cssSource from '../styles.css?raw';
+import cssSource from '../tokens.css?raw';
 
-const CSS_FONT_STACK = (cssSource.match(/font-family:\s*([^;]+);/) ?? [, ''])[1]
+const CSS_FONT_STACK = (cssSource.match(/--font-sans:\s*([^;]+);/) ?? [, ''])[1]
   .replace(/\/\*[^]*?\*\//g, '')
   .replace(/\s+/g, ' ')
   .trim();
@@ -48,7 +48,7 @@ const CSS_FONT_STACK = (cssSource.match(/font-family:\s*([^;]+);/) ?? [, ''])[1]
 /** 若提取失败（例如 CSS 结构变了），必须炸出来而不是静默给一个空字体栈 */
 if (!CSS_FONT_STACK || !CSS_FONT_STACK.includes('Microsoft YaHei')) {
   throw new Error(
-    '字体栈提取失败：styles.css 里 :root 的 font-family 未找到或结构已变。'
+    '字体栈提取失败：tokens.css 里 --font-sans 未找到或结构已变。'
     + '请更新 apps/web/src/theme/fonts.ts 的提取正则。',
   );
 }

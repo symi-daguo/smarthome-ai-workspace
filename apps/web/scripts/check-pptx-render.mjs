@@ -35,7 +35,7 @@ registerHooks({
   resolve(specifier, context, nextResolve) {
     // Vite 的 `?raw` 导入：把样式表当字符串读。
     // Node 不认这个后缀，得自己映射到真实文件并以文本形式导出 ——
-    // theme/fonts.ts 要从 styles.css 里提取字体栈，给空模块会让它直接抛错。
+    // theme/fonts.ts 要从 tokens.css 里提取字体栈，给空模块会让它直接抛错。
     if (specifier.endsWith('?raw')) {
       const base = new URL(specifier.slice(0, -'?raw'.length), context.parentURL);
       for (const ext of ['.ts', '.tsx', '']) {

@@ -1,6 +1,6 @@
 {
   "name": "smarthome-ai-workspace",
-  "version": "1.8.3",
+  "version": "1.8.4",
   "license": "AGPL-3.0-only",
   "private": true,
   "description": "智能家居 AI 工作台：多租户、RBAC、agent 工具调用、内容提取与知识库（源码公开、可自部署，模型自选；AGPL-3.0-only 许可）",
@@ -20,6 +20,7 @@
     "check:map": "node apps/web/scripts/check-map-projection.mjs",
     "check:docs": "node scripts/check-docs.mjs",
     "check:brand": "node scripts/check-brand.mjs",
+    "check:design": "node scripts/check-design.mjs",
     "check:release-signing": "node scripts/check-release-signing.mjs",
     "check:backup": "node apps/api/test/backup-scripts.mjs",
     "typecheck": "pnpm -r typecheck",

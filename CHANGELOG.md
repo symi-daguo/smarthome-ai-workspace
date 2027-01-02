@@ -2,6 +2,38 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.8.4] - 2027-01-02
+
+小版本迭代：按通用 Web 界面设计规范建立 DESIGN.md 设计契约与 token 单一来源，展示页完成 token 化与移动端缺陷修复；接口、数据库与业务逻辑无改动。
+
+### 设计规范与 token 单一来源
+
+- 新增根目录 `DESIGN.md`：实例化 §0–§17（设计原则、token、布局栅格、响应式矩阵、组件规范、页面模板、五态、文案术语、无障碍、动效、主题、图标图片、工程质量、审查验收、例外登记 7 条、变更记录），作为唯一设计契约。
+- 新增 `apps/web/src/tokens.css`：三层 token（primitive → semantic → `--app-*` 兼容别名），覆盖颜色（明暗两套）、字体字号、间距、圆角、描边、阴影、动效、z-index、布局与 `--touch-target: 44px`；`apps/web/src/styles.css` 改为 `@import './tokens.css'` 并删除重复的根变量定义，历史页面规则零改动（等值映射）。
+- 字体栈唯一来源迁移到 `tokens.css` 的 `--font-sans`：`theme/fonts.ts` 改用 `../tokens.css?raw` 提取，smoke 对应断言同步。
+- 新增门禁 `pnpm check:design`（`scripts/check-design.mjs`，38 条断言）：DESIGN.md 已实例化且章节齐全；tokens 语义层齐全、`styles.css` 只引用不重定义；`tokens.css` ↔ `theme/tokens.ts` 关键色值同值；展示页核心 token 同值、结构项（唯一 h1、图片 alt、跳过导航、reduced-motion、44px 触控 token）；README / 展示页的操作数、页面数、分组数、版本号与清单、`VERSION` 自动对账。已接入 `.github/workflows/ci.yml` 的 gate job 与 AGENTS.md 提交前清单。
+
+### 展示页规范化与移动端修复
+
+- 样式重写为分层 token（primitive → semantic → 组件），核心语义 token 与 `tokens.css` 同值，裸色值收敛；圆角、动效、层级统一到 token 档位。
+- 数字对账：指标「236 条 / 34 个」改为「240 条 / 35 个」，版本号与下载链接同步 v1.8.4。
+- 修复 768px 宽顶栏 GitHub 按钮被裁剪：导航折叠断点 760 → 860，768 起折叠为菜单按钮（44×44）。
+- 修复 390px 宽功能区两列卡片过窄：≤600px 改单列。
+- 修复页脚说明文字对比度 3.52:1 → 8.22:1；浅色区焦点环改用 `--color-focus-ring`（6.8:1）。
+- 触控目标统一 ≥44px：菜单按钮、GitHub 图标按钮、小按钮、复制按钮、Lightbox 关闭、跳过链接、移动端导航/许可/页脚链接；正文内联链接按 WCAG 2.2 SC 2.5.8 豁免（DESIGN.md EX-006）。
+- 指标改为 `ul/li` 语义列表；长数值 `AGPL-3.0-only` 独立字号档不折行；标签 `text-wrap: balance`；移动端终端代码块自动换行；移动端场景 Tabs 增加「左右滑动查看全部场景」提示；增加首屏示意图 `preload`；移动端导航支持点外部收起。
+
+### 文档与仓库卫生
+
+- README / docs/README / 使用指南 / 协作与发布流程 / 架构与实现说明 / 运维手册 / 资产来源 / Agent 接入指南 版本头统一 1.8.4（Agent 接入指南从 1.8.0 修正），门禁清单更正为十二道且与 CI 同序（补上此前漏列的 `check:map` 与新增的 `check:design`）。
+- 新增 `docs/reviews/1.8.4-UI规范化审查.md`：16 条问题（P0 0 / P1 8 / P2 8）的现象、量测、处置与验收记录。
+- 清理仓库根空的 `.screenshots/` 临时目录与 `.DS_Store`（均未入库）。
+
+### 验证
+
+- 门禁全绿：typecheck / check:docs / check:brand / check:design(38) / check:release-signing / check:templates(212) / check:pptx / check:plan-html / check:map(59) / check:backup / build；smoke 1240/1240（干净库基线 + 无模型 Key 环境）。
+- 有头 Chrome：展示页 8 档宽度（1440 / 1280 / 1024 / 834 / 768 / 430 / 390 / 360）无横向溢出、触控目标达标、页脚对比度 8.22:1；应用侧登录 → 首页看板 → 客户 → 路线图在 1440 与 390、明暗主题下回归正常，控制台 0 报错。
+
 ## [1.8.3] - 2026-12-31
 
 依赖安全审计清零（无功能改动、无接口变化、无 schema 变化）。`pnpm audit --registry=https://registry.npmjs.org` 由 48 条（7 low / 15 moderate / 26 high）降为 **0 条**：全部是间接依赖，按既有纪律在 `pnpm-workspace.yaml` 的 `overrides` 里用精确版本选择器顶到已修复版本，不新增任何直接依赖。

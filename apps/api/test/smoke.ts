@@ -9045,16 +9045,16 @@ async function main(): Promise<void> {
       );
     }
 
-    // ② 字体栈必须只有一个来源：styles.css 是唯一定义处，fonts.ts 用 ?raw 提取。
+    // ② 字体栈必须只有一个来源：tokens.css 的 --font-sans 是唯一定义处，fonts.ts 用 ?raw 提取。
     //    曾经两边各写一份，smoke 立刻报不一致——两份副本本身就是漂移风险源。
     const fontsTs = readFileSync(join(webRoot, 'src/theme/fonts.ts'), 'utf8');
-    const css = readFileSync(join(webRoot, 'src/styles.css'), 'utf8');
+    const css = readFileSync(join(webRoot, 'src/tokens.css'), 'utf8');
     check(
-      '字体栈单一来源：theme/fonts.ts 从 styles.css ?raw 提取而非另写一份',
-      /from '\.\.\/styles\.css\?raw'/.test(fontsTs),
+      '字体栈单一来源：theme/fonts.ts 从 tokens.css ?raw 提取而非另写一份',
+      /from '\.\.\/tokens\.css\?raw'/.test(fontsTs),
     );
     // CSS 栈里必须有 OFL 开源中文兜底，否则精简 Linux 上中文会变豆腐块
-    const cssStack = (css.match(/font-family:\s*([^;]+);/) ?? [, ''])[1];
+    const cssStack = (css.match(/--font-sans:\s*([^;]+);/) ?? [, ''])[1];
     check(
       '字体栈含 OFL 开源中文兜底（Noto/Source Han/WenQuanYi）',
       /Noto Sans SC/.test(cssStack) && /Source Han Sans SC/.test(cssStack),

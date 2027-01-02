@@ -21,7 +21,7 @@ export const BRAND_PRIMARY = '#3F4AB5';
  */
 export const BRAND_PRIMARY_DARK = '#A9B4FF';
 
-/** 表面与文字（明暗两套，ThemeProvider 与 styles.css 共用同一组数值） */
+/** 表面与文字（明暗两套；与 tokens.css 同名语义 token 同值，check:design 校验） */
 export const SURFACE = {
   light: {
     layout: '#F6F6F7',
@@ -125,7 +125,7 @@ export const pageContainerStyle = {
   paddingBottom: SPACE.xl,
 } as const;
 
-/** 页面外边距：1366 约 22px、1920 约 30px、2K/4K 封顶 32px（与 styles.css 同值） */
+/** 页面外边距：1366 约 22px、1920 约 30px、2K/4K 封顶 32px（与 tokens.css 的 --layout-page-gutter 同值） */
 export const PAGE_GUTTER = 'clamp(16px, 1.6vw, 32px)';
 
 /**

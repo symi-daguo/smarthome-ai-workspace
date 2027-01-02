@@ -10,13 +10,13 @@
 
 ```bash
 pnpm typecheck && pnpm build && pnpm smoke && pnpm check:docs && pnpm check:brand \
-  && pnpm check:release-signing \
+  && pnpm check:design && pnpm check:release-signing \
   && pnpm check:templates && pnpm check:pptx && pnpm check:plan-html && pnpm check:map
 ```
 
 **这道清单必须与 CI 的 gate job 完全一致** —— 少一道就会变成
 「本地全绿、CI 全红」，而 CI 是唯一能证明仓库真的能构建的地方。
-CI 的 gate job 跑的是：typecheck → check:docs → check:brand →
+CI 的 gate job 跑的是：typecheck → check:docs → check:brand → **check:design** →
 **check:release-signing** → **check:templates && check:pptx && check:plan-html && check:map** →
 build → smoke → check:backup。
 2026-10-26 本地清单少了 `check:templates` / `check:pptx` 两道，
@@ -54,6 +54,7 @@ pnpm check:templates        # 交付模板纯逻辑回归（零新增依赖，No
 pnpm check:pptx            # 阴影参数的 XML 层检查
 pnpm check:plan-html       # 单文件离线 HTML：零外链 / src 全 data: / 转义 / 体积与降级
 pnpm check:map            # 地图投影纯逻辑：墨卡托往返 / fitBounds 首屏样例 / 锚点缩放
+pnpm check:design         # 设计规范：DESIGN.md 契约 / tokens.css 单一来源 / 展示页 token 与数字对账
 pnpm --filter @app/web check:pptx-render   # 前两页的**本机真实渲染**自证
 ```
 
@@ -69,6 +70,14 @@ CI 直接把 job 打红（2026-10-26 删 `/vip` 就踩到了）。
 只查 XML 参数是不够的 —— **参数合法 ≠ PowerPoint / WPS 能正常打开并显示**：
 「形状整块不显示」的缺陷，XML 层面完全查不出来，渲染出来才看得见。
 渲染器缺失时脚本**明确跳过并返回非零退出码**，不假装通过。
+
+## 设计规范（DESIGN.md）
+
+界面与展示页的视觉变更先看根目录 [DESIGN.md](./DESIGN.md)（唯一设计契约）：
+- 颜色 / 字号 / 间距 / 圆角 / 动效 / 层级只用 `apps/web/src/tokens.css` 的语义 token，不写裸 hex 与魔法数字；
+- 展示页 `docs/showcase/index.html` 内联同名的核心语义 token，改色值两处同批修改，`pnpm check:design` 校验；
+- 展示页与 README 的「操作数 / 页面数 / 版本号」由 `check:design` 与清单、`VERSION` 对账，改版必须同步；
+- 例外登记在 DESIGN.md §16，不要在页面里用 CSS 覆盖掩盖结构问题。
 
 ## 改公开文档后的自查（四步，缺一不可）
 
