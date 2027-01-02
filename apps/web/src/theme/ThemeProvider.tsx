@@ -156,7 +156,7 @@ export function ThemeProvider({ children }: { children: ReactNode }): ReactNode 
             InputNumber: { borderRadius: RADIUS.input },
             Select: { borderRadius: RADIUS.input },
             Table: {
-              headerBg: isDark ? '#1A1A1D' : '#FAFAFA',
+              headerBg: surface.tableHeader,
               headerColor: ink.secondary,
               headerSplitColor: 'transparent',
               rowHoverBg: isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(18, 18, 20, 0.025)',

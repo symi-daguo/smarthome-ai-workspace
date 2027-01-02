@@ -3,6 +3,7 @@ import { Alert, Button, Segmented, Skeleton, Tooltip, Typography, theme as antdT
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { TrendState } from '../../lib/warRoomTrend';
 import { useTheme } from '../../theme/ThemeProvider';
+import { TREND_SERIES_COLORS } from '../../theme/tokens';
 
 const { Text } = Typography;
 const { useToken } = antdTheme;
@@ -11,13 +12,10 @@ type SeriesKey = 'leads' | 'quotes' | 'deals';
 
 /**
  * 三条线的颜色分主题取（1.7.20）：
- * 明色沿用品牌色与语义色；暗色改用提亮值，与「暗色下品牌色提亮到 #A9B4FF」的既有口径一致。
- * 对比度（对卡片底色 #FFFFFF / #141416）：明色最低 5.02，暗色最低 9.34，均高于 4.5:1。
+ * 明色沿用品牌色与语义色；暗色改用提亮值，与「暗色下品牌色提亮到 BRAND_PRIMARY_DARK」的既有口径一致。
+ * 对比度（对卡片底色）：明色最低 5.02，暗色最低 9.34，均高于 4.5:1。色值在 theme/tokens.ts 的 TREND_SERIES_COLORS。
  */
-const SERIES_COLORS: Record<'light' | 'dark', Record<SeriesKey, string>> = {
-  light: { leads: '#3F4AB5', quotes: '#B45309', deals: '#15803D' },
-  dark: { leads: '#A9B4FF', quotes: '#FCD34D', deals: '#86EFAC' },
-};
+const SERIES_COLORS = TREND_SERIES_COLORS;
 
 const SERIES_LABELS: Record<SeriesKey, string> = {
   leads: '客资（接单）',
@@ -131,7 +129,7 @@ export function TrendPanel({ state, days, onDaysChange, onReload }: TrendPanelPr
           <span key={s.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: token.colorTextSecondary }}>
             <span style={{ width: 8, height: 8, borderRadius: 999, background: colors[s.key] }} />
             {SERIES_LABELS[s.key]}
-            <Text strong style={{ fontSize: 13 }}>{s.total}</Text>
+            <Text strong style={{ fontSize: 12 }}>{s.total}</Text>
           </span>
         ))}
       </div>

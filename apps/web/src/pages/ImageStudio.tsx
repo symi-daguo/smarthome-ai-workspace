@@ -29,7 +29,7 @@ import { IMAGE_SCENE_LABELS, IMAGE_SCENE_PROMPTS } from '../data/imageScenes.js'
 import { RegionSelector, type RegionSelection } from '../components/RegionSelector';
 import { AttachToPlanButton } from '../components/AttachToPlanButton';
 import { useActiveConfig } from '../lib/configStore';
-import { DEFAULT_CHAT_MODEL, pageContainerStyle } from '../theme/tokens';
+import { DEFAULT_CHAT_MODEL, pageContainerStyle, FIXED_COLOR, blackAlpha } from '../theme/tokens';
 import { PageHeader } from '../components/PageHeader';
 import { PAGE_TITLES } from '../data/pageTitles';
 
@@ -51,7 +51,7 @@ const CASES: { key: string; title: string; img: string; prompt: string }[] = [
 ];
 
 function SectionLabel({ children }: { children: ReactNode }): ReactNode {
-  return <Text strong style={{ display: 'block', fontSize: 15, marginBottom: 10 }}>{children}</Text>;
+  return <Text strong style={{ display: 'block', fontSize: 14, marginBottom: 10 }}>{children}</Text>;
 }
 
 interface RefImage {
@@ -346,7 +346,7 @@ export function ImageStudio(): ReactNode {
     }
   };
 
-  const labelStyle: CSSProperties = { fontSize: 13, color: token.colorTextSecondary, marginBottom: 6, display: 'block' };
+  const labelStyle: CSSProperties = { fontSize: 12, color: token.colorTextSecondary, marginBottom: 6, display: 'block' };
   const inputStyle: CSSProperties = { fontFamily: 'inherit' };
   /** 选项 chip 的统一样式：选中态走主题色，未选中走浅灰 */
   const chipStyle = (active: boolean): CSSProperties => ({
@@ -681,7 +681,7 @@ export function ImageStudio(): ReactNode {
               {generating ? '生成中（约 15 秒）' : '生成图片'}
             </Button>
 
-            <Text type="secondary" style={{ fontSize: 13 }}>
+            <Text type="secondary" style={{ fontSize: 12 }}>
               {isFree
                 ? '生成结果自动保存到「我的作品」，可直接用作生视频首帧'
                 : `本次输出比例：${ratio || '跟随尺寸'}；结果自动存入「我的作品」`}
@@ -730,7 +730,7 @@ export function ImageStudio(): ReactNode {
                   {/* 工具与工程的连接点：出的这张图可以直接挂进正在做的方案 */}
                   <AttachToPlanButton assetId={preview.id} slot="render" />
                 </div>
-                <Text type="secondary" style={{ fontSize: 11 }}>
+                <Text type="secondary" style={{ fontSize: 12 }}>
                   圈选后只重画圈内区域，圈外保持原样；出图通道需为 OpenAI 兼容端点，否则会明确拒绝。
                 </Text>
               </div>
@@ -765,7 +765,7 @@ export function ImageStudio(): ReactNode {
                   display: 'flex', alignItems: 'flex-end', padding: 12, cursor: 'pointer',
                 }}
               >
-                <Text style={{ fontSize: 13, fontWeight: 600, color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,.6)' }}>{c.title}</Text>
+                <Text style={{ fontSize: 12, fontWeight: 600, color: FIXED_COLOR.onDark, textShadow: `0 1px 4px ${blackAlpha(0.6)}` }}>{c.title}</Text>
               </div>
             ))}
           </div>

@@ -143,7 +143,7 @@ function ExternalKnowledgeCard(): ReactNode {
       extra={
         <Space>
           <Switch checked={enabled} onChange={setEnabled} />
-          <Text strong style={{ fontSize: 13 }}>启用</Text>
+          <Text strong style={{ fontSize: 12 }}>启用</Text>
           <Tag color={status.source === 'db' ? 'blue' : 'default'}>{status.source === 'db' ? '在线配置生效' : '.env 默认'}</Tag>
         </Space>
       }
@@ -214,7 +214,7 @@ function ExternalKnowledgeCard(): ReactNode {
                         key={`${c.source}-${c.title}-${c.content.slice(0, 12)}`}
                         style={{ width: '100%', padding: '8px 0', borderTop: '1px solid var(--ant-color-border-secondary)' }}
                       >
-                        <Space><Tag color="purple">{c.source}</Tag><Text strong style={{ fontSize: 13 }}>{c.title}</Text></Space>
+                        <Space><Tag color="purple">{c.source}</Tag><Text strong style={{ fontSize: 12 }}>{c.title}</Text></Space>
                         <div><Text type="secondary" style={{ fontSize: 12 }}>{c.content.slice(0, 160)}…</Text></div>
                       </div>
                     ))}

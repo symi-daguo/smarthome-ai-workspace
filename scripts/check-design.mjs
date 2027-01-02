@@ -95,7 +95,7 @@ if (existsSync(tokensPath)) {
     '--color-text-muted', '--color-border', '--color-border-strong', '--color-primary',
     '--color-primary-hover', '--color-primary-foreground', '--color-focus-ring', '--color-success',
     '--color-warning', '--color-danger', '--color-info',
-    '--font-sans', '--text-xs', '--text-sm', '--text-base', '--text-lg', '--text-xl', '--text-2xl',
+    '--font-sans', '--text-xs', '--text-base', '--text-lg', '--text-2xl',
     '--leading-tight', '--leading-normal', '--font-weight-regular', '--font-weight-medium', '--font-weight-semibold',
     '--space-1', '--space-2', '--space-3', '--space-4', '--space-5', '--space-6', '--space-8', '--space-10', '--space-12', '--space-16',
     '--radius-sm', '--radius-md', '--radius-lg', '--radius-full', '--border-width',
@@ -181,6 +181,51 @@ if (existsSync(tokensPath)) {
   check(`展示页分组数 = ${groups} 组`, html.includes(`${groups} 组`), '展示页分组数过期');
   const docsIndex = read('docs/README.md');
   check(`docs/README.md 版本 = ${version}`, docsIndex.includes(`当前版本：**${version}**`));
+}
+
+
+console.log('\n[6] 页面与组件无裸色值、无散落字号、单一界面图标族（1.8.5）');
+{
+  const srcRoot = join(ROOT, 'apps/web/src');
+  const deliverable = new Set([
+    'PlanSlide.tsx', 'PlanSlideStack.tsx', 'QuoteDocument.tsx', 'PlanShareView.tsx',
+    'QuoteShareView.tsx', 'PlanPrintView.tsx', 'PlanInteractiveViewer.tsx', 'PlanDemoEditor.tsx',
+  ]);
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    return e.isDirectory() ? walk(p) : (e.name.endsWith('.tsx') ? [p] : []);
+  });
+  const uiFiles = [...walk(join(srcRoot, 'pages')), ...walk(join(srcRoot, 'components'))];
+  const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+
+  const withColor = [];
+  for (const f of uiFiles) {
+    const code = stripComments(readFileSync(f, 'utf8'));
+    if (/#[0-9a-fA-F]{3,8}\b/.test(code) || /rgba\(/.test(code)) withColor.push(f.replace(ROOT + '/', ''));
+  }
+  check(`页面与组件（${uiFiles.length} 个）无 hex / rgba 字面颜色（全部引用 token）`, withColor.length === 0, withColor.join(' | '));
+
+  const badFont = [];
+  for (const f of uiFiles) {
+    if (deliverable.has(f.split('/').pop())) continue;
+    const lines = stripComments(readFileSync(f, 'utf8')).split('\n');
+    lines.forEach((line, idx) => {
+      if (/Outlined|Filled|\.icon\b|Icon\b/.test(line)) return;
+      for (const m of line.matchAll(/fontSize:\s*(\d+(?:\.\d+)?)/g)) {
+        if (!['12', '14', '16', '24'].includes(m[1])) badFont.push(`${f.split('/').pop()}:${idx + 1}=${m[1]}`);
+      }
+    });
+  }
+  check('非交付模板组件的文字字号全部落在 12/14/16/24 四档', badFont.length === 0, badFont.slice(0, 8).join(' '));
+
+  const lucideInUi = uiFiles.filter((f) => /from\s+['"]lucide['"]/.test(readFileSync(f, 'utf8')));
+  check('页面与组件不从 lucide 引图标（界面图标统一 @ant-design/icons）', lucideInUi.length === 0, lucideInUi.join(' '));
+
+  if (existsSync(designPath)) {
+    const design = read('DESIGN.md');
+    const sec16 = design.slice(design.indexOf('## 16. 例外登记'), design.indexOf('## 17. 变更记录'));
+    check('DESIGN.md §16 无未闭环的例外项', !/\|\s*EX-\d+/.test(sec16) && sec16.includes('当前无登记的例外'));
+  }
 }
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`);

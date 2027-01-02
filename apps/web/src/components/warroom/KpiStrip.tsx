@@ -140,7 +140,7 @@ export function KpiStrip({ kpis, loading, monthStart, today, delivering, onStage
       <div className="warroom-kpi-label" style={{ color: token.colorTextSecondary }}>
         <span style={{ color: token.colorPrimary, fontSize: 15 }}>{def.icon}</span>
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{def.label}</span>
-        {value === null ? <Text type="secondary" style={{ fontSize: 11, flex: 'none' }}>暂无权限/未就绪</Text> : null}
+        {value === null ? <Text type="secondary" style={{ fontSize: 12, flex: 'none' }}>暂无权限/未就绪</Text> : null}
       </div>
     );
     const note = primary ? (

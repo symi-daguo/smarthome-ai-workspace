@@ -37,7 +37,7 @@ import {
   CORE_MODULES, PAGE_COUNT_MAX,
   materialPageMinimum, resolvePageCount, pageCountHint,
 } from '../lib/pageBudget';
-import { pageContainerStyle } from '../theme/tokens';
+import { pageContainerStyle, FIXED_COLOR, blackAlpha } from '../theme/tokens';
 import { ProjectStageBar } from '../components/ProjectStageBar';
 import { PageHeader } from '../components/PageHeader';
 import { ProjectContextTag } from '../components/ProjectContextTag';
@@ -1326,7 +1326,7 @@ const [editing, setEditing] = useState<{
                         background: picked ? token.colorPrimaryBg : token.colorBgContainer,
                       }}
                     >
-                      <Text strong style={{ fontSize: 13, display: 'block' }}>{tier.name} · 约 {amount} 万</Text>
+                      <Text strong style={{ fontSize: 12, display: 'block' }}>{tier.name} · 约 {amount} 万</Text>
                       <Text type="secondary" style={{ fontSize: 12 }}>{tier.desc}</Text>
                     </div>
                   );
@@ -1426,7 +1426,7 @@ const [editing, setEditing] = useState<{
                 最多 3 张、可分次追加、重复自动忽略、单文件 20MB / 总量 35MB、每张标楼层。
                 第 1 张为主图，第 3 步的布点与精装修生成都用主图。 */}
             <div style={{ marginTop: 18 }}>
-              <Text strong style={{ display: 'block', fontSize: 15, marginBottom: 6 }}>户型图（最多 {FLOORPLAN_MAX} 张）</Text>
+              <Text strong style={{ display: 'block', fontSize: 14, marginBottom: 6 }}>户型图（最多 {FLOORPLAN_MAX} 张）</Text>
               <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8, lineHeight: 1.7 }}>
                 可一次选多张，也可分次追加；同一张重复选择会自动忽略。多层住宅请按张标明楼层，第 1 张用于后续布点与精装修生成。
               </Text>
@@ -1473,7 +1473,7 @@ const [editing, setEditing] = useState<{
                 上限 5 张；每张要填实际空间并确认；同一空间只能有一张代表图
                 （主视觉唯一来源）；用途区分「生成场景对比」与「按当前状态原样呈现」。 */}
             <div style={{ marginTop: 18 }}>
-              <Text strong style={{ display: 'block', fontSize: 15, marginBottom: 6 }}>装修效果图（最多 {RENDER_MAX} 张）</Text>
+              <Text strong style={{ display: 'block', fontSize: 14, marginBottom: 6 }}>装修效果图（最多 {RENDER_MAX} 张）</Text>
               <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8, lineHeight: 1.7 }}>
                 可一次选多张，也可分次追加。同名空间归为同一实际空间，不同楼层请写进名字里。
                 同一空间只能勾选一张代表图，它会作为该空间的方案主视觉。
@@ -1503,7 +1503,7 @@ const [editing, setEditing] = useState<{
                     <div key={a.clientId} style={{ border: '1px solid', borderColor: token.colorBorderSecondary, borderRadius: 10, padding: 10, marginBottom: 8 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                         <Text type="secondary" style={{ fontSize: 12, flex: 1, minWidth: 0 }} ellipsis>{a.name}</Text>
-                        <Tag color={a.roomConfirmed ? 'success' : 'warning'} style={{ marginInlineEnd: 0, fontSize: 11 }}>
+                        <Tag color={a.roomConfirmed ? 'success' : 'warning'} style={{ marginInlineEnd: 0, fontSize: 12 }}>
                           {a.roomConfirmed ? '已确认' : '待确认'}
                         </Tag>
                         <Button size="small" type="text" danger icon={<DeleteOutlined />} onClick={() => setRaList((prev) => prev.filter((_, x) => x !== i))} />
@@ -1560,7 +1560,7 @@ const [editing, setEditing] = useState<{
             {/* 「补充需求与服务资料」9 项。
                 默认折叠：九项全不填是常态，铺开占掉半屏反而挤掉真正要填的资料。 */}
             <details style={{ marginTop: 4 }}>
-              <summary style={{ cursor: 'pointer', fontSize: 13, color: token.colorTextSecondary, userSelect: 'none' }}>
+              <summary style={{ cursor: 'pointer', fontSize: 12, color: token.colorTextSecondary, userSelect: 'none' }}>
                 补充资料与服务信息（可不填）
               </summary>
               <Text type="secondary" style={{ fontSize: 12, display: 'block', margin: '6px 0 10px', lineHeight: 1.7 }}>
@@ -1576,7 +1576,7 @@ const [editing, setEditing] = useState<{
 
           {/* 右栏：minWidth 0 才能让内部的横向滚动条生效，否则卡片按内容撑宽，把整页顶出横向滚动 */}
           <div style={{ minWidth: 0 }}>
-            <Text strong style={{ display: 'block', fontSize: 15, marginBottom: 6 }}>视觉风格</Text>
+            <Text strong style={{ display: 'block', fontSize: 14, marginBottom: 6 }}>视觉风格</Text>
             <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 10 }}>
               与方案封面图独立；左右滚动预览，点卡片选用
             </Text>
@@ -1604,7 +1604,7 @@ const [editing, setEditing] = useState<{
                       <div style={{ position: 'absolute', inset: 0, background: s.cover, opacity: 0.55 }} />
                     </div>
                     <div style={{ padding: '8px 10px' }}>
-                      <Text strong style={{ fontSize: 13 }}>
+                      <Text strong style={{ fontSize: 12 }}>
                         {s.key} {s.name}
                       </Text>
                       <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>
@@ -1616,7 +1616,7 @@ const [editing, setEditing] = useState<{
               })}
             </div>
 
-            <Text strong style={{ display: 'block', fontSize: 15, margin: '18px 0 8px' }}>方案版本</Text>
+            <Text strong style={{ display: 'block', fontSize: 14, margin: '18px 0 8px' }}>方案版本</Text>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {EDITIONS.map((v) => {
                 const activeSel = version === v.key;
@@ -1645,7 +1645,7 @@ const [editing, setEditing] = useState<{
               })}
             </div>
 
-            <Text strong style={{ display: 'block', fontSize: 15, margin: '18px 0 8px' }}>交付模版：户型图设计</Text>
+            <Text strong style={{ display: 'block', fontSize: 14, margin: '18px 0 8px' }}>交付模版：户型图设计</Text>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {FLOORPLAN_TEMPLATES.map((t) => {
                 const activeSel = fpTpl === t.key;
@@ -1666,13 +1666,13 @@ const [editing, setEditing] = useState<{
                   >
                     <Text strong>{t.name}</Text>
                     <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>{t.desc}</Text>
-                    <Text type="secondary" style={{ fontSize: 11, display: 'block', marginTop: 2 }}>{t.hint}</Text>
+                    <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>{t.hint}</Text>
                   </div>
                 );
               })}
             </div>
 
-            <Text strong style={{ display: 'block', fontSize: 15, margin: '18px 0 8px' }}>交付模版：产品放置</Text>
+            <Text strong style={{ display: 'block', fontSize: 14, margin: '18px 0 8px' }}>交付模版：产品放置</Text>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {MARKER_TEMPLATES.map((m) => {
                 const activeSel = mkTpl === m.key;
@@ -1693,7 +1693,7 @@ const [editing, setEditing] = useState<{
                   >
                     <Text strong>{m.name}</Text>
                     <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>{m.desc}</Text>
-                    <Text type="secondary" style={{ fontSize: 11, display: 'block', marginTop: 2 }}>{m.hint}</Text>
+                    <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>{m.hint}</Text>
                   </div>
                 );
               })}
@@ -1709,11 +1709,11 @@ const [editing, setEditing] = useState<{
             >
               保存交付模版
             </Button>
-            <Text type="secondary" style={{ fontSize: 11, display: 'block', marginTop: 6 }}>
+            <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 6 }}>
               模版决定交付 PPT 里户型页怎么画、设备点位怎么标。改完需重新校对才能打包。
             </Text>
 
-            <Text strong style={{ display: 'block', fontSize: 15, margin: '18px 0 8px' }}>方案页数</Text>
+            <Text strong style={{ display: 'block', fontSize: 14, margin: '18px 0 8px' }}>方案页数</Text>
             <div style={{ display: 'flex', gap: 10, alignItems: 'stretch' }}>
               {pageChoices.map((n) => {
                 const activeSel = pageCount === n && !customPages;
@@ -1812,7 +1812,7 @@ const [editing, setEditing] = useState<{
             }}
           >
             <FileTextOutlined style={{ color: token.colorTextTertiary }} />
-            <Text style={{ fontSize: 13 }}>
+            <Text style={{ fontSize: 12 }}>
               共 <Text strong>{view.pages.length}</Text> 页
               {materialMin > view.pages.length ? (
                 <Text type="warning">（素材下限 {materialMin} 页，当前不足）</Text>
@@ -1879,7 +1879,7 @@ const [editing, setEditing] = useState<{
                   <div style={{ flex: 1 }} />
                   <EditOutlined style={{ color: token.colorTextTertiary }} />
                 </div>
-                <Text strong style={{ fontSize: 15, display: 'block', marginBottom: 6 }}>
+                <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 6 }}>
                   {p.heading}
                 </Text>
                 <Text style={{ fontSize: 12, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', color: token.colorTextSecondary }}>
@@ -1926,7 +1926,7 @@ const [editing, setEditing] = useState<{
           </div>
           <div style={{ flex: 1, minWidth: 360 }}>
             <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 6 }}>
-              <Text strong style={{ fontSize: 15, flex: 1 }}>
+              <Text strong style={{ fontSize: 14, flex: 1 }}>
                 第 {activePage + 1} 页 · {PAGE_TYPE_LABEL[active.type]}
               </Text>
               {/* 户型图+布点入口：始终可见（0.1.37 入口拓宽：与当前页无关，方便逐页审稿前/后随时上传） */}
@@ -1977,7 +1977,7 @@ const [editing, setEditing] = useState<{
                 {showNarration ? '▾' : '▸'} 本页的讲解词（客户阅读视图下不展示）
               </Button>
               {showNarration ? (
-                <div style={{ marginTop: 8, padding: '12px 14px', background: token.colorFillQuaternary, borderRadius: 10, fontSize: 13, lineHeight: 1.8, color: token.colorTextSecondary }}>
+                <div style={{ marginTop: 8, padding: '12px 14px', background: token.colorFillQuaternary, borderRadius: 10, fontSize: 12, lineHeight: 1.8, color: token.colorTextSecondary }}>
                   {active.narration || '（本页暂无讲解稿）'}
                 </div>
               ) : null}
@@ -2113,7 +2113,7 @@ const [editing, setEditing] = useState<{
             </div>
             {/* 右区：发给客户的链接 + 交付包里有什么 —— 只看、不动手的东西放这一侧 */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, background: token.colorFillQuaternary, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 14, padding: '16px 18px', minWidth: 0 }}>
-              <Text strong style={{ fontSize: 13 }}>发给客户的链接</Text>
+              <Text strong style={{ fontSize: 12 }}>发给客户的链接</Text>
               <div
                 style={{
                   display: 'flex',
@@ -2136,7 +2136,7 @@ const [editing, setEditing] = useState<{
                 分享链接展示已确认的完整版本（{view.pages.length} 页 · 文案版本 {plan.versionNo}）。修改方案后，重新打开分享即为客户看到的最新版本。
               </Text>
               <div style={{ height: 1, background: token.colorSplit }} />
-              <Text strong style={{ fontSize: 13 }}>交付包里有什么</Text>
+              <Text strong style={{ fontSize: 12 }}>交付包里有什么</Text>
               <Text type="secondary" style={{ fontSize: 12, lineHeight: 1.7 }}>
                 交付包 = 方案 PPTX + 完整讲稿 + 图片包（户型图与效果图原图），打成一个 zip 发给客户；
                 配了语音服务时再附一份逐页讲解音频，没配就不带（打包后提示里会写明带了没有）。
@@ -2172,7 +2172,7 @@ const [editing, setEditing] = useState<{
                 生成方案文案
               </Button>
 
-              <Text type="secondary" style={{ fontSize: 13 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>
                 方案文案由智能体通过接口生成，生成后可回到本页逐页校对
               </Text>
             </>
@@ -2331,7 +2331,7 @@ const [editing, setEditing] = useState<{
                       <div style={{ position: 'absolute', top: 6, right: 6, background: token.colorPrimary, color: token.colorTextLightSolid, borderRadius: '50%', width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 }}>✓</div>
                     ) : null}
                     {added ? (
-                      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.45)', color: '#fff', fontSize: 12 }}>已在本方案</div>
+                      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: blackAlpha(0.45), color: FIXED_COLOR.onDark, fontSize: 12 }}>已在本方案</div>
                     ) : null}
                   </div>
                 );
@@ -2669,7 +2669,7 @@ function PlanReader({
         position: 'fixed',
         inset: 0,
         zIndex: 2000,
-        background: '#0b0c0e',
+        background: FIXED_COLOR.surfaceDark,
         display: 'flex',
         flexDirection: 'column',
       }}
@@ -2689,7 +2689,7 @@ function PlanReader({
           style={{
             flex: 1,
             minWidth: 120,
-            color: '#ffffffd9',
+            color: FIXED_COLOR.onDarkDense,
             fontSize: isNarrow ? 13 : 15,
             fontWeight: 700,
             overflow: 'hidden',
@@ -2699,7 +2699,7 @@ function PlanReader({
         >
           {PAGE_TYPE_LABEL[page.type]} · {page.heading}
         </Text>
-        <Text style={{ color: '#ffffffa6', fontSize: isNarrow ? 12 : 13, fontVariantNumeric: 'tabular-nums' }}>
+        <Text style={{ color: FIXED_COLOR.onDarkMedium, fontSize: isNarrow ? 12 : 13, fontVariantNumeric: 'tabular-nums' }}>
           {index + 1} / {total}
         </Text>
         <Button
@@ -2752,7 +2752,7 @@ function PlanReader({
                 border: 'none',
                 borderRadius: '50%',
                 cursor: 'pointer',
-                background: i === index ? '#ffffff' : '#ffffff59',
+                background: i === index ? FIXED_COLOR.onDark : FIXED_COLOR.onDarkFaint,
                 transform: i === index ? 'scale(1.25)' : undefined,
                 transition: reduceMotion ? 'none' : 'background 180ms ease, transform 180ms ease',
               }}
@@ -2762,7 +2762,7 @@ function PlanReader({
         <Button size={isNarrow ? 'small' : undefined} disabled={index >= total - 1} onClick={() => move(1)}>
           下一页 <RightOutlined />
         </Button>
-        <Text style={{ width: '100%', textAlign: 'center', color: '#ffffff73', fontSize: 12, marginTop: 4 }}>
+        <Text style={{ width: '100%', textAlign: 'center', color: FIXED_COLOR.onDarkSoft, fontSize: 12, marginTop: 4 }}>
           ← → 翻页 · Home / End 首尾 · F 全屏 · Esc 退出
         </Text>
       </div>

@@ -35,9 +35,9 @@ export function LegalDocModal({ docKey, onClose }: LegalDocModalProps): ReactNod
           <Text type="secondary" style={{ fontSize: 12, lineHeight: 1.7 }}>{doc.summary}</Text>
           {doc.sections.map((section) => (
             <section key={section.heading}>
-              <Text strong style={{ fontSize: 13, display: 'block', marginBottom: 4 }}>{section.heading}</Text>
+              <Text strong style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>{section.heading}</Text>
               {section.paragraphs.map((p) => (
-                <Text key={p} style={{ fontSize: 13, lineHeight: 1.8, display: 'block', marginBottom: 4 }}>
+                <Text key={p} style={{ fontSize: 12, lineHeight: 1.8, display: 'block', marginBottom: 4 }}>
                   {p}
                 </Text>
               ))}

@@ -4,7 +4,7 @@ import { App as AntApp, Button, Card, Empty, Grid, Radio, Space, Spin, Table, Ta
 import { ThunderboltFilled } from '@ant-design/icons';
 import { api } from '../lib/api';
 import { PageHeader } from '../components/PageHeader';
-import { fillHeightContainerStyle } from '../theme/tokens';
+import { fillHeightContainerStyle, whiteAlpha } from '../theme/tokens';
 import { PAGE_TITLES } from '../data/pageTitles';
 
 const { Text, Paragraph } = Typography;
@@ -124,8 +124,8 @@ export function LightingDiagnosis(): ReactNode {
                   styles={{ body: { padding: 16 } }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                    <span style={{ fontSize: 20, color: token.colorPrimary }}>{m.icon}</span>
-                    <Text strong style={{ fontSize: 15 }}>{m.title}</Text>
+                    <span style={{ fontSize: 24, color: token.colorPrimary }}>{m.icon}</span>
+                    <Text strong style={{ fontSize: 14 }}>{m.title}</Text>
                   </div>
                   <Text type="secondary" style={{ fontSize: 12 }}>{m.description}</Text>
                 </Card>
@@ -203,7 +203,7 @@ export function LightingDiagnosis(): ReactNode {
                       render: (lv: Diagnosis['issues'][number]['level']) => (
                         <Space size={4} orientation="vertical" style={{ lineHeight: 1.3 }}>
                           <Tag color={LEVEL_META[lv].color}>{LEVEL_META[lv].label}</Tag>
-                          <Text type="secondary" style={{ fontSize: 11 }}>{LEVEL_META[lv].hint}</Text>
+                          <Text type="secondary" style={{ fontSize: 12 }}>{LEVEL_META[lv].hint}</Text>
                         </Space>
                       ),
                     },
@@ -259,7 +259,7 @@ export function LightingDiagnosis(): ReactNode {
         ) : null}
 
         {running ? (
-          <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,.6)', zIndex: 1000 }}>
+          <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: whiteAlpha(0.6), zIndex: 1000 }}>
             <Spin description="正在分析，请稍候…" size="large"><div style={{ width: 220, height: 90 }} /></Spin>
           </div>
         ) : null}

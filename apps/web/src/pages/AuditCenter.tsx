@@ -734,7 +734,7 @@ export function AuditCenter(): ReactNode {
               （{dayjs(restoreTarget.createdAt).format('YYYY-MM-DD HH:mm:ss')}）
             </Text>
             <div>
-              <Text style={{ fontSize: 13 }}>输入快照 ID 前 8 位确认：</Text>
+              <Text style={{ fontSize: 12 }}>输入快照 ID 前 8 位确认：</Text>
               <Text code style={{ marginLeft: 6 }}>{restoreTarget.prefix}</Text>
               <Input
                 value={restoreConfirm}

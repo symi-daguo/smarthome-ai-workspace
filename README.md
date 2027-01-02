@@ -1,9 +1,9 @@
 # 智能家居 AI 工作台
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
-[![Version](https://img.shields.io/badge/version-1.8.4-informational.svg)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.8.5-informational.svg)](./CHANGELOG.md)
 
-> 当前版本：**1.8.4** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
+> 当前版本：**1.8.5** · 许可：[GNU AGPL-3.0](./LICENSE)（自由软件：商用免费，二次开发须同样开源）
 > · 文档索引：[docs/README.md](./docs/README.md) · 设计契约：[DESIGN.md](./DESIGN.md)
 
 **在线界面预览**：[https://www.cnsymi.cn/smarthome-ai-workspace/](https://www.cnsymi.cn/smarthome-ai-workspace/)（展示页源码在 [`docs/showcase/index.html`](./docs/showcase/index.html)，纯静态页面，无外部脚本与第三方统计）
@@ -150,7 +150,7 @@ bash deploy/upgrade.sh   # 顺序固定：备份 → 构建 → 迁移 → 重�
 | 分类 | 入口 |
 |---|---|
 | 使用 / 开发 | [使用指南](./docs/usage/使用指南.md) · [Agent 接入指南](./docs/usage/Agent接入指南.md) · [架构与实现说明](./docs/development/架构与实现说明.md) · [协作与发布流程](./docs/development/协作与发布流程.md) · [迭代路线图](./docs/development/迭代路线图.md) |
-| 设计规范 | [DESIGN.md](./DESIGN.md)（唯一设计契约：token、组件、页面模板、无障碍、例外登记） · [UI 规范化审查记录](./docs/reviews/1.8.4-UI规范化审查.md) |
+| 设计规范 | [DESIGN.md](./DESIGN.md)（唯一设计契约：token、组件、页面模板、无障碍、例外登记为零） · [UI 规范化审查与遗留闭环记录](./docs/reviews/1.8.4-UI规范化审查.md) |
 | 部署 | [运维手册](./docs/deployment/运维手册.md) · [桌面打包方案](./docs/deployment/桌面打包方案.md) |
 | 合规 / 历史 | [COMPLIANCE.md](./COMPLIANCE.md) · [NOTICE.md](./NOTICE.md) · [迭代与走查记录](./docs/history/README.md) · [CHANGELOG](./CHANGELOG.md) |
 

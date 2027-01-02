@@ -661,7 +661,7 @@ function ReviewDrawer({
               <Card size="small" title="原文预览">
                 <Paragraph
                   type="secondary"
-                  style={{ maxHeight: 240, overflow: 'auto', whiteSpace: 'pre-wrap', marginBottom: 0, fontSize: 13 }}
+                  style={{ maxHeight: 240, overflow: 'auto', whiteSpace: 'pre-wrap', marginBottom: 0, fontSize: 12 }}
                   ellipsis={{ rows: 12, expandable: true, symbol: '展开全文' }}
                 >
                   {job.document?.content ?? ''}

@@ -42,6 +42,7 @@ import { LocationDialog, type LocationPoint } from './LocationDialog';
 import { Map2D } from './Map2D';
 import type { MapView } from './WarRoomMap';
 
+import { FIXED_COLOR, whiteAlpha } from '../../theme/tokens';
 /**
  * 地图库按需加载（maplibre-gl 约 1.2MB）：首屏先出 KPI / 列表 / AI 助手，
  * 地图 chunk 到了再挂载 —— 不让一个只为一块区域服务的库拖慢整页可交互时间。
@@ -752,7 +753,7 @@ export function MapCard({
                 />
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                    <Text strong style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <Text strong style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {it.customerName}
                     </Text>
                     <Tag style={{ marginInlineEnd: 0, color: stageTextColor(stage, isDark), borderColor: STAGE_COLORS[stage] }}>
@@ -794,12 +795,45 @@ export function MapCard({
           <span style={{ color: 'var(--app-ink-muted)' }}>{stageCounts[stage]}</span>
         </button>
       ))}
-      <span className="warroom-legend-note">每位客户一个圆点（按阶段着色）· 门店为品牌色脉冲 + 雷达扫描 · 虚线圆为本城覆盖范围</span>
+      <span className="warroom-legend-note">点颜色＝交付阶段 · 虚线圆＝本城覆盖范围</span>
     </div>
   );
 
+  const attrib = (
+      <div
+        className="warroom-map-attribution-inline"
+        style={{
+          padding: '4px 10px',
+          borderTop: `1px solid ${t.colorBorderSecondary}`,
+          color: t.colorTextTertiary,
+          fontSize: 12,
+          lineHeight: 1.6,
+          background: t.colorBgContainer,
+        }}
+      >
+        {!webgl2 ? (
+          <>
+            2D 示意底图由本机绘制（不加载第三方瓦片）· 全国轮廓 Natural Earth（公有领域）
+          </>
+        ) : effectiveProvider.id === 'standard' ? attributionOf(effectiveProvider) : city && !tileFallback ? (
+          <>
+            城市底图 © <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>
+            {' · 数据源 '}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a>
+            {'（ODbL）'}
+          </>
+        ) : (
+          <>
+            全国视图：中国轮廓 Natural Earth（公有领域）· 十段线数据 ©{' '}
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a>
+            {'（ODbL）'}
+          </>
+        )}
+      </div>
+  );
+
   const mapArea = (
-    <div style={{ position: 'relative', borderRadius: 12, overflow: 'hidden', border, background: MAP_THEME[mapTheme].ocean }}>
+    <div style={{ borderRadius: 12, overflow: 'hidden', border, background: MAP_THEME[mapTheme].ocean }}>
+      <div style={{ position: 'relative', background: MAP_THEME[mapTheme].ocean }}>
       {webgl2 ? (
         <Suspense
           fallback={(
@@ -886,59 +920,6 @@ export function MapCard({
           <Button size="small" onClick={cancelPick}>取消</Button>
         </div>
       ) : null}
-      {/*
-        地图源署名（1.7.20 收敛为一条）。
-        - 3D：叠在地图右下角；MapLibre 自带的 AttributionControl 已移除（原先右下另有一份），
-          这里的中文条同时承担「给人看的说明」与「© 署名」，地图区域内 © 只出现一次；
-        - 2D：改成画布**下方**的静态条（1.7.17 验收项：叠在左下角会压住标记名与图例，
-          390 上尤其明显）。静态条不遮任何标记，且不会随拖动跑。
-      */}
-      <div
-        style={
-          webgl2
-            ? {
-                position: 'absolute',
-                right: 8,
-                bottom: 8,
-                padding: '2px 8px',
-                borderRadius: 6,
-                background: isDark ? 'rgba(8,8,10,.62)' : 'rgba(255,255,255,.78)',
-                color: t.colorTextTertiary,
-                fontSize: 10,
-                lineHeight: 1.6,
-                pointerEvents: 'none',
-                maxWidth: 'calc(100% - 120px)',
-              }
-            : {
-                padding: '4px 10px',
-                borderTop: `1px solid ${t.colorBorderSecondary}`,
-                color: t.colorTextTertiary,
-                fontSize: 10,
-                lineHeight: 1.6,
-                background: 'transparent',
-              }
-        }
-        className={webgl2 ? undefined : 'warroom-map-attribution-inline'}
-      >
-        {!webgl2 ? (
-          <>
-            2D 示意底图由本机绘制（不加载第三方瓦片）· 全国轮廓 Natural Earth（公有领域）
-          </>
-        ) : effectiveProvider.id === 'standard' ? attributionOf(effectiveProvider) : city && !tileFallback ? (
-          <>
-            城市底图 © <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>
-            {' · 数据源 '}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a>
-            {'（ODbL）'}
-          </>
-        ) : (
-          <>
-            全国视图：中国轮廓 Natural Earth（公有领域）· 十段线数据 ©{' '}
-            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a>
-            {'（ODbL）'}
-          </>
-        )}
-      </div>
-      {legend}
       {webgl2 && city && !tileFallback && tilesLoading ? (
         <div className="warroom-map-loading" role="status">
           <Spin size="small" />
@@ -946,7 +927,7 @@ export function MapCard({
         </div>
       ) : null}
       {mapError ? (
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isDark ? 'rgba(8,8,10,.72)' : 'rgba(255,255,255,.86)', padding: 16 }}>
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isDark ? FIXED_COLOR.mapTooltipBg : whiteAlpha(0.86), padding: 16 }}>
           <Alert
             type="warning"
             showIcon
@@ -967,7 +948,7 @@ export function MapCard({
         >
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <Text strong style={{ fontSize: 15 }}>{selected.customerName}</Text>
+              <Text strong style={{ fontSize: 14 }}>{selected.customerName}</Text>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
                 <Tag style={{ marginInlineEnd: 0, color: stageTextColor(stageOf(selected), isDark), borderColor: STAGE_COLORS[stageOf(selected)] }}>
                   {JOURNEY_LABELS[stageOf(selected)]}
@@ -992,7 +973,7 @@ export function MapCard({
             </Text>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
               <StageDots stage={stageOf(selected)} />
-              <Text type="secondary" style={{ fontSize: 11 }}>8 段进度</Text>
+              <Text type="secondary" style={{ fontSize: 12 }}>8 段进度</Text>
             </div>
             <Text style={{ fontSize: 12, color: t.colorText }}>
               下一步：{nextStepOf(selected)}
@@ -1033,6 +1014,9 @@ export function MapCard({
           </div>
         </div>
       ) : null}
+      {legend}
+      </div>
+      {attrib}
     </div>
   );
 
@@ -1086,7 +1070,7 @@ export function MapCard({
             <Button size="small" type="text" icon={<InfoCircleOutlined />} aria-label="地图数据说明" />
           </Popover>
           {citySaving ? (
-            <Text type="secondary" style={{ fontSize: 11 }}>正在保存门店城市…</Text>
+            <Text type="secondary" style={{ fontSize: 12 }}>正在保存门店城市…</Text>
           ) : null}
           {stageFilter ? (
             <Tag closable onClose={() => onStageFilter(null)} style={{ marginInlineEnd: 0 }}>
@@ -1294,7 +1278,7 @@ export function MapCard({
       ) : (
         <>
           {!city ? (
-            <Text type="secondary" style={{ fontSize: 11 }}>
+            <Text type="secondary" style={{ fontSize: 12 }}>
               全国视图：本地全国轮廓覆盖 31 个省级行政区与港澳台地区，并画南海诸岛十段线；
               南海诸岛逐岛要素暂无地图数据。当前是开源占位轮廓，没有审图号，公开商用前替换为标准地图。
             </Text>

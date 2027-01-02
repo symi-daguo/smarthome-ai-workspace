@@ -11,7 +11,7 @@ import { catMeta, categoryList, categoryOptions, loadCategoryDict, refreshCatego
 import { compressImage } from '../lib/compress';
 import { downloadBlob } from '../lib/download';
 import { iconSvgByKey, productIconSvg, ICON_SIZE, PRODUCT_ICON_KEYS } from '../lib/product-icons';
-import { pageContainerStyle } from '../theme/tokens';
+import { pageContainerStyle, PRODUCT_COLOR_CHOICES } from '../theme/tokens';
 import { PAGE_TITLES } from '../data/pageTitles';
 
 const { Text } = Typography;
@@ -89,7 +89,7 @@ interface ImportFormat {
   rules: string[];
 }
 
-const COLOR_CHOICES = ['#4FA8E0', '#5BA86B', '#D9A036', '#8E7CC3', '#D06A5A', '#5AA8A0', '#C37FB0', '#7A8CA8', '#B07A4A', '#4A90A8'];
+const COLOR_CHOICES = PRODUCT_COLOR_CHOICES;
 
 /** 产品列表信封（1.5.9）：只有带 page/pageSize 时服务端才返回这个形状 */
 interface ProductListResponse {
@@ -531,7 +531,7 @@ export function ProductCenter(): ReactNode {
     }
     setCatBusy(true);
     try {
-      const color = typeof values.color === 'string' ? values.color : values.color?.toHexString?.() ?? '#888888';
+      const color = typeof values.color === 'string' ? values.color : values.color?.toHexString?.() ?? 'var(--color-text-muted)';
       const created = await api<CategoryDef>('/api/categories/mine', {
         method: 'POST',
         body: JSON.stringify({ label: values.label.trim(), icon: values.icon, color }),
@@ -665,7 +665,7 @@ export function ProductCenter(): ReactNode {
                       <Text strong ellipsis style={{ maxWidth: 140 }}>{r.name}</Text>
                       {r.tenantId ? <Tag style={{ marginInlineEnd: 0 }}>我的</Tag> : null}
                     </Space>
-                    <div><Text type="secondary" style={{ fontSize: 11 }}>SKU {r.sku || '—'}</Text></div>
+                    <div><Text type="secondary" style={{ fontSize: 12 }}>SKU {r.sku || '—'}</Text></div>
                   </div>
                 </Space>
               ),
@@ -674,7 +674,7 @@ export function ProductCenter(): ReactNode {
             // 长文本列一律 `ellipsis: { showTitle: true }`：悬停能看全，且不会把行撑高、把表格顶出容器
             { title: '品牌/型号', width: 140, ellipsis: { showTitle: true }, render: (_, r) => <Text type="secondary" style={{ fontSize: 12 }}>{[r.brand, r.model].filter(Boolean).join(' · ') || '-'}</Text> },
             { title: '商品条码', dataIndex: 'barcode', width: 132, responsive: ['md'], /* 窄屏隐藏：手机上滑 3 屏才看到操作列 */ ellipsis: { showTitle: true }, render: (v: string) => (v ? <Text copyable={{ text: v, tooltips: false }} style={{ fontSize: 12 }}>{v}</Text> : <Text type="secondary">—</Text>) },
-            { title: 'SN 码规则', dataIndex: 'snRule', width: 110, responsive: ['md'], /* 窄屏隐藏：手机上滑 3 屏才看到操作列 */ ellipsis: { showTitle: true }, render: (v: string) => v ? <Text code style={{ fontSize: 11 }}>{v}****</Text> : <Text type="secondary">—</Text> },
+            { title: 'SN 码规则', dataIndex: 'snRule', width: 110, responsive: ['md'], /* 窄屏隐藏：手机上滑 3 屏才看到操作列 */ ellipsis: { showTitle: true }, render: (v: string) => v ? <Text code style={{ fontSize: 12 }}>{v}****</Text> : <Text type="secondary">—</Text> },
             { title: '规格参数', dataIndex: 'spec', width: 200, responsive: ['md'], /* 窄屏隐藏：手机上滑 3 屏才看到操作列 */ ellipsis: { showTitle: true }, render: (v: string) => <Tooltip title={v}><Text type="secondary" style={{ fontSize: 12 }}>{v || '-'}</Text></Tooltip> },
             { title: '质保', dataIndex: 'warranty', width: 64, responsive: ['md'], /* 窄屏隐藏：手机上滑 3 屏才看到操作列 */ align: 'center', render: (m: number) => (m >= 12 && m % 12 === 0 ? `${m / 12} 年` : `${m} 月`) },
             {
@@ -743,7 +743,7 @@ export function ProductCenter(): ReactNode {
 
       <Modal title={editing ? `编辑「${editing.name}」` : '新增我的产品'} open={editOpen} onCancel={() => setEditOpen(false)} onOk={() => void saveProduct()} okText="保存" confirmLoading={saving} destroyOnHidden width={720}>
         <Form form={form} layout="vertical" style={{ marginTop: 8 }}>
-          <Divider titlePlacement="left" style={{ fontSize: 13, margin: '4px 0 12px' }}>基本信息</Divider>
+          <Divider titlePlacement="left" style={{ fontSize: 12, margin: '4px 0 12px' }}>基本信息</Divider>
           <Row gutter={12}>
             <Col span={15}>
               <Form.Item name="name" label="产品名称" rules={[{ required: true, message: '必填' }, { max: 60 }]}>
@@ -781,7 +781,7 @@ export function ProductCenter(): ReactNode {
             </Col>
           </Row>
 
-          <Divider titlePlacement="left" style={{ fontSize: 13, margin: '4px 0 12px' }}>编码标识</Divider>
+          <Divider titlePlacement="left" style={{ fontSize: 12, margin: '4px 0 12px' }}>编码标识</Divider>
           <Row gutter={12}>
             <Col span={8}>
               <Form.Item name="sku" label="商品编码 SKU" extra="门店内部订货号">
@@ -800,7 +800,7 @@ export function ProductCenter(): ReactNode {
             </Col>
           </Row>
 
-          <Divider titlePlacement="left" style={{ fontSize: 13, margin: '4px 0 12px' }}>价格体系与多级返利</Divider>
+          <Divider titlePlacement="left" style={{ fontSize: 12, margin: '4px 0 12px' }}>价格体系与多级返利</Divider>
           <Row gutter={12}>
             <Col span={8}>
               <Form.Item name="priceRetail" label="官方指导价（元）" extra="零售挂牌价/对外报价">
@@ -847,7 +847,7 @@ export function ProductCenter(): ReactNode {
             />
           </Form.Item>
 
-          <Divider titlePlacement="left" style={{ fontSize: 13, margin: '4px 0 12px' }}>产品图</Divider>
+          <Divider titlePlacement="left" style={{ fontSize: 12, margin: '4px 0 12px' }}>产品图</Divider>
           <Form.Item name="imageUrl">
             <Space orientation="vertical" style={{ width: '100%' }}>
               <Upload accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(f) => void uploadImage(f)}>
@@ -875,7 +875,7 @@ export function ProductCenter(): ReactNode {
         // 内容再长也在弹窗里滚，不让字段表与品类字典被顶到屏幕外看不见
         styles={{ body: { maxHeight: '68vh', overflowY: 'auto' } }}
       >
-        <Divider titlePlacement="left" style={{ fontSize: 13, margin: '4px 0 10px' }}>导出我的产品库</Divider>
+        <Divider titlePlacement="left" style={{ fontSize: 12, margin: '4px 0 10px' }}>导出我的产品库</Divider>
         <Text type="secondary" style={{ fontSize: 12 }}>
           导出后可用 Excel 打开改价、改规格，再导入回来。CSV 带 BOM，Excel 打开中文不乱码。
         </Text>
@@ -884,7 +884,7 @@ export function ProductCenter(): ReactNode {
           <Button icon={<DownloadOutlined />} onClick={() => exportProducts('json')}>导出 JSON（给程序）</Button>
         </Space>
 
-        <Divider titlePlacement="left" style={{ fontSize: 13, margin: '16px 0 10px' }}>导入产品文件</Divider>
+        <Divider titlePlacement="left" style={{ fontSize: 12, margin: '16px 0 10px' }}>导入产品文件</Divider>
         <Text type="secondary" style={{ fontSize: 12 }}>
           从品牌官网拿到的产品清单，按下面的<b>格式</b>整理成 CSV 或 JSON 再导进来。
           你自己的 Agent 可以照着这份格式去官网取数后直接生成文件。
@@ -933,11 +933,11 @@ export function ProductCenter(): ReactNode {
               你的 Agent 照着填就行；也可以关掉这个弹窗，在「导入 / 导出」里点
               「下载格式说明（给 Agent）」直接拿走这份文件。
             </Text>
-            <Divider titlePlacement="left" style={{ fontSize: 13, margin: '14px 0 8px' }}>导入规则</Divider>
+            <Divider titlePlacement="left" style={{ fontSize: 12, margin: '14px 0 8px' }}>导入规则</Divider>
             <ul style={{ fontSize: 12, color: token.colorTextSecondary, paddingLeft: 18, margin: '0 0 4px' }}>
               {fmt.rules.map((r, i) => (<li key={i} style={{ marginBottom: 3 }}>{r}</li>))}
             </ul>
-            <Divider titlePlacement="left" style={{ fontSize: 13, margin: '14px 0 8px' }}>字段清单</Divider>
+            <Divider titlePlacement="left" style={{ fontSize: 12, margin: '14px 0 8px' }}>字段清单</Divider>
             <div style={{ border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8 }}>
               <Table
                 size="small"
@@ -953,7 +953,7 @@ export function ProductCenter(): ReactNode {
                     render: (v: string, r: ImportFormat['fields'][number]) => (
                       <span>
                         <code style={{ fontSize: 12 }}>{v}</code>
-                        {r.required ? <Tag color="red" style={{ marginLeft: 4, fontSize: 10 }}>必填</Tag> : null}
+                        {r.required ? <Tag color="red" style={{ marginLeft: 4, fontSize: 12 }}>必填</Tag> : null}
                       </span>
                     ),
                   },
@@ -974,13 +974,13 @@ export function ProductCenter(): ReactNode {
                 ]}
               />
             </div>
-            <Divider titlePlacement="left" style={{ fontSize: 13, margin: '14px 0 8px' }}>
+            <Divider titlePlacement="left" style={{ fontSize: 12, margin: '14px 0 8px' }}>
               品类字典（<code style={{ fontSize: 12 }}>category</code> 只能填这些值）
             </Divider>
             <Space wrap size={4}>
               {fmt.categories.map((c) => (
                 <Tag key={c.key} style={{ marginInlineEnd: 4 }}>
-                  <code style={{ fontSize: 11 }}>{c.key}</code>
+                  <code style={{ fontSize: 12 }}>{c.key}</code>
                   {' '}
                   {c.label}
                 </Tag>
@@ -994,7 +994,7 @@ export function ProductCenter(): ReactNode {
 
       <Modal title="分类管理" open={catOpen} onCancel={() => setCatOpen(false)} footer={null} destroyOnHidden width={560}>
         <Text type="secondary" style={{ fontSize: 12 }}>预置 {catList.filter((c) => c.tenantId === null).length} 类覆盖市面主流智能家居品类；可按你的业务补充自定义分类（点位图标复用预置图标库）。</Text>
-        <Form form={catForm} layout="vertical" initialValues={{ icon: 'radar', color: '#888888' }} style={{ marginTop: 12 }}>
+        <Form form={catForm} layout="vertical" initialValues={{ icon: 'radar', color: 'var(--color-text-muted)' }} style={{ marginTop: 12 }}>
           <Space.Compact block>
             <Form.Item name="label" label="新增分类名称" rules={[{ required: true, message: '必填' }, { max: 20 }]} style={{ flex: 1, marginRight: 8 }}>
               <Input placeholder="如：适老照护" />
@@ -1011,7 +1011,7 @@ export function ProductCenter(): ReactNode {
                 labelRender={({ value }) => (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     <span dangerouslySetInnerHTML={{ __html: iconSvgByKey(String(value), ICON_SIZE.medium, token.colorTextSecondary) }} />
-                    <Text type="secondary" style={{ fontSize: 11 }}>{String(value)}</Text>
+                    <Text type="secondary" style={{ fontSize: 12 }}>{String(value)}</Text>
                   </span>
                 )}
                 // antd 6：dropdownRender → popupRender

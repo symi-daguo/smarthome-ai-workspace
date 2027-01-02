@@ -5,6 +5,7 @@ import { api, fileUrl } from '../lib/api';
 import { compressImage } from '../lib/compress';
 import { useAuth } from '../store/AuthContext';
 
+import { FIXED_COLOR, blackAlpha } from '../theme/tokens';
 /**
  * 用户头像（0.1.58）
  *
@@ -84,7 +85,7 @@ export function UserAvatar({
           <CameraOutlined
             style={{
               position: 'absolute', right: -2, bottom: -2, fontSize: 12,
-              background: 'rgba(0,0,0,.55)', color: '#fff', padding: 3, borderRadius: '50%',
+              background: blackAlpha(0.55), color: FIXED_COLOR.onDark, padding: 3, borderRadius: '50%',
             }}
           />
         </span>

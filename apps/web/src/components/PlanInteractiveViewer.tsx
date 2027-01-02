@@ -6,6 +6,7 @@ import { floorplanListPageNo, quoteListPageNo, type QuoteSummary } from '../lib/
 import { demoLightingFilter, demoStageIndex, type PlanDemoView } from '../lib/planDemo';
 import type { PlanPage, PlanTheme } from '../data/planThemes';
 
+import { FIXED_COLOR, blackAlpha, warmOverlayAlpha } from '../theme/tokens';
 const { Text } = Typography;
 
 /** PlanSlide 的 plan 入参（镜像其内部类型，避免依赖未导出的声明） */
@@ -142,7 +143,7 @@ export function PlanInteractiveViewer({
     minHeight: 44,
     padding: '0 16px',
     borderRadius: 999,
-    border: `1px solid ${t.dark ? '#ffffff2e' : '#00000018'}`,
+    border: `1px solid ${t.dark ? FIXED_COLOR.onDarkRing : FIXED_COLOR.ringOnLight}`,
     background: t.surface,
     color: t.text,
     fontSize: 13,
@@ -156,10 +157,10 @@ export function PlanInteractiveViewer({
       ref={shellRef}
       className="plan-interactive-viewer"
       style={{
-        background: fullscreen ? '#0b0c0e' : t.bg,
+        background: fullscreen ? FIXED_COLOR.surfaceDark : t.bg,
         borderRadius: fullscreen ? 0 : 14,
         padding: isNarrow ? 10 : 16,
-        boxShadow: fullscreen ? 'none' : '0 2px 16px rgba(0,0,0,.08)',
+        boxShadow: fullscreen ? 'none' : `0 2px 16px ${blackAlpha(0.08)}`,
         display: 'flex',
         flexDirection: 'column',
         gap: 10,
@@ -169,13 +170,13 @@ export function PlanInteractiveViewer({
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         {title ? (
-          <Text strong style={{ flex: 1, minWidth: 120, color: fullscreen ? '#fff' : t.text, fontSize: 14 }} ellipsis={{ tooltip: title }}>
+          <Text strong style={{ flex: 1, minWidth: 120, color: fullscreen ? FIXED_COLOR.onDark : t.text, fontSize: 14 }} ellipsis={{ tooltip: title }}>
             {title}
           </Text>
         ) : <div style={{ flex: 1 }} />}
         <Text
           aria-live="polite"
-          style={{ color: fullscreen ? '#ffffffb0' : t.sub, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
+          style={{ color: fullscreen ? FIXED_COLOR.onDarkStrong : t.sub, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
         >
           {index + 1} / {total}
         </Text>
@@ -238,11 +239,11 @@ export function PlanInteractiveViewer({
           type="button"
           onClick={() => go(index + 1)}
           disabled={index >= total - 1}
-          style={{ ...navBtn(index >= total - 1), background: index >= total - 1 ? t.surface : t.accent, border: 'none', color: '#fff' }}
+          style={{ ...navBtn(index >= total - 1), background: index >= total - 1 ? t.surface : t.accent, border: 'none', color: FIXED_COLOR.onDark }}
         >
           下一页
         </button>
-        <span style={{ width: '100%', textAlign: 'center', fontSize: 12, color: fullscreen ? '#ffffff73' : t.sub }}>
+        <span style={{ width: '100%', textAlign: 'center', fontSize: 12, color: fullscreen ? FIXED_COLOR.onDarkSoft : t.sub }}>
           {demo
             ? (isNarrow ? '左右滑动翻页 · 点区域切换模式' : '← → 翻页 · Home / End 首尾 · F 全屏 · 点区域或下方模式切换')
             : (isNarrow ? '左右滑动翻页 · 点右上角全屏' : '← → 翻页 · Home / End 首尾 · F 全屏')}
@@ -288,7 +289,7 @@ export function PlanDemoStage({
           position: 'relative',
           width: '100%',
           aspectRatio: '16 / 9',
-          background: fullscreen ? '#101214' : t.dark ? '#14161a' : '#eceae6',
+          background: fullscreen ? FIXED_COLOR.surfaceInk : t.dark ? FIXED_COLOR.surfacePanelDark : FIXED_COLOR.surfaceLightWarm,
           borderRadius: fullscreen ? 0 : 12,
           overflow: 'hidden',
         }}
@@ -374,8 +375,8 @@ export function PlanDemoStage({
                 top: 4,
                 padding: '2px 8px',
                 borderRadius: 999,
-                background: 'rgba(15,10,5,.55)',
-                color: '#fff',
+                background: warmOverlayAlpha(0.55),
+                color: FIXED_COLOR.onDark,
                 fontSize: 11,
                 lineHeight: 1.6,
                 whiteSpace: 'nowrap',
@@ -410,7 +411,7 @@ export function PlanDemoStage({
                     fontWeight: 700,
                     border: `1px solid ${on ? 'transparent' : `${t.accent}55`}`,
                     background: on ? t.accent : 'transparent',
-                    color: on ? '#fff' : t.text,
+                    color: on ? FIXED_COLOR.onDark : t.text,
                     transition: reduce ? 'none' : 'background 180ms ease, color 180ms ease',
                   }}
                 >

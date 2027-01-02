@@ -504,8 +504,8 @@ export function ProjectDeliveryPanel({
             const r = row as CoordinationPoint;
             return (
               <div style={{ minWidth: 0 }}>
-                <Text strong style={{ fontSize: 13 }}>{r.name}</Text>
-                <div><Text type="secondary" style={{ fontSize: 11 }}>{r.area || '未填区域'}</Text></div>
+                <Text strong style={{ fontSize: 12 }}>{r.name}</Text>
+                <div><Text type="secondary" style={{ fontSize: 12 }}>{r.area || '未填区域'}</Text></div>
               </div>
             );
           },
@@ -537,8 +537,8 @@ export function ProjectDeliveryPanel({
             const r = row as PurchaseLine;
             return (
               <div style={{ minWidth: 0 }}>
-                <Text strong style={{ fontSize: 13 }}>{r.name}</Text>
-                <div><Text type="secondary" style={{ fontSize: 11 }}>{r.supplier || '未填供应商'}</Text></div>
+                <Text strong style={{ fontSize: 12 }}>{r.name}</Text>
+                <div><Text type="secondary" style={{ fontSize: 12 }}>{r.supplier || '未填供应商'}</Text></div>
               </div>
             );
           },
@@ -570,8 +570,8 @@ export function ProjectDeliveryPanel({
             const r = row as ExecutionTask;
             return (
               <div style={{ minWidth: 0 }}>
-                <Text strong style={{ fontSize: 13 }}>{r.title}</Text>
-                <div><Text type="secondary" style={{ fontSize: 11 }}>{r.owner || '未指定负责人'}</Text></div>
+                <Text strong style={{ fontSize: 12 }}>{r.title}</Text>
+                <div><Text type="secondary" style={{ fontSize: 12 }}>{r.owner || '未指定负责人'}</Text></div>
               </div>
             );
           },
@@ -585,7 +585,7 @@ export function ProjectDeliveryPanel({
     }
     if (activeKey === 'acceptance') {
       return [
-        { title: '验收人', dataIndex: 'inspector', width: 120, render: (v: string) => <Text strong style={{ fontSize: 13 }}>{v}</Text> },
+        { title: '验收人', dataIndex: 'inspector', width: 120, render: (v: string) => <Text strong style={{ fontSize: 12 }}>{v}</Text> },
         { title: '验收时间', dataIndex: 'acceptedAt', width: 130, render: (v: string) => <Text type="secondary" style={{ fontSize: 12 }}>{fmtDate(v)}</Text> },
         { title: '结论', dataIndex: 'result', width: 88, render: (v: string) => statusTag('acceptance', v) },
         { title: '问题项', dataIndex: 'issues', ellipsis: true, render: (v: string) => <Text type="secondary" style={{ fontSize: 12 }}>{v || '—'}</Text> },
@@ -594,7 +594,7 @@ export function ProjectDeliveryPanel({
       ];
     }
     return [
-      { title: '类型', dataIndex: 'type', width: 120, render: (v: string) => <Text strong style={{ fontSize: 13 }}>{v}</Text> },
+      { title: '类型', dataIndex: 'type', width: 120, render: (v: string) => <Text strong style={{ fontSize: 12 }}>{v}</Text> },
       { title: '优先级', dataIndex: 'priority', width: 84, render: (v: string) => <Tag style={{ marginInlineEnd: 0 }}>{PRIORITY_TEXT[v] ?? v}</Tag> },
       { title: '状态', dataIndex: 'status', width: 96, render: (v: string) => statusTag('aftersale', v) },
       {
@@ -666,7 +666,7 @@ export function ProjectDeliveryPanel({
                   : <ClockCircleOutlined style={{ color: token.colorTextTertiary, marginTop: 3 }} />}
                 <div className="gate-row__body">
                   <Space size={6} wrap>
-                    <Text strong={!node.valid} style={{ fontSize: 13 }}>{node.label}</Text>
+                    <Text strong={!node.valid} style={{ fontSize: 12 }}>{node.label}</Text>
                     {next?.key === node.key ? <Tag style={{ marginInlineEnd: 0 }}>下一步</Tag> : null}
                   </Space>
                   <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>{node.reason}</Text>
@@ -761,7 +761,7 @@ export function ProjectDeliveryPanel({
                     <Card key={row.id} size="small" styles={{ body: { padding: 12 } }}>
                       <Space orientation="vertical" size={4} style={{ width: '100%' }}>
                         <Space align="start" style={{ width: '100%', justifyContent: 'space-between' }}>
-                          <Text strong style={{ fontSize: 13 }}>{view.title}</Text>
+                          <Text strong style={{ fontSize: 12 }}>{view.title}</Text>
                           {statusTag(activeKey, recordStatus(activeKey, row))}
                         </Space>
                         {view.lines.map((line, i) => (

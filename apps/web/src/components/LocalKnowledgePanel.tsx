@@ -191,7 +191,7 @@ export function LocalKnowledgePanel(): ReactNode {
 
       {hits !== null ? (
         <div style={{ marginBottom: 16, padding: 12, background: token.colorFillQuaternary, borderRadius: 10 }}>
-          <Text strong style={{ fontSize: 13 }}>
+          <Text strong style={{ fontSize: 12 }}>
             预览「{q}」：{hits.length ? `命中 ${hits.length} 段` : '没有命中任何资料'}
           </Text>
           {hits.length === 0 ? (

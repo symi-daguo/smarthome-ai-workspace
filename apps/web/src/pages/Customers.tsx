@@ -523,7 +523,7 @@ export function Customers(): ReactNode {
             </Button>
             {row.intentLevel ? <Tag color={row.intentLevel === 'high' ? 'red' : row.intentLevel === 'medium' ? 'gold' : 'default'}>{INTENT_TEXT[row.intentLevel] ?? row.intentLevel}</Tag> : null}
           </Space>
-          {row.source ? <div><Text type="secondary" style={{ fontSize: 11 }}>来源：{row.source}</Text></div> : null}
+          {row.source ? <div><Text type="secondary" style={{ fontSize: 12 }}>来源：{row.source}</Text></div> : null}
         </div>
       ),
     },
@@ -533,9 +533,9 @@ export function Customers(): ReactNode {
       width: 170,
       responsive: ['md' as const],
       render: (_: unknown, row: CustomerItem) => (
-        <div style={{ fontSize: 13 }}>
+        <div style={{ fontSize: 12 }}>
           <div>{row.phone || '—'}</div>
-          {row.wechat ? <Text type="secondary" style={{ fontSize: 11 }}>微信：{row.wechat}</Text> : null}
+          {row.wechat ? <Text type="secondary" style={{ fontSize: 12 }}>微信：{row.wechat}</Text> : null}
         </div>
       ),
     },
@@ -545,9 +545,9 @@ export function Customers(): ReactNode {
       width: 200,
       responsive: ['md' as const],
       render: (_: unknown, row: CustomerItem) => (
-        <div style={{ fontSize: 13 }}>
+        <div style={{ fontSize: 12 }}>
           <div>{row.community || row.city || '—'}</div>
-          <Text type="secondary" style={{ fontSize: 11 }}>
+          <Text type="secondary" style={{ fontSize: 12 }}>
             {[row.area ? `${row.area}㎡` : '', row.houseType].filter(Boolean).join(' · ') || '未记录户型'}
           </Text>
         </div>
@@ -740,7 +740,7 @@ export function Customers(): ReactNode {
                     ) : row.houses.map((h) => (
                       <div key={h.id} style={{ fontSize: 12, marginTop: 4 }}>
                         {h.name || h.community || '未命名房屋'}
-                        <Text type="secondary" style={{ fontSize: 11 }}>
+                        <Text type="secondary" style={{ fontSize: 12 }}>
                           {[h.area ? ` · ${h.area}㎡` : '', h.houseType ? ` · ${h.houseType}` : ''].join('')}
                         </Text>
                       </div>
@@ -755,7 +755,7 @@ export function Customers(): ReactNode {
                         <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => navigate(`/projects/${p.id}`)}>
                           {p.name || '未命名项目'}
                         </Button>
-                        <Text type="secondary" style={{ fontSize: 11 }}>
+                        <Text type="secondary" style={{ fontSize: 12 }}>
                           {p.nextAction ? `下一步：${p.nextAction}` : '未记录下一步'}
                           {p.nextDate ? ` · ${String(p.nextDate).slice(0, 10)}` : ''}
                         </Text>
@@ -828,7 +828,7 @@ export function Customers(): ReactNode {
 
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <Text strong style={{ fontSize: 13 }}>房屋（{detailHouses.length}）</Text>
+                <Text strong style={{ fontSize: 12 }}>房屋（{detailHouses.length}）</Text>
                 {canWrite ? (
                   <Button size="small" icon={<PlusOutlined />} onClick={() => openHouseEditor(detail.id)}>加房屋</Button>
                 ) : null}
@@ -841,11 +841,11 @@ export function Customers(): ReactNode {
                   {detailHouses.map((h) => (
                     <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                       <div style={{ minWidth: 0 }}>
-                        <Text style={{ fontSize: 13 }}>{h.community || h.name || '未命名房屋'}</Text>
+                        <Text style={{ fontSize: 12 }}>{h.community || h.name || '未命名房屋'}</Text>
                         <Text type="secondary" style={{ fontSize: 12 }}>
                           {[h.address, h.area ? `${h.area}㎡` : '', h.houseType].filter(Boolean).join(' · ') || '未记录楼栋 / 面积 / 户型'}
                         </Text>
-                        {h.remark ? <div><Text type="secondary" style={{ fontSize: 11 }}>备注：{h.remark}</Text></div> : null}
+                        {h.remark ? <div><Text type="secondary" style={{ fontSize: 12 }}>备注：{h.remark}</Text></div> : null}
                       </div>
                       {canWrite ? (
                         <Button size="small" type="link" style={{ paddingInline: 0 }} onClick={() => openHouseEditor(detail.id, h)}>
@@ -860,7 +860,7 @@ export function Customers(): ReactNode {
 
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <Text strong style={{ fontSize: 13 }}>项目（{detailProjects.length}）</Text>
+                <Text strong style={{ fontSize: 12 }}>项目（{detailProjects.length}）</Text>
                 {canWrite ? (
                   <Button size="small" icon={<PlusOutlined />} onClick={() => openProjectEditor(detail.id, detail.name, detailHouses)}>
                     建项目
@@ -875,9 +875,9 @@ export function Customers(): ReactNode {
                   {detailProjects.map((p) => (
                     <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                       <div style={{ minWidth: 0 }}>
-                        <Text style={{ fontSize: 13 }}>{p.name || '未命名项目'}</Text>
+                        <Text style={{ fontSize: 12 }}>{p.name || '未命名项目'}</Text>
                         <div>
-                          <Text type="secondary" style={{ fontSize: 11 }}>
+                          <Text type="secondary" style={{ fontSize: 12 }}>
                             报价 {p.quoteCount} · 方案 {p.planCount} · 更新 {fmtDate(p.updatedAt)}
                           </Text>
                         </div>

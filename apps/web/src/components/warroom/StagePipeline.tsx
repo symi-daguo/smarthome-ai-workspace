@@ -73,7 +73,7 @@ export function StagePipeline({ counts, active, onSelect, unlocated, cityName, l
             >
               <span className="warroom-pipeline-index" style={{ color: stageTextColor(stage, isDark) }}>{index + 1}</span>
               <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                <Text strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{JOURNEY_LABELS[stage]}</Text>
+                <Text strong style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{JOURNEY_LABELS[stage]}</Text>
                 {loading ? (
                   <span className="warroom-pipeline-skeleton" aria-hidden />
                 ) : (

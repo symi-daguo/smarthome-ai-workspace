@@ -11,6 +11,7 @@ import {
 } from '../lib/planDemo';
 import { PlanDemoStage } from './PlanInteractiveViewer';
 
+import { FIXED_COLOR, warmOverlayAlpha } from '../theme/tokens';
 const { Text } = Typography;
 
 /** 编辑器里的模式（带本地 key，便于 React 列表稳定） */
@@ -333,7 +334,7 @@ export function PlanDemoEditor({
                 background: selected === z.key ? `${token.colorPrimary}22` : `${token.colorPrimary}0d`,
               }}
             >
-              <span style={{ position: 'absolute', left: 4, top: 4, padding: '1px 6px', borderRadius: 999, background: 'rgba(15,10,5,.55)', color: '#fff', fontSize: 11 }}>
+              <span style={{ position: 'absolute', left: 4, top: 4, padding: '1px 6px', borderRadius: 999, background: warmOverlayAlpha(0.55), color: FIXED_COLOR.onDark, fontSize: 11 }}>
                 {z.name}
               </span>
             </button>

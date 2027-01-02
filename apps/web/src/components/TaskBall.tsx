@@ -9,6 +9,7 @@ import { AgentOrbIcon } from './AgentOrbIcon';
 import { api } from '../lib/api';
 import { formatTime } from '../lib/format';
 
+import { FIXED_COLOR, whiteAlpha } from '../theme/tokens';
 const { Text } = Typography;
 
 const BALL_SIZE = 52;
@@ -399,7 +400,7 @@ export function TaskBall(): ReactNode {
               <Text style={{ flex: 1, fontSize: 12 }} ellipsis={{ tooltip: t.title }}>
                 {t.title}
               </Text>
-              <Text type="secondary" style={{ fontSize: 11, flex: 'none', color: t.status === 'unknown' ? token.colorWarning : undefined }}>
+              <Text type="secondary" style={{ fontSize: 12, flex: 'none', color: t.status === 'unknown' ? token.colorWarning : undefined }}>
                 {t.status === 'running' ? '生成中' : STATE_HINT[t.status] || formatTime(t.at, 'slash-md-hm')}
               </Text>
             </div>
@@ -440,17 +441,17 @@ export function TaskBall(): ReactNode {
               height: BALL_SIZE,
               borderRadius: '50%',
               // 渐变 + 细高光边：纯色圆球在深色背景上像一块贴纸，加一点立体感才像浮在页面上
-              background: 'linear-gradient(145deg, #303038 0%, #141417 56%, #070708 100%)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              color: '#ffffff',
+              background: `linear-gradient(145deg, ${FIXED_COLOR.surfaceSlate} 0%, ${FIXED_COLOR.surfacePanelAlt} 56%, ${FIXED_COLOR.surfaceDeep} 100%)`,
+              border: `1px solid ${whiteAlpha(0.12)}`,
+              color: FIXED_COLOR.onDark,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               cursor: 'grab',
               // 面板展开时外圈加一圈亮环：告诉用户「它现在是打开的」
               boxShadow: open
-                ? `0 0 0 2px rgba(255, 255, 255, 0.18), ${token.boxShadowSecondary}`
-                : `0 0 0 1px rgba(255, 255, 255, 0.08), ${token.boxShadowSecondary}`,
+                ? `0 0 0 2px ${whiteAlpha(0.18)}, ${token.boxShadowSecondary}`
+                : `0 0 0 1px ${whiteAlpha(0.08)}, ${token.boxShadowSecondary}`,
               userSelect: 'none',
             }}
           >

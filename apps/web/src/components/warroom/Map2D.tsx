@@ -559,7 +559,7 @@ export function Map2D({
               <path
                 d={tenDash}
                 fill="none"
-                stroke={theme === 'dark' ? '#8A93C9' : '#3F4AB5'}
+                stroke={colors.brandSoft}
                 strokeWidth={1.5}
                 strokeOpacity={0.75}
                 vectorEffect="non-scaling-stroke"
@@ -571,9 +571,9 @@ export function Map2D({
           {city && coveragePath ? (
             <path
               d={coveragePath}
-              fill={theme === 'dark' ? '#A9B4FF' : '#3F4AB5'}
+              fill={colors.brand}
               fillOpacity={0.03}
-              stroke={theme === 'dark' ? '#A9B4FF' : '#3F4AB5'}
+              stroke={colors.brand}
               strokeOpacity={0.6}
               strokeWidth={1.6}
               strokeDasharray="6 4"
@@ -586,9 +586,9 @@ export function Map2D({
             <g>
               <path
                 d={boundaryPath}
-                fill={theme === 'dark' ? '#A9B4FF' : '#3F4AB5'}
+                fill={colors.brand}
                 fillOpacity={0.05}
-                stroke={theme === 'dark' ? '#A9B4FF' : '#3F4AB5'}
+                stroke={colors.brand}
                 strokeWidth={2}
                 strokeOpacity={0.9}
                 fillRule="evenodd"
@@ -600,9 +600,9 @@ export function Map2D({
           {city && focusPath ? (
             <path
               d={focusPath}
-              fill={theme === 'dark' ? '#A9B4FF' : '#3F4AB5'}
+              fill={colors.brand}
               fillOpacity={0.2}
-              stroke={theme === 'dark' ? '#A9B4FF' : '#3F4AB5'}
+              stroke={colors.brand}
               strokeWidth={1.8}
               fillRule="evenodd"
             />
@@ -618,7 +618,7 @@ export function Map2D({
                 fill={colors.pulse}
                 className={reducedMotion ? undefined : 'warroom-store-2d-pulse'}
               />
-              <circle cx={storeScreen[0]} cy={storeScreen[1]} r={6} fill="#3F4AB5" stroke="#FFFFFF" strokeWidth={2} />
+              <circle cx={storeScreen[0]} cy={storeScreen[1]} r={6} fill={colors.store} stroke={colors.onStore} strokeWidth={2} />
               <title>{`门店位置：${city.name}`}</title>
             </g>
           ) : null}
@@ -695,7 +695,7 @@ export function Map2D({
                 */}
                 <circle cx={x} cy={y} r={selected ? 16 : 13} fill="transparent" />
                 {selected ? (
-                  <circle cx={x} cy={y} r={14} fill="none" stroke={theme === 'dark' ? '#FFFFFF' : '#121214'} strokeWidth={2} strokeOpacity={0.75} />
+                  <circle cx={x} cy={y} r={14} fill="none" stroke={colors.selectedRing} strokeWidth={2} strokeOpacity={0.75} />
                 ) : null}
                 {edge ? (
                   // 折叠标记：空心虚线环 + 实心内点，明确「这个客户在视野外」
@@ -704,7 +704,7 @@ export function Map2D({
                     <circle cx={x} cy={y} r={2.5} fill={STAGE_COLORS[stage]} />
                   </>
                 ) : (
-                  <circle cx={x} cy={y} r={radius} fill={STAGE_COLORS[stage]} stroke={theme === 'dark' ? '#0B0C10' : '#FFFFFF'} strokeWidth={2} />
+                  <circle cx={x} cy={y} r={radius} fill={STAGE_COLORS[stage]} stroke={colors.markerStroke} strokeWidth={2} />
                 )}
                 {showLabel ? (
                   <text

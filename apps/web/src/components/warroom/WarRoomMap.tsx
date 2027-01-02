@@ -901,7 +901,7 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
       id: 'warroom-city-boundary-fill',
       type: 'fill',
       source: CITY_BOUNDARY_SOURCE,
-      paint: { 'fill-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5', 'fill-opacity': theme === 'dark' ? 0.12 : 0.08 },
+      paint: { 'fill-color': c.brand, 'fill-opacity': theme === 'dark' ? 0.12 : 0.08 },
     });
     map.addLayer({
       id: 'warroom-city-boundary-line',
@@ -909,7 +909,7 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
       source: CITY_BOUNDARY_SOURCE,
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5',
+        'line-color': c.brand,
         'line-width': ['interpolate', ['linear'], ['zoom'], 6, 2, 11, 3, 14, 3.6],
         'line-opacity': 1,
       },
@@ -929,7 +929,7 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
       'source-layer': 'landuse',
       filter: ['==', ['get', 'class'], 'residential'],
       minzoom: 9,
-      paint: { 'fill-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5', 'fill-opacity': theme === 'dark' ? 0.1 : 0.07 },
+      paint: { 'fill-color': c.brand, 'fill-opacity': theme === 'dark' ? 0.1 : 0.07 },
     });
     map.addLayer({
       id: RESIDENTIAL_LINE_LAYER,
@@ -939,7 +939,7 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
       filter: ['==', ['get', 'class'], 'residential'],
       minzoom: 11,
       paint: {
-        'line-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5',
+        'line-color': c.brand,
         'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.5, 15, 1.3],
         'line-opacity': 0.5,
       },
@@ -973,13 +973,13 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
       id: 'warroom-area-focus-fill',
       type: 'fill',
       source: AREA_FOCUS_SOURCE,
-      paint: { 'fill-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5', 'fill-opacity': 0.2 },
+      paint: { 'fill-color': c.brand, 'fill-opacity': 0.2 },
     });
     map.addLayer({
       id: 'warroom-area-focus-line',
       type: 'line',
       source: AREA_FOCUS_SOURCE,
-      paint: { 'line-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5', 'line-width': 2.2, 'line-opacity': 0.95 },
+      paint: { 'line-color': c.brand, 'line-width': 2.2, 'line-opacity': 0.95 },
     });
   }
 
@@ -1008,7 +1008,7 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
       type: 'line',
       source: 'warroom-ten-dash',
       paint: {
-        'line-color': theme === 'dark' ? '#8A93C9' : '#3F4AB5',
+        'line-color': c.brandSoft,
         'line-width': 1.6,
         'line-opacity': 0.72,
       },
@@ -1072,7 +1072,7 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
       type: 'line',
       source: TRAIL_SOURCE,
       paint: {
-        'line-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5',
+        'line-color': c.brand,
         'line-width': 1.4,
         'line-opacity': 0.45,
         'line-dasharray': [2, 2],
@@ -1088,7 +1088,7 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
       source: COMET_SOURCE,
       paint: {
         'circle-radius': 3.5,
-        'circle-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5',
+        'circle-color': c.brand,
         'circle-blur': 0.2,
       },
     });
@@ -1104,7 +1104,7 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
       id: 'warroom-coverage-fill',
       type: 'fill',
       source: COVERAGE_SOURCE,
-      paint: { 'fill-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5', 'fill-opacity': theme === 'dark' ? 0.045 : 0.03 },
+      paint: { 'fill-color': c.brand, 'fill-opacity': theme === 'dark' ? 0.045 : 0.03 },
     });
     map.addLayer({
       id: 'warroom-coverage-line',
@@ -1112,7 +1112,7 @@ function installOverlays(map: MapLibreMap, theme: MapTheme, provider: MapProvide
       source: COVERAGE_SOURCE,
       layout: { 'line-join': 'round' },
       paint: {
-        'line-color': theme === 'dark' ? '#A9B4FF' : '#3F4AB5',
+        'line-color': c.brand,
         'line-width': 1.6,
         'line-opacity': 0.6,
         'line-dasharray': [3, 2],

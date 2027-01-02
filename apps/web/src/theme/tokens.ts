@@ -29,6 +29,7 @@ export const SURFACE = {
     elevated: '#FFFFFF',
     fill: 'rgba(18, 18, 20, 0.04)',
     fillStrong: 'rgba(18, 18, 20, 0.07)',
+    tableHeader: '#FAFAFA',
   },
   dark: {
     layout: '#08080A',
@@ -36,6 +37,7 @@ export const SURFACE = {
     elevated: '#1B1B1E',
     fill: 'rgba(255, 255, 255, 0.06)',
     fillStrong: 'rgba(255, 255, 255, 0.10)',
+    tableHeader: '#1A1A1D',
   },
 } as const;
 
@@ -109,7 +111,8 @@ export const RADIUS = { card: 12, button: 8, input: 8 } as const;
 export const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 
 /** 字号阶梯 */
-export const TYPE = { pageTitle: 24, sectionTitle: 15, body: 14, caption: 12 } as const;
+/** 正文四档字号阶梯：12 辅助 / 14 正文 / 16 标题 / 24 页标题与大数字（图标尺寸另算） */
+export const TYPE = { pageTitle: 24, sectionTitle: 16, body: 14, caption: 12 } as const;
 
 /**
  * 全站内容区统一流式布局：卡片随视口等比拉宽（768 收缩 → 4K 2560+ 铺满），
@@ -137,4 +140,65 @@ export const fillHeightContainerStyle = {
   minHeight: 'calc(100dvh - var(--app-header-height) - 2 * var(--app-page-gutter))',
   display: 'flex',
   flexDirection: 'column',
+} as const;
+
+/**
+ * 固定语义色（不随明暗主题反转）：只用于「固定深色媒体面 / 叠加在彩色图或深色面」的场景。
+ * 普通页面文字与表面不要用这里 —— 一律用上面的 INK / SURFACE 或 CSS 的 --color-* token。
+ */
+export const FIXED_COLOR = {
+  onDark: '#FFFFFF',
+  onDarkStrong: '#FFFFFFB0',
+  onDarkBright: '#FFFFFFCC',
+  onDarkDense: '#FFFFFFD9',
+  onDarkMedium: '#FFFFFFA6',
+  onDarkSoft: '#FFFFFF73',
+  onDarkFaint: '#FFFFFF59',
+  onDarkRing: '#FFFFFF2E',
+  mediaBlack: '#000000',
+  surfaceDark: '#0B0C0E',
+  surfaceInk: '#101214',
+  surfacePanelDark: '#14161A',
+  surfacePanelAlt: '#141417',
+  surfaceDeep: '#070708',
+  surfaceSlate: '#303038',
+  surfaceMapDark: '#262A33',
+  surfaceLightWarm: '#ECEAE6',
+  ringOnLight: '#00000018',
+  docRule: '#1B1B1B',
+  overlayWarmDeep: 'rgba(16, 12, 8, 0.55)',
+  modalScrimWarm: 'rgba(28, 27, 46, 0.82)',
+  mapTooltipBg: 'rgba(8, 8, 10, 0.72)',
+  overlayNight62: 'rgba(8, 8, 10, 0.62)',
+  brandOverlay85: 'rgba(79, 70, 229, 0.85)',
+  brandTintSoft: 'rgba(91, 91, 240, 0.08)',
+} as const;
+
+/** 叠加层透明度色（白字压暗底用 whiteAlpha，黑底遮罩用 blackAlpha / warmOverlayAlpha） */
+export function whiteAlpha(alpha: number): string {
+  return `rgba(255, 255, 255, ${alpha})`;
+}
+export function blackAlpha(alpha: number): string {
+  return `rgba(0, 0, 0, ${alpha})`;
+}
+export function warmOverlayAlpha(alpha: number): string {
+  return `rgba(15, 10, 5, ${alpha})`;
+}
+
+/** 产品自定义色板预设（品类/产品标签色候选） */
+export const PRODUCT_COLOR_CHOICES = [
+  '#4FA8E0', '#5BA86B', '#D9A036', '#8E7CC3', '#D06A5A', '#5AA8A0', '#C37FB0', '#7A8CA8', '#B07A4A', '#4A90A8',
+];
+
+/** 趋势图三条线的语义色（明暗两套，对卡片底色对比度 ≥ 4.5:1） */
+export const TREND_SERIES_COLORS = {
+  light: { leads: BRAND_PRIMARY, quotes: '#B45309', deals: '#15803D' },
+  dark: { leads: BRAND_PRIMARY_DARK, quotes: '#FCD34D', deals: '#86EFAC' },
+} as const;
+
+/** WiFi 信号档位色（好 / 一般 / 弱） */
+export const WIFI_TIER_COLORS = {
+  good: '#52C41A',
+  fair: '#FAAD14',
+  weak: '#CF1322',
 } as const;

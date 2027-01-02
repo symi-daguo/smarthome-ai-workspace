@@ -454,8 +454,8 @@ export function ProjectWorkspace(): ReactNode {
       dataIndex: 'quoteNo',
       render: (_: unknown, row) => (
         <div>
-          <Text style={{ fontSize: 13 }}>{row.quoteNo}</Text>
-          <div><Text type="secondary" style={{ fontSize: 11 }}>{row.title || '未命名报价'}</Text></div>
+          <Text style={{ fontSize: 12 }}>{row.quoteNo}</Text>
+          <div><Text type="secondary" style={{ fontSize: 12 }}>{row.title || '未命名报价'}</Text></div>
         </div>
       ),
     },
@@ -593,8 +593,8 @@ export function ProjectWorkspace(): ReactNode {
                 <Card styles={{ body: { padding: 16 } }}>
                   <Row gutter={[16, 16]} align="middle">
                     <Col xs={24} md={10}>
-                      <Text strong style={{ fontSize: 13 }}>交付阶段</Text>
-                      <Title level={3} style={{ margin: '4px 0 0', fontSize: 22 }}>{project.stageLabel}</Title>
+                      <Text strong style={{ fontSize: 12 }}>交付阶段</Text>
+                      <Title level={3} style={{ margin: '4px 0 0', fontSize: 24 }}>{project.stageLabel}</Title>
                       <Text type="secondary" style={{ fontSize: 12 }}>
                         11 个节点已通过 {gates?.completed ?? 0}/{gates?.total ?? 11}
                       </Text>
@@ -680,7 +680,7 @@ export function ProjectWorkspace(): ReactNode {
                           >
                             {p.title || '未命名方案'}
                           </Button>
-                          <Text type="secondary" style={{ fontSize: 11 }}> {p.pageCount} 页 · {p.pointCount} 点位</Text>
+                          <Text type="secondary" style={{ fontSize: 12 }}> {p.pageCount} 页 · {p.pointCount} 点位</Text>
                         </div>
                       ))}
                     </Col>
@@ -693,18 +693,18 @@ export function ProjectWorkspace(): ReactNode {
                           <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => navigate(`/quote?id=${q.id}`)}>
                             {q.quoteNo}
                           </Button>
-                          <Text type="secondary" className="app-num" style={{ fontSize: 11 }}> ¥{formatYuan(q.grandTotalCents)}</Text>
+                          <Text type="secondary" className="app-num" style={{ fontSize: 12 }}> ¥{formatYuan(q.grandTotalCents)}</Text>
                         </div>
                       ))}
                     </Col>
                     <Col xs={24} lg={8}>
-                      <Text strong style={{ fontSize: 13 }}>点位图纸（{project.counts.layouts}）</Text>
+                      <Text strong style={{ fontSize: 12 }}>点位图纸（{project.counts.layouts}）</Text>
                       {project.layouts.length === 0 ? (
                         <Text type="secondary" style={{ display: 'block', fontSize: 12, marginTop: 6 }}>还没有点位图纸</Text>
                       ) : project.layouts.map((l) => (
                         <div key={l.id} style={{ marginTop: 6 }}>
-                          <Text style={{ fontSize: 13 }}>{l.title || '未命名图纸'}</Text>
-                          <Text type="secondary" style={{ fontSize: 11 }}> {l.pointCount} 点位</Text>
+                          <Text style={{ fontSize: 12 }}>{l.title || '未命名图纸'}</Text>
+                          <Text type="secondary" style={{ fontSize: 12 }}> {l.pointCount} 点位</Text>
                         </div>
                       ))}
                     </Col>
@@ -753,7 +753,7 @@ export function ProjectWorkspace(): ReactNode {
                       const opt = NEED_OPTIONS.find((o) => o.value === entry?.need);
                       return (
                         <div key={sys.value} style={{ display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
-                          <Text style={{ fontSize: 13, minWidth: 88 }}>{sys.label}</Text>
+                          <Text style={{ fontSize: 12, minWidth: 88 }}>{sys.label}</Text>
                           <Tag color={opt?.color}>{opt?.label ?? '没聊'}</Tag>
                           {entry?.area ? <Text style={{ fontSize: 12 }}>{entry.area}</Text> : null}
                           {entry?.detail ? <Text type="secondary" style={{ fontSize: 12 }}>· {entry.detail}</Text> : null}
@@ -825,7 +825,7 @@ export function ProjectWorkspace(): ReactNode {
                           <Text type="secondary" style={{ fontSize: 12 }}>
                             {quotes.current.title || '未命名报价'} · 修订 {quotes.current.revision} 次 · {quotes.current.deviceCount} 件设备
                           </Text>
-                          <Text strong className="app-num" style={{ fontSize: 22 }}>¥{formatYuan(quotes.current.grandTotalCents)}</Text>
+                          <Text strong className="app-num" style={{ fontSize: 24 }}>¥{formatYuan(quotes.current.grandTotalCents)}</Text>
                           <Text type="secondary" style={{ fontSize: 12 }}>
                             客户可见冻结版：{quotes.current.frozenRevision ? `第 ${quotes.current.frozenRevision} 版 · ¥${formatYuan(quotes.current.frozenGrandTotalCents ?? 0)}` : '尚未定稿'}
                           </Text>

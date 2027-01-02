@@ -25,7 +25,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { useBranding } from '../lib/branding';
 import { BRAND_MARK_SRC } from '../components/BrandMark';
 import { LegalDocModal } from '../components/LegalDocModal';
-import { INK_SOLID } from '../theme/tokens';
+import { INK_SOLID, FIXED_COLOR, whiteAlpha } from '../theme/tokens';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -192,7 +192,7 @@ export function Login(): ReactNode {
             // 品牌区固定为墨黑底：明暗两套主题下都是同一块安静的深色面，
             // 与右侧白底/黑底表单形成层级，不使用品牌色大面积铺底。
             background: INK_SOLID,
-            color: '#FFFFFF',
+            color: FIXED_COLOR.onDark,
             padding: '56px 52px',
             display: 'flex',
             flexDirection: 'column',
@@ -203,7 +203,7 @@ export function Login(): ReactNode {
             {branding.logoUrl ? (
               <>
                 <BrandIcon logoUrl={branding.logoUrl} size={40} />
-                <Text style={{ color: '#fff', fontSize: 18, fontWeight: 600 }}>{branding.name}</Text>
+                <Text style={{ color: FIXED_COLOR.onDark, fontSize: 16, fontWeight: 600 }}>{branding.name}</Text>
               </>
             ) : (
               /* 默认品牌：用完整版标识（mark + wordmark），产品名作副行 —— 仍是原来这一个品牌位，不新增布局 */
@@ -213,13 +213,13 @@ export function Login(): ReactNode {
                   alt="SMART HOME"
                   style={{ height: 36, width: 'auto', display: 'block' }}
                 />
-                <Text style={{ color: 'rgba(255,255,255,0.86)', fontSize: 13 }}>{branding.name}</Text>
+                <Text style={{ color: whiteAlpha(0.86), fontSize: 12 }}>{branding.name}</Text>
               </div>
             )}
           </Space>
 
           <div>
-            <Title style={{ color: '#fff', fontSize: 36, lineHeight: 1.35, marginBottom: 28, fontWeight: 600, letterSpacing: '-0.01em' }}>
+            <Title style={{ color: FIXED_COLOR.onDark, fontSize: 24, lineHeight: 1.35, marginBottom: 28, fontWeight: 600, letterSpacing: '-0.01em' }}>
               让每一个智能家居方案
               <br />
               都有 AI 加持
@@ -227,15 +227,15 @@ export function Login(): ReactNode {
             <Space orientation="vertical" size={16}>
               {VALUE_POINTS.map((point) => (
                 <Space key={point} size={12} align="start">
-                  <CheckCircleFilled style={{ color: 'rgba(255,255,255,0.62)', fontSize: 16, marginTop: 4 }} />
-                  <Text style={{ color: 'rgba(255,255,255,0.82)', fontSize: 15, lineHeight: 1.6 }}>{point}</Text>
+                  <CheckCircleFilled style={{ color: whiteAlpha(0.62), fontSize: 16, marginTop: 4 }} />
+                  <Text style={{ color: whiteAlpha(0.82), fontSize: 14, lineHeight: 1.6 }}>{point}</Text>
                 </Space>
               ))}
             </Space>
           </div>
 
           {/* 页脚落在品牌实色底上：0.55 不透明度实测只有 3:1，提到 0.82 才过 4.5:1 */}
-          <Text style={{ color: 'rgba(255,255,255,0.82)', fontSize: 12 }}>
+          <Text style={{ color: whiteAlpha(0.82), fontSize: 12 }}>
             开源自部署 · 模型自选 · © 2026 {branding.name}
           </Text>
         </section>
@@ -247,7 +247,7 @@ export function Login(): ReactNode {
             <div style={{ textAlign: 'center', marginBottom: 20 }}>
               <Space size={10} align="center">
                 <BrandIcon logoUrl={branding.logoUrl} size={40} />
-                <Text strong style={{ fontSize: 18 }}>{branding.name}</Text>
+                <Text strong style={{ fontSize: 16 }}>{branding.name}</Text>
               </Space>
             </div>
           ) : null}

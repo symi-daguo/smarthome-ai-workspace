@@ -501,13 +501,13 @@ export function TeamPage(): ReactNode {
                   <Text type="secondary" style={{ fontSize: 12 }}>{t.description || '（未填写说明）'}</Text>
                   <Space size={4} wrap>
                     {t.permissions.slice(0, 3).map((p) => (
-                      <Tag key={p} style={{ marginInlineEnd: 0, fontSize: 11 }}>
+                      <Tag key={p} style={{ marginInlineEnd: 0, fontSize: 12 }}>
                         {PERMISSION_CATALOG.find((c) => c.action === p)?.label ?? p}
                       </Tag>
                     ))}
                     {t.permissions.length > 3 && (
                       <Tooltip title={t.permissions.join('、')}>
-                        <Tag style={{ marginInlineEnd: 0, fontSize: 11 }}>+{t.permissions.length - 3}</Tag>
+                        <Tag style={{ marginInlineEnd: 0, fontSize: 12 }}>+{t.permissions.length - 3}</Tag>
                       </Tooltip>
                     )}
                   </Space>

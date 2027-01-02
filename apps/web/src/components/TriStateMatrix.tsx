@@ -56,9 +56,9 @@ export function SystemMatrix({ value, onChange, disabled }: SystemMatrixProps): 
         return (
           <div key={sys.value} className="tri-row">
             <div style={{ minWidth: 0 }}>
-              <Text strong style={{ fontSize: 13 }}>{sys.label}</Text>
+              <Text strong style={{ fontSize: 12 }}>{sys.label}</Text>
               {summary && !open ? (
-                <Text type="secondary" style={{ fontSize: 11, display: 'block' }} ellipsis>
+                <Text type="secondary" style={{ fontSize: 12, display: 'block' }} ellipsis>
                   {summary}
                 </Text>
               ) : null}

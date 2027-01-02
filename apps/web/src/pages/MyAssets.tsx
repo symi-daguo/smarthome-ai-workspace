@@ -305,7 +305,7 @@ export function MyAssets(): ReactNode {
       >
         {grouped.map(([date, items]) => (
           <div key={date} style={{ marginBottom: 24 }}>
-            <Text strong style={{ display: 'block', fontSize: 13, color: token.colorTextSecondary, marginBottom: 10 }}>
+            <Text strong style={{ display: 'block', fontSize: 12, color: token.colorTextSecondary, marginBottom: 10 }}>
               {date}
             </Text>
             <div
@@ -334,7 +334,7 @@ export function MyAssets(): ReactNode {
                       alignItems: 'center',
                       justifyContent: 'center',
                       gap: 4,
-                      fontSize: 26,
+                      fontSize: 24,
                       color: unavailable.has(a.id) ? token.colorTextQuaternary : token.colorPrimary,
                       overflow: 'hidden',
                     }}
@@ -342,7 +342,7 @@ export function MyAssets(): ReactNode {
                     {unavailable.has(a.id) ? (
                       <>
                         <PictureOutlined style={{ fontSize: 22 }} />
-                        <Text type="secondary" style={{ fontSize: 11 }}>原文件暂不可用</Text>
+                        <Text type="secondary" style={{ fontSize: 12 }}>原文件暂不可用</Text>
                       </>
                     ) : a.url && a.kind === 'image' ? (
                       <img src={a.url} alt={a.title} onError={() => markUnavailable(a.id)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -353,14 +353,14 @@ export function MyAssets(): ReactNode {
                     )}
                   </div>
                   <div style={{ padding: '8px 10px' }}>
-                    <Text style={{ fontSize: 13, display: 'block' }} ellipsis={{ tooltip: a.title }}>
+                    <Text style={{ fontSize: 12, display: 'block' }} ellipsis={{ tooltip: a.title }}>
                       {a.title}
                     </Text>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Text type="secondary" style={{ fontSize: 11 }}>{KIND_LABEL[a.kind]}</Text>
+                      <Text type="secondary" style={{ fontSize: 12 }}>{KIND_LABEL[a.kind]}</Text>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         {a.url ? (
-                          <a href={a.url} download={a.title} style={{ fontSize: 11 }}>下载</a>
+                          <a href={a.url} download={a.title} style={{ fontSize: 12 }}>下载</a>
                         ) : null}
                         {a.kind === 'image' || a.kind === 'video' ? (
                           <Dropdown

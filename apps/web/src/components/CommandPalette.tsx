@@ -150,7 +150,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps): ReactNod
                 {showGroup ? (
                   <Text
                     type="secondary"
-                    style={{ display: 'block', fontSize: 11, padding: '6px 16px 2px', letterSpacing: 0.2 }}
+                    style={{ display: 'block', fontSize: 12, padding: '6px 16px 2px', letterSpacing: 0.2 }}
                   >
                     {entry.group}
                   </Text>
@@ -171,7 +171,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps): ReactNod
                   }}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <Text strong={isActive} style={{ fontSize: 13 }}>
+                    <Text strong={isActive} style={{ fontSize: 12 }}>
                       {entry.title}
                     </Text>
                     <Text
@@ -181,7 +181,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps): ReactNod
                       {entry.desc || entry.key}
                     </Text>
                   </div>
-                  <Text code style={{ fontSize: 11 }}>{entry.key}</Text>
+                  <Text code style={{ fontSize: 12 }}>{entry.key}</Text>
                 </div>
               </div>
             );
@@ -198,8 +198,8 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps): ReactNod
           borderTop: `1px solid ${token.colorBorderSecondary}`,
         }}
       >
-        <Text type="secondary" style={{ fontSize: 11 }}>↑↓ 选择 · Enter 打开 · Esc 关闭</Text>
-        <Text type="secondary" style={{ fontSize: 11 }}>{filtered.length} 个入口</Text>
+        <Text type="secondary" style={{ fontSize: 12 }}>↑↓ 选择 · Enter 打开 · Esc 关闭</Text>
+        <Text type="secondary" style={{ fontSize: 12 }}>{filtered.length} 个入口</Text>
       </div>
     </Modal>
   );

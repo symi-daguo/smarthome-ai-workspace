@@ -523,11 +523,11 @@ export function Benchmark(): ReactNode {
                       <Space orientation="vertical" size={0}>
                         <Text style={{ fontSize: 12 }}>{v}</Text>
                         {r.baseline ? (
-                          <Tag color="cyan" style={{ fontSize: 11 }}>
+                          <Tag color="cyan" style={{ fontSize: 12 }}>
                             同业基线字段
                           </Tag>
                         ) : (
-                          <Tag style={{ fontSize: 11 }}>可选增强</Tag>
+                          <Tag style={{ fontSize: 12 }}>可选增强</Tag>
                         )}
                       </Space>
                     ),
@@ -558,7 +558,7 @@ export function Benchmark(): ReactNode {
               <RowList
                 style={{ marginTop: 12 }}
                 items={spec?.rules ?? []}
-                render={(t, i) => <Text style={{ fontSize: 13 }}>{i + 1}. {t}</Text>}
+                render={(t, i) => <Text style={{ fontSize: 12 }}>{i + 1}. {t}</Text>}
               />
             </Card>
           </Space>

@@ -301,18 +301,18 @@ export function AgentMarket(): ReactNode {
                         alignItems: 'center',
                         justifyContent: 'center',
                         fontWeight: 700,
-                        fontSize: 15,
+                        fontSize: 14,
                         flex: 'none',
                       }}
                     >
                       {a.name.slice(0, 1)}
                     </div>
-                    <Text strong style={{ fontSize: 15, flex: 1 }} ellipsis>{a.name}</Text>
+                    <Text strong style={{ fontSize: 14, flex: 1 }} ellipsis>{a.name}</Text>
                   </div>
                   <Text type="secondary" style={{ fontSize: 12, lineHeight: '19px', flex: 1 }} ellipsis={{ tooltip: a.description }}>
                     {a.description || '（无简介）'}
                   </Text>
-                  <Text type="secondary" style={{ fontSize: 11 }}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
                     人设：{a.systemPrompt.slice(0, 24)}{a.systemPrompt.length > 24 ? '…' : ''}
                   </Text>
                   {/* 收藏开关在可点击卡片内部，必须 stopPropagation，否则点开关会同时跳转进对话 */}
@@ -336,7 +336,7 @@ export function AgentMarket(): ReactNode {
                       checked={saved.has(saveIdOf(a))}
                       onChange={() => toggleSave(saveIdOf(a))}
                     />
-                    <Text type="secondary" style={{ fontSize: 11 }}>
+                    <Text type="secondary" style={{ fontSize: 12 }}>
                       {saved.has(saveIdOf(a)) ? '已加入常用' : '加入常用'}
                     </Text>
                   </div>
@@ -407,7 +407,7 @@ export function AgentMarket(): ReactNode {
                 }}
               />
               <div style={{ padding: '12px 14px 14px', flex: 1, display: 'flex', flexDirection: 'column' }}>
-                <Text strong style={{ fontSize: 15, display: 'block', marginBottom: 4 }}>
+                <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 4 }}>
                   {a.name}
                 </Text>
                 <Text

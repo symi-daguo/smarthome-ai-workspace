@@ -8,6 +8,7 @@ import { floorplanTemplate, markerTemplate, floorplanImages, floorplanPageCopy, 
 import { POINT_ROWS_PER_PAGE, QUOTE_ROWS_PER_PAGE, deliverPointCount, type QuoteSummary } from '../lib/planPages';
 import { parseBudget, parseStages, fmt } from '../lib/planText';
 
+import { FIXED_COLOR, warmOverlayAlpha, whiteAlpha } from '../theme/tokens';
 export interface SlidePlan {
   store: string;
   /** 客户户型平面图（点位编辑器挂接；空间动线页优先用它+点位叠加） */
@@ -194,8 +195,8 @@ function Banner({ src, t, label }: { src: string; t: PlanTheme; label?: string }
     <div style={{ position: 'relative', width: '100%', height: '8.33cqw', flex: 'none', marginBottom: '1cqw', borderRadius: '1.2cqw', overflow: 'hidden', boxShadow: CARD_SHADOW, background: t.surface }}>
       <SlideImg src={src} fit="cover" position="center" />
       {src && label ? (
-        <div style={{ position: 'absolute', right: 0, bottom: 0, padding: '0.5cqw 1.2cqw', background: 'linear-gradient(transparent, rgba(15,10,5,.62))' }}>
-          <span style={{ fontSize: 'clamp(5px,1.1cqw,9.5px)', fontWeight: 800, color: '#fff', letterSpacing: '0.05em' }}>{label}</span>
+        <div style={{ position: 'absolute', right: 0, bottom: 0, padding: '0.5cqw 1.2cqw', background: `linear-gradient(transparent, ${warmOverlayAlpha(0.62)})` }}>
+          <span style={{ fontSize: 'clamp(5px,1.1cqw,9.5px)', fontWeight: 800, color: FIXED_COLOR.onDark, letterSpacing: '0.05em' }}>{label}</span>
         </div>
       ) : null}
       <div style={{ position: 'absolute', inset: 0, border: `1px solid ${t.accent}33`, borderRadius: '1.2cqw' }} />
@@ -247,7 +248,7 @@ function PointCard({ n, text, t }: { n: number; text: string; t: PlanTheme }): R
     // flex:1 + minHeight:0 让要点卡在列内均分高度：条数越多卡越扁，但绝不溢出画布。
     // 原来按内容取自然高度，6 条时总高超过 16:9 画布，底部卡片和页脚被裁掉。
     <div style={{ display: 'flex', alignItems: 'center', gap: '1.6cqw', background: t.surface, borderRadius: '1.4cqw', padding: '1.1cqw 1.8cqw', boxShadow: CARD_SHADOW, border: `1px solid ${t.accent}1a`, flex: '1 1 0', minHeight: 0 }}>
-      <span style={{ width: '3.4cqw', height: '3.4cqw', minWidth: 13, minHeight: 13, borderRadius: '50%', background: `linear-gradient(135deg, ${t.accent}, ${t.accent}bb)`, color: '#fff', fontSize: '1.5cqw', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', boxShadow: `0 2px 5px ${t.accent}66` }}>
+      <span style={{ width: '3.4cqw', height: '3.4cqw', minWidth: 13, minHeight: 13, borderRadius: '50%', background: `linear-gradient(135deg, ${t.accent}, ${t.accent}bb)`, color: FIXED_COLOR.onDark, fontSize: '1.5cqw', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', boxShadow: `0 2px 5px ${t.accent}66` }}>
         {String(n).padStart(2, '0')}
       </span>
       <span style={{ fontSize: 'clamp(6px,1.45cqw,12px)', color: t.text, lineHeight: 1.5, minWidth: 0, overflow: 'hidden' }}>
@@ -259,17 +260,17 @@ function PointCard({ n, text, t }: { n: number; text: string; t: PlanTheme }): R
 
 function ImagePanel({ src, t, caption, style, label, overlay, fit }: { src: string; t: PlanTheme; caption?: string; style?: CSSProperties; label?: string; overlay?: ReactNode; fit?: 'cover' | 'contain' }): ReactNode {
   return (
-    <div style={{ position: 'relative', borderRadius: '1.6cqw', overflow: 'hidden', boxShadow: CARD_SHADOW, background: fit === 'contain' ? '#fff' : undefined, ...style }}>
+    <div style={{ position: 'relative', borderRadius: '1.6cqw', overflow: 'hidden', boxShadow: CARD_SHADOW, background: fit === 'contain' ? FIXED_COLOR.onDark : undefined, ...style }}>
       <SlideImg src={src} fit={fit === 'contain' ? 'contain' : 'cover'} position="center" />
       {overlay}
       {label ? (
-        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '2.2cqw 2cqw 1.4cqw', background: 'linear-gradient(transparent, rgba(15,10,5,.72))' }}>
-          <span style={{ fontSize: 'clamp(6px,1.5cqw,13px)', fontWeight: 800, color: '#fff', letterSpacing: '0.05em' }}>{label}</span>
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '2.2cqw 2cqw 1.4cqw', background: `linear-gradient(transparent, ${warmOverlayAlpha(0.72)})` }}>
+          <span style={{ fontSize: 'clamp(6px,1.5cqw,13px)', fontWeight: 800, color: FIXED_COLOR.onDark, letterSpacing: '0.05em' }}>{label}</span>
         </div>
       ) : null}
       {caption ? (
-        <div style={{ position: 'absolute', top: '1.2cqw', left: '1.2cqw', background: 'rgba(15,10,5,.55)', backdropFilter: 'blur(2px)', borderRadius: 999, padding: '0.5cqw 1.4cqw' }}>
-          <span style={{ fontSize: 'clamp(5px,1.1cqw,10px)', color: '#fff' }}>{caption}</span>
+        <div style={{ position: 'absolute', top: '1.2cqw', left: '1.2cqw', background: warmOverlayAlpha(0.55), backdropFilter: 'blur(2px)', borderRadius: 999, padding: '0.5cqw 1.4cqw' }}>
+          <span style={{ fontSize: 'clamp(5px,1.1cqw,10px)', color: FIXED_COLOR.onDark }}>{caption}</span>
         </div>
       ) : null}
       <div style={{ position: 'absolute', inset: 0, border: `1px solid ${t.accent}33`, borderRadius: '1.6cqw' }} />
@@ -319,7 +320,7 @@ function PlanPointStage({ src, label, t, points }: { src: string; label: string;
   const pinStyle = { fontSize: 'clamp(6px,1.1cqw,10px)' };
 
   return (
-    <div ref={boxRef} style={{ position: 'relative', flex: 1, minWidth: 0, borderRadius: '1.6cqw', overflow: 'hidden', background: '#fff', boxShadow: CARD_SHADOW }}>
+    <div ref={boxRef} style={{ position: 'relative', flex: 1, minWidth: 0, borderRadius: '1.6cqw', overflow: 'hidden', background: FIXED_COLOR.onDark, boxShadow: CARD_SHADOW }}>
       {src ? (
         <img
           src={src}
@@ -379,9 +380,9 @@ function PlanPointStage({ src, label, t, points }: { src: string; label: string;
         </div>
       ) : null}
       {label ? (
-        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '2.2cqw 2cqw 1.4cqw', background: 'linear-gradient(transparent, rgba(15,10,5,.72))', display: 'flex', justifyContent: 'space-between', gap: '1cqw' }}>
-          <span style={{ fontSize: 'clamp(6px,1.5cqw,13px)', fontWeight: 800, color: '#fff', letterSpacing: '0.05em' }}>{label}</span>
-          <span style={{ fontSize: 'clamp(5px,1.1cqw,10px)', color: '#ffffffcc' }}>点图上标记看设备</span>
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '2.2cqw 2cqw 1.4cqw', background: `linear-gradient(transparent, ${warmOverlayAlpha(0.72)})`, display: 'flex', justifyContent: 'space-between', gap: '1cqw' }}>
+          <span style={{ fontSize: 'clamp(6px,1.5cqw,13px)', fontWeight: 800, color: FIXED_COLOR.onDark, letterSpacing: '0.05em' }}>{label}</span>
+          <span style={{ fontSize: 'clamp(5px,1.1cqw,10px)', color: FIXED_COLOR.onDarkBright }}>点图上标记看设备</span>
         </div>
       ) : null}
       <div style={{ position: 'absolute', inset: 0, border: `1px solid ${t.accent}33`, borderRadius: '1.6cqw', pointerEvents: 'none' }} />
@@ -417,11 +418,11 @@ function CoverSlide({ page, plan, t }: { page: PlanPage; plan: SlidePlan; t: Pla
     <Frame t={t}>
       <div style={{ position: 'absolute', right: 0, top: 0, width: '44%', height: '100%' }}>
         <SlideImg src={pageImage(page)} fit="cover" position="center" />
-        <div style={{ position: 'absolute', inset: 0, background: t.dark ? 'linear-gradient(90deg, rgba(16,12,8,.55), transparent 45%)' : 'linear-gradient(90deg, rgba(255,255,255,.9), rgba(255,255,255,.25) 30%, transparent 60%)' }} />
+        <div style={{ position: 'absolute', inset: 0, background: t.dark ? `linear-gradient(90deg, ${FIXED_COLOR.overlayWarmDeep}, transparent 45%)` : `linear-gradient(90deg, ${whiteAlpha(0.9)}, ${whiteAlpha(0.25)} 30%, transparent 60%)` }} />
       </div>
       <div style={{ position: 'absolute', left: 0, top: 0, width: '60%', height: '100%', padding: '7% 0 6% 6%', display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1.4cqw' }}>
-          <span style={{ width: '5cqw', height: '5cqw', minWidth: 20, minHeight: 20, borderRadius: '1.6cqw', background: `linear-gradient(135deg, ${t.accent}, ${t.accent}99)`, boxShadow: `0 3px 8px ${t.accent}55`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: '2.4cqw' }}>智</span>
+          <span style={{ width: '5cqw', height: '5cqw', minWidth: 20, minHeight: 20, borderRadius: '1.6cqw', background: `linear-gradient(135deg, ${t.accent}, ${t.accent}99)`, boxShadow: `0 3px 8px ${t.accent}55`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: FIXED_COLOR.onDark, fontWeight: 800, fontSize: '2.4cqw' }}>智</span>
           <span style={{ fontSize: 'clamp(6px,1.4cqw,12px)', fontWeight: 700, color: t.sub, letterSpacing: '0.12em' }}>{plan.store || '全屋智能方案'}</span>
         </div>
         <div style={{ fontSize: 'clamp(10px,3.6cqw,28px)', fontWeight: 800, color: t.text, lineHeight: 1.3, marginTop: 'auto' }}>
@@ -516,10 +517,10 @@ function NeedsSlide({ page, plan, t }: { page: PlanPage; plan: SlidePlan; t: Pla
     <Frame t={t}>
       <div style={{ position: 'relative', height: '36%' }}>
         <SlideImg src={pageImage(page)} fit="cover" position={imgPosition(pageImage(page))} filter={imgFilter(pageImage(page))} />
-        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(15,10,5,.1), rgba(15,10,5,.5))' }} />
+        <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(180deg, ${warmOverlayAlpha(0.1)}, ${warmOverlayAlpha(0.5)})` }} />
         <div style={{ position: 'absolute', left: '5%', bottom: '12%', right: '5%' }}>
-          <div style={{ fontSize: 'clamp(6px,1.25cqw,11px)', fontWeight: 700, color: '#ffffffb0', letterSpacing: '0.15em' }}>{page.subtitle || PAGE_TYPE_LABEL[page.type]}</div>
-          <div style={{ fontSize: 'clamp(9px,2.7cqw,21px)', fontWeight: 800, color: '#fff', lineHeight: 1.3, marginTop: '0.6cqw' }}>{page.heading}</div>
+          <div style={{ fontSize: 'clamp(6px,1.25cqw,11px)', fontWeight: 700, color: FIXED_COLOR.onDarkStrong, letterSpacing: '0.15em' }}>{page.subtitle || PAGE_TYPE_LABEL[page.type]}</div>
+          <div style={{ fontSize: 'clamp(9px,2.7cqw,21px)', fontWeight: 800, color: FIXED_COLOR.onDark, lineHeight: 1.3, marginTop: '0.6cqw' }}>{page.heading}</div>
         </div>
       </div>
       <div style={{ padding: '2.6cqw 5% 5%', display: 'flex', gap: '3.5%', height: '64%' }}>
@@ -582,12 +583,12 @@ function SceneSlide({ page, index, plan, t }: { page: PlanPage; index: number; p
     <Frame t={t}>
       <div style={{ position: 'absolute', left: 0, top: 0, width: '36%', height: '100%' }}>
         <SlideImg src={src} fit="cover" position={imgPosition(src)} filter={imgFilter(src)} zoom={zoom} />
-        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(15,10,5,.15), rgba(15,10,5,.62))' }} />
+        <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(90deg, ${warmOverlayAlpha(0.15)}, ${warmOverlayAlpha(0.62)})` }} />
         <div style={{ position: 'absolute', left: '11%', bottom: '9%', right: '8%' }}>
-          <div style={{ display: 'inline-block', background: t.accent, color: '#fff', borderRadius: 999, padding: '0.7cqw 2cqw', fontSize: 'clamp(5px,1.15cqw,10px)', fontWeight: 700, letterSpacing: '0.1em', boxShadow: `0 3px 8px ${t.accent}66` }}>
+          <div style={{ display: 'inline-block', background: t.accent, color: FIXED_COLOR.onDark, borderRadius: 999, padding: '0.7cqw 2cqw', fontSize: 'clamp(5px,1.15cqw,10px)', fontWeight: 700, letterSpacing: '0.1em', boxShadow: `0 3px 8px ${t.accent}66` }}>
             {PAGE_TYPE_LABEL[page.type]}
           </div>
-          <div style={{ fontSize: 'clamp(8px,2.3cqw,18px)', fontWeight: 800, color: '#fff', lineHeight: 1.35, marginTop: '1.4cqw' }}>{page.heading}</div>
+          <div style={{ fontSize: 'clamp(8px,2.3cqw,18px)', fontWeight: 800, color: FIXED_COLOR.onDark, lineHeight: 1.35, marginTop: '1.4cqw' }}>{page.heading}</div>
         </div>
       </div>
       <div style={{ position: 'absolute', left: '36%', top: 0, right: 0, bottom: 0, padding: '5% 5% 3.5%', display: 'flex', flexDirection: 'column' }}>
@@ -664,7 +665,7 @@ function QuoteSlide({ page, index, plan, t, quoteNo }: { page: PlanPage; index: 
            *   字号 1.1cqw  → 9.5pt  （PPTX 数据行字号）
            * 打印视图（幻灯片 766px 宽）下行高约 9.8px，与改动前的 9.6px 几乎一样。
            */}
-          <div style={{ display: 'flex', flex: 'none', alignItems: 'center', height: '2.5cqw', background: t.accent, color: '#FFFFFF', borderRadius: '0.6cqw 0.6cqw 0 0' }}>
+          <div style={{ display: 'flex', flex: 'none', alignItems: 'center', height: '2.5cqw', background: t.accent, color: FIXED_COLOR.onDark, borderRadius: '0.6cqw 0.6cqw 0 0' }}>
             {heads.map((h, i) => (
               <div key={h} style={{ width: cols[i], fontSize: '1.1cqw', lineHeight: 1, fontWeight: 800, textAlign: i >= 3 ? 'right' : 'left', paddingRight: i >= 3 ? '1cqw' : 0, paddingLeft: i < 3 ? '0.9cqw' : 0 }}>{h}</div>
             ))}
@@ -787,7 +788,7 @@ function DeliverySlide({ page, index, plan, t }: { page: PlanPage; index: number
             {stages.map((s, i) => (
               <div key={i} style={{ background: t.surface, borderRadius: '1.4cqw', boxShadow: CARD_SHADOW, border: `1px solid ${t.accent}1a`, padding: '1.6cqw 1.2cqw', height: '22cqw', minHeight: 96, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
                 <span style={{ position: 'absolute', left: '50%', bottom: '0.6cqw', transform: 'translateX(-50%)', fontSize: 'clamp(24px,6.5cqw,52px)', fontWeight: 800, color: `${t.accent}10`, lineHeight: 1, pointerEvents: 'none' }}>{String(i + 1).padStart(2, '0')}</span>
-                <span style={{ position: 'relative', width: '5cqw', height: '5cqw', minWidth: 18, minHeight: 18, borderRadius: '50%', background: `linear-gradient(135deg, ${t.accent}, ${t.accent}bb)`, color: '#fff', fontSize: '1.9cqw', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 3px 7px ${t.accent}66`, border: '2px solid #fff' }}>
+                <span style={{ position: 'relative', width: '5cqw', height: '5cqw', minWidth: 18, minHeight: 18, borderRadius: '50%', background: `linear-gradient(135deg, ${t.accent}, ${t.accent}bb)`, color: FIXED_COLOR.onDark, fontSize: '1.9cqw', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 3px 7px ${t.accent}66`, border: `2px solid ${FIXED_COLOR.onDark}` }}>
                   {String(i + 1).padStart(2, '0')}
                 </span>
                 <div style={{ position: 'relative', fontSize: 'clamp(6px,1.4cqw,11.5px)', fontWeight: 800, color: t.text, marginTop: '1.4cqw' }}>{s.name}</div>
@@ -908,7 +909,7 @@ function FloorplanSlide({ page, index, plan, t, listNo = 0 }: { page: PlanPage; 
                   const meta = catMeta(pt.category);
                   return (
                     <div key={`${pt.name}-${no}`} style={{ display: 'flex', alignItems: 'center', gap: '0.8cqw', padding: '0.35cqw 0.7cqw', background: t.surface, borderRadius: '0.6cqw', border: `1px solid ${t.accent}1a`, flex: '1 1 0', minHeight: 0 }}>
-                      <span style={{ width: '1.6cqw', height: '1.6cqw', minWidth: '1.6cqw', borderRadius: '50%', background: meta.color, color: '#fff', fontSize: 'clamp(5px,0.85cqw,8px)', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>{no}</span>
+                      <span style={{ width: '1.6cqw', height: '1.6cqw', minWidth: '1.6cqw', borderRadius: '50%', background: meta.color, color: FIXED_COLOR.onDark, fontSize: 'clamp(5px,0.85cqw,8px)', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>{no}</span>
                       <span style={{ fontSize: 'clamp(5px,1.05cqw,9.5px)', color: t.text, fontWeight: 700, flex: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}>{pt.name}</span>
                       {/* 房间列：与 PPTX 同口径。没有房间名时不渲染（不写占位符） */}
                       {pt.room ? (

@@ -1,6 +1,7 @@
 import type { RasterSourceSpecification, StyleSpecification } from 'maplibre-gl';
 import { CHINA_OUTLINE } from '../data/chinaOutline';
 import { CHINA_CITIES_AS_OF, CITY_SEEDS } from '../data/chinaCities';
+import { BRAND_PRIMARY, BRAND_PRIMARY_DARK } from '../theme/tokens';
 
 /**
  * 底图源抽象与城市视图参数（1.7.13，1.8.1 起城市清单扩至全国地级行政区）。
@@ -129,6 +130,12 @@ export const MAP_THEME = {
     label: 'rgba(18, 18, 20, 0.72)',
     labelHalo: 'rgba(255, 255, 255, 0.85)',
     pulse: 'rgba(63, 74, 181, 0.35)',
+    brand: BRAND_PRIMARY,
+    brandSoft: BRAND_PRIMARY,
+    store: BRAND_PRIMARY,
+    onStore: '#FFFFFF',
+    selectedRing: '#121214',
+    markerStroke: '#FFFFFF',
   },
   dark: {
     ocean: '#0B0C10',
@@ -140,6 +147,12 @@ export const MAP_THEME = {
     label: 'rgba(244, 244, 245, 0.74)',
     labelHalo: 'rgba(8, 8, 10, 0.85)',
     pulse: 'rgba(169, 180, 255, 0.42)',
+    brand: BRAND_PRIMARY_DARK,
+    brandSoft: '#8A93C9',
+    store: BRAND_PRIMARY,
+    onStore: '#FFFFFF',
+    selectedRing: '#FFFFFF',
+    markerStroke: '#0B0C10',
   },
 } as const;
 

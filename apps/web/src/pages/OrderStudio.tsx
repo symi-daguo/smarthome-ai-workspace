@@ -853,7 +853,7 @@ export function OrderStudio(): ReactNode {
                         )}
                       />
                       {list.length === 0 ? (
-                        <Text type="secondary" style={{ display: 'block', fontSize: 11, marginTop: 2 }}>
+                        <Text type="secondary" style={{ display: 'block', fontSize: 12, marginTop: 2 }}>
                           当前筛选下 0 条
                         </Text>
                       ) : list.map((o) => (
@@ -867,8 +867,8 @@ export function OrderStudio(): ReactNode {
                           }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                            <Text strong style={{ fontSize: 13 }}>{o.customer}</Text>
-                            <Text type="secondary" style={{ fontSize: 11 }}>{formatTime(o.updatedAt, 'slash-md-hm')}</Text>
+                            <Text strong style={{ fontSize: 12 }}>{o.customer}</Text>
+                            <Text type="secondary" style={{ fontSize: 12 }}>{formatTime(o.updatedAt, 'slash-md-hm')}</Text>
                           </div>
                           <Text type="secondary" style={{ fontSize: 12 }} ellipsis>
                             {[o.community, areaText(o.area), o.budget].filter(Boolean).join(' · ') || o.needs.slice(0, 20) || '待补充需求'}
@@ -1084,7 +1084,7 @@ export function OrderStudio(): ReactNode {
                     type="info"
                     showIcon
                     icon={<RobotOutlined />}
-                    title={<Space size={8}><span>AI 建议</span>{current.coachAdviceAt ? <Text type="secondary" style={{ fontSize: 11 }}>{new Date(current.coachAdviceAt).toLocaleString('zh-CN')}</Text> : null}</Space>}
+                    title={<Space size={8}><span>AI 建议</span>{current.coachAdviceAt ? <Text type="secondary" style={{ fontSize: 12 }}>{new Date(current.coachAdviceAt).toLocaleString('zh-CN')}</Text> : null}</Space>}
                     description={advice}
                     style={{ marginBottom: 14 }}
                   />
@@ -1094,8 +1094,8 @@ export function OrderStudio(): ReactNode {
                     items={current.notes.map((n) => ({
                       children: (
                         <div>
-                          <Text style={{ fontSize: 13 }}>{n.content}</Text>
-                          <div><Text type="secondary" style={{ fontSize: 11 }}>{formatTime(n.createdAt, 'slash-md-hm')}</Text></div>
+                          <Text style={{ fontSize: 12 }}>{n.content}</Text>
+                          <div><Text type="secondary" style={{ fontSize: 12 }}>{formatTime(n.createdAt, 'slash-md-hm')}</Text></div>
                         </div>
                       ),
                     }))}

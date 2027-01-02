@@ -151,7 +151,7 @@ export function FloorplanStudio(): ReactNode {
                               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                             />
                           ) : (
-                            <Text type="secondary" style={{ fontSize: 11 }}>无底图</Text>
+                            <Text type="secondary" style={{ fontSize: 12 }}>无底图</Text>
                           )}
                         </div>
                         <div style={{ flex: 1, minWidth: 180 }}>
@@ -199,9 +199,9 @@ export function FloorplanStudio(): ReactNode {
 
           <Card title="点位会怎么被用到" style={{ marginTop: 16 }}>
             <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-              <Text style={{ fontSize: 13 }}>· 方案的空间动线页会画上这些点位</Text>
-              <Text style={{ fontSize: 13 }}>· 方案里的设备清单与报价按点位实时统计</Text>
-              <Text style={{ fontSize: 13 }}>· 导出的 PPT 与 PDF 会带上点位与清单</Text>
+              <Text style={{ fontSize: 12 }}>· 方案的空间动线页会画上这些点位</Text>
+              <Text style={{ fontSize: 12 }}>· 方案里的设备清单与报价按点位实时统计</Text>
+              <Text style={{ fontSize: 12 }}>· 导出的 PPT 与 PDF 会带上点位与清单</Text>
             </Space>
             <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 10 }}>
               改完点位后回到方案页重新导出一次，PPT 拿到的就是最新点位 —— 不需要重建方案。

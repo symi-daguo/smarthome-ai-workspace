@@ -29,7 +29,7 @@ import { productIconSvg, ICON_SIZE } from '../lib/product-icons';
 import { PageHeader } from '../components/PageHeader';
 import { ProjectContextTag } from '../components/ProjectContextTag';
 import { ProjectStageBar } from '../components/ProjectStageBar';
-import { pageContainerStyle } from '../theme/tokens';
+import { FIXED_COLOR, WIFI_TIER_COLORS, blackAlpha, pageContainerStyle, whiteAlpha } from '../theme/tokens';
 import { PAGE_TITLES } from '../data/pageTitles';
 
 const { Text } = Typography;
@@ -859,7 +859,7 @@ export function DeviceLayout(): ReactNode {
                     zIndex: 1,
                   }}
                 >
-                  <span style={{ position: 'absolute', left: 2, top: 2, fontSize: 11, lineHeight: '15px', color: token.colorPrimary, background: token.colorBgContainer, padding: '0 3px', borderRadius: 3 }}>{r.name}</span>
+                  <span style={{ position: 'absolute', left: 2, top: 2, fontSize: 12, lineHeight: '15px', color: token.colorPrimary, background: token.colorBgContainer, padding: '0 3px', borderRadius: 3 }}>{r.name}</span>
                 </div>
               ))}
               {/* WiFi 叠加层：热力 + 墙线 + 每米网格 + 等值环；压在底图之上、点位之下，故点位拖拽不受影响 */}
@@ -885,11 +885,11 @@ export function DeviceLayout(): ReactNode {
                           src={fileUrl(p.iconUrl)}
                           alt={p.name}
                           draggable={false}
-                          style={{ width: isSel ? 32 : 26, height: isSel ? 32 : 26, borderRadius: '50%', objectFit: 'cover', background: token.colorBgContainer, border: `2px solid ${m.color}`, boxShadow: '0 2px 6px rgba(0,0,0,.35)', display: 'block' }}
+                          style={{ width: isSel ? 32 : 26, height: isSel ? 32 : 26, borderRadius: '50%', objectFit: 'cover', background: token.colorBgContainer, border: `2px solid ${m.color}`, boxShadow: `0 2px 6px ${blackAlpha(0.35)}`, display: 'block' }}
                         />
                       ) : (
-                        <div style={{ width: isSel ? 32 : 26, height: isSel ? 32 : 26, borderRadius: '50%', background: m.color, border: '2px solid #fff', boxShadow: '0 2px 6px rgba(0,0,0,.35)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <span style={{ display: 'inline-flex', color: '#fff', lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: productIconSvg(p.category, p.iconKey, isSel ? ICON_SIZE.markerActive : ICON_SIZE.marker, '#ffffff') }} />
+                        <div style={{ width: isSel ? 32 : 26, height: isSel ? 32 : 26, borderRadius: '50%', background: m.color, border: `2px solid ${FIXED_COLOR.onDark}`, boxShadow: `0 2px 6px ${blackAlpha(0.35)}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <span style={{ display: 'inline-flex', color: FIXED_COLOR.onDark, lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: productIconSvg(p.category, p.iconKey, isSel ? ICON_SIZE.markerActive : ICON_SIZE.marker, FIXED_COLOR.onDark) }} />
                         </div>
                       )}
                     </Tooltip>
@@ -906,7 +906,7 @@ export function DeviceLayout(): ReactNode {
                     position: 'absolute',
                     inset: 0,
                     zIndex: 20,
-                    background: 'radial-gradient(ellipse at 50% 28%, #262a33 0%, #14161a 72%)',
+                    background: `radial-gradient(ellipse at 50% 28%, ${FIXED_COLOR.surfaceMapDark} 0%, ${FIXED_COLOR.surfacePanelDark} 72%)`,
                     display: 'grid',
                     placeItems: 'center',
                     overflow: 'hidden',
@@ -926,7 +926,7 @@ export function DeviceLayout(): ReactNode {
                         src={imgSrc}
                         alt="户型等轴测预览"
                         draggable={false}
-                        style={{ display: 'block', width: '100%', borderRadius: 4, boxShadow: '0 40px 80px rgba(0,0,0,.55)', filter: 'saturate(1.06) brightness(1.03)' }}
+                        style={{ display: 'block', width: '100%', borderRadius: 4, boxShadow: `0 40px 80px ${blackAlpha(0.55)}`, filter: 'saturate(1.06) brightness(1.03)' }}
                       />
                       {points.map((p) => {
                         const m = catMeta(p.category);
@@ -947,11 +947,11 @@ export function DeviceLayout(): ReactNode {
                                 src={fileUrl(p.iconUrl)}
                                 alt={p.name}
                                 draggable={false}
-                                style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover', background: '#fff', border: `2px solid ${m.color}`, boxShadow: '0 4px 12px rgba(0,0,0,.5)', display: 'block' }}
+                                style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover', background: FIXED_COLOR.onDark, border: `2px solid ${m.color}`, boxShadow: `0 4px 12px ${blackAlpha(0.5)}`, display: 'block' }}
                               />
                             ) : (
-                              <div style={{ width: 30, height: 30, borderRadius: '50%', background: m.color, border: '2px solid #fff', boxShadow: '0 4px 12px rgba(0,0,0,.5)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <span style={{ display: 'inline-flex', color: '#fff', lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: productIconSvg(p.category, p.iconKey, ICON_SIZE.marker, '#ffffff') }} />
+                              <div style={{ width: 30, height: 30, borderRadius: '50%', background: m.color, border: `2px solid ${FIXED_COLOR.onDark}`, boxShadow: `0 4px 12px ${blackAlpha(0.5)}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                <span style={{ display: 'inline-flex', color: FIXED_COLOR.onDark, lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: productIconSvg(p.category, p.iconKey, ICON_SIZE.marker, FIXED_COLOR.onDark) }} />
                               </div>
                             )}
                           </div>
@@ -959,7 +959,7 @@ export function DeviceLayout(): ReactNode {
                       })}
                     </div>
                   </div>
-                  <div style={{ position: 'absolute', left: 12, bottom: 12, padding: '4px 10px', borderRadius: 999, background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.16)', color: 'rgba(255,255,255,.72)', fontSize: 12 }}>
+                  <div style={{ position: 'absolute', left: 12, bottom: 12, padding: '4px 10px', borderRadius: 999, background: whiteAlpha(0.1), border: `1px solid ${whiteAlpha(0.16)}`, color: whiteAlpha(0.72), fontSize: 12 }}>
                     等轴测预览 · 仅用于演示，编辑请切回平面
                   </div>
                   <Button size="small" style={{ position: 'absolute', right: 12, top: 12 }} onClick={() => setIsoView(false)}>退出预览</Button>
@@ -972,7 +972,7 @@ export function DeviceLayout(): ReactNode {
         {/* 右侧栏：WiFi 参数面板 + 产品库（窄屏时整列落到画布下方） */}
         <div style={{ width: isWide ? 320 : '100%', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
         {mode === 'wifi' && (
-          <Card size="small" title={<Text strong style={{ fontSize: 13 }}>WiFi 热力参数</Text>} styles={{ body: { padding: 12 } }}>
+          <Card size="small" title={<Text strong style={{ fontSize: 12 }}>WiFi 热力参数</Text>} styles={{ body: { padding: 12 } }}>
             <Space orientation="vertical" size={10} style={{ width: '100%' }}>
               <div>
                 <Text type="secondary" style={{ fontSize: 12 }}>图纸实际尺寸（米，决定比例尺与覆盖面积）</Text>
@@ -1040,13 +1040,13 @@ export function DeviceLayout(): ReactNode {
                     {/* 三档分布：只看总覆盖率看不出布点是否均匀 */}
                     <div style={{ display: 'flex', gap: 6, marginBottom: 4 }}>
                       {([
-                        ['信号好', stats.tierGood, '#52c41a'],
-                        ['信号一般', stats.tierFair, '#faad14'],
-                        ['信号弱', stats.tierWeak, '#cf1322'],
+                        ['信号好', stats.tierGood, WIFI_TIER_COLORS.good],
+                        ['信号一般', stats.tierFair, WIFI_TIER_COLORS.fair],
+                        ['信号弱', stats.tierWeak, WIFI_TIER_COLORS.weak],
                       ] as const).map(([label, v, color]) => (
                         <div key={label} style={{ flex: 1, textAlign: 'center', background: `${color}1a`, borderRadius: 6, padding: '4px 2px' }}>
-                          <div style={{ fontSize: 10, color, opacity: 0.9 }}>{label}</div>
-                          <div style={{ fontSize: 13, fontWeight: 600, color }}>{(v * 100).toFixed(0)}%</div>
+                          <div style={{ fontSize: 12, color, opacity: 0.9 }}>{label}</div>
+                          <div style={{ fontSize: 12, fontWeight: 600, color }}>{(v * 100).toFixed(0)}%</div>
                         </div>
                       ))}
                     </div>
@@ -1054,13 +1054,13 @@ export function DeviceLayout(): ReactNode {
                     <div>覆盖面积：{stats.coveredAreaM2.toFixed(1)} ㎡</div>
                     <div>
                       覆盖率：
-                      <b style={{ color: stats.ratio > 0.7 ? '#389e0d' : stats.ratio > 0.4 ? '#d48806' : '#cf1322' }}>
+                      <b style={{ color: stats.ratio > 0.7 ? 'var(--color-success)' : stats.ratio > 0.4 ? 'var(--color-warning)' : 'var(--color-danger)' }}>
                         {(stats.ratio * 100).toFixed(1)}%
                       </b>
                     </div>
                     <div>弱信号区：{stats.weakAreaM2.toFixed(1)} ㎡</div>
                     {wifiSources.length > 0 && (
-                      <Text type="secondary" style={{ fontSize: 11 }}>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
                         理论覆盖半径：空场 {radii.free.toFixed(1)} m，穿一墙 {radii.wall.toFixed(1)} m
                       </Text>
                     )}
@@ -1084,10 +1084,10 @@ export function DeviceLayout(): ReactNode {
         {points.length > 0 && (
           <Card
             size="small"
-            title={<Text strong style={{ fontSize: 13 }}>本图点位（{points.length}）</Text>}
+            title={<Text strong style={{ fontSize: 12 }}>本图点位（{points.length}）</Text>}
             styles={{ body: { padding: 12, maxHeight: 200, overflowY: 'auto' } }}
             extra={
-              <Text type="secondary" style={{ fontSize: 11 }}>拖动图上标记可改位置，也可在这里输入坐标精确到 0.1%</Text>
+              <Text type="secondary" style={{ fontSize: 12 }}>拖动图上标记可改位置，也可在这里输入坐标精确到 0.1%</Text>
             }
           >
             {points.map((p, i) => (
@@ -1097,12 +1097,12 @@ export function DeviceLayout(): ReactNode {
                 style={{
                   display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, padding: '2px 0',
                   cursor: 'pointer',
-                  background: selected === p.id ? 'rgba(91,91,240,.08)' : 'transparent',
+                  background: selected === p.id ? 'var(--color-info-bg)' : 'transparent',
                   borderRadius: 6,
                   paddingInline: 4,
                 }}
               >
-                <span style={{ width: 18, height: 18, minWidth: 18, borderRadius: '50%', background: catMeta(p.category).color, color: '#fff', fontSize: 11, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{i + 1}</span>
+                <span style={{ width: 18, height: 18, minWidth: 18, borderRadius: '50%', background: catMeta(p.category).color, color: FIXED_COLOR.onDark, fontSize: 12, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{i + 1}</span>
                 <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}>{p.name}</span>
                 {p.room ? <span style={{ color: token.colorTextTertiary, flex: 'none' }}>{p.room}</span> : null}
                 {/*
@@ -1163,8 +1163,8 @@ export function DeviceLayout(): ReactNode {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span style={{ display: 'inline-flex', color: catMeta(p.category).color, lineHeight: 0, flex: 'none' }} dangerouslySetInnerHTML={{ __html: productIconSvg(p.category, p.iconKey, ICON_SIZE.inline, catMeta(p.category).color) }} />
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 13 }}>{p.name}</div>
-                        <div style={{ fontSize: 11, opacity: 0.65 }}>{p.perRoom || '按需布置'} · 参考 ¥{p.priceMin}-{p.priceMax}</div>
+                        <div style={{ fontWeight: 600, fontSize: 12 }}>{p.name}</div>
+                        <div style={{ fontSize: 12, opacity: 0.65 }}>{p.perRoom || '按需布置'} · 参考 ¥{p.priceMin}-{p.priceMax}</div>
                       </div>
                     </div>
                   </Button>

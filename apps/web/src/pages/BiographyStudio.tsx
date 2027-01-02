@@ -124,7 +124,7 @@ export function BiographyStudio(): ReactNode {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                <Text strong style={{ fontSize: 15 }}>{w.label}</Text>
+                <Text strong style={{ fontSize: 14 }}>{w.label}</Text>
                 <Tag color={active ? 'geekblue' : 'default'} style={{ marginInlineEnd: 0 }}>{active ? '已选择' : '可选'}</Tag>
               </div>
               <Paragraph type="secondary" style={{ fontSize: 12, lineHeight: 1.7, marginBottom: 0 }}>
@@ -138,7 +138,7 @@ export function BiographyStudio(): ReactNode {
       {/* 提示条：当前方式 + 行动按钮 */}
       <Card styles={{ body: { padding: '14px 18px' } }} style={{ marginBottom: 18 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-          <Text style={{ fontSize: 13 }}>
+          <Text style={{ fontSize: 12 }}>
             当前方式：<Text strong>{WAYS.find((x) => x.key === way)?.label}</Text>
             <Text type="secondary"> · 进入工作台后逐句对话，素材自动沉淀为你的 IP 档案</Text>
           </Text>

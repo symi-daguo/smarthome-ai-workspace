@@ -45,7 +45,7 @@ export function Roadmap(): ReactNode {
       />
 
       <Card size="small" style={{ marginBottom: 16, background: token.colorFillQuaternary, border }}>
-        <Paragraph style={{ margin: 0, fontSize: 13 }}>
+        <Paragraph style={{ margin: 0, fontSize: 12 }}>
           地图与地理数据口径：城市清单、城市轮廓与小区边界数据截至 <Text strong>{CHINA_CITIES_AS_OF}</Text>。
           完整文档见仓库 <Text code>docs/development/迭代路线图.md</Text>；后续随版本迭代更新本页状态。
         </Paragraph>
@@ -65,7 +65,7 @@ export function Roadmap(): ReactNode {
               </div>
             )}
           >
-            <Paragraph style={{ margin: '0 0 8px', fontSize: 13 }}>{d.summary}</Paragraph>
+            <Paragraph style={{ margin: '0 0 8px', fontSize: 12 }}>{d.summary}</Paragraph>
             {d.shipped.length > 0 ? (
               <div style={{ marginBottom: 8 }}>
                 <Text strong style={{ fontSize: 12 }}>已实现</Text>
@@ -97,7 +97,7 @@ export function Roadmap(): ReactNode {
             <div key={m.version} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', flexWrap: 'wrap' }}>
               <Tag color="blue" style={{ marginInlineEnd: 0, minWidth: 52, textAlign: 'center' }}>v{m.version}</Tag>
               <div style={{ minWidth: 0, flex: 1 }}>
-                <Text strong style={{ fontSize: 13 }}>{m.theme}</Text>
+                <Text strong style={{ fontSize: 12 }}>{m.theme}</Text>
                 <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
                   能力域 {m.domains.join(' / ')} · {m.scope}
                 </Text>

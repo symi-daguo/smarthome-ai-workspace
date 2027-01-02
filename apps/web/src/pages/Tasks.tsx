@@ -412,7 +412,7 @@ export function Tasks(): ReactNode {
                             justifyContent: 'center',
                             background: token.colorFillTertiary,
                             color: token.colorTextTertiary,
-                            fontSize: 22,
+                            fontSize: 24,
                           }}
                         >
                           {row.kind === 'video' ? <PlayCircleOutlined /> : <PictureOutlined />}

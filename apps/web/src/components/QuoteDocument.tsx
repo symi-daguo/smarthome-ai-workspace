@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useBranding } from '../lib/branding';
 import { formatYuan } from '../lib/format';
 
+import { FIXED_COLOR } from '../theme/tokens';
 export interface QuoteDocItem {
   room?: string;
   name: string;
@@ -97,7 +98,7 @@ export function QuoteDocument({ data, flatRooms = false }: { data: QuoteDocData;
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
         <div>
           <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: 0.5 }}>{data.title || '智能家居方案报价单'}</div>
-          <div style={{ fontSize: 11, color: '#555', marginTop: 2 }}>{branding.name}</div>
+          <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>{branding.name}</div>
         </div>
         <div style={{ textAlign: 'right', fontSize: 11, lineHeight: 1.7 }}>
           <div>单号：{data.quoteNo || '—'}</div>
@@ -107,7 +108,7 @@ export function QuoteDocument({ data, flatRooms = false }: { data: QuoteDocData;
         </div>
       </div>
 
-      <div style={{ height: 1, background: '#1b1b1b', margin: '10px 0 12px' }} />
+      <div style={{ height: 1, background: FIXED_COLOR.docRule, margin: '10px 0 12px' }} />
 
       {/* 客户与项目 */}
       <table style={{ marginBottom: 12 }}>
@@ -153,7 +154,7 @@ export function QuoteDocument({ data, flatRooms = false }: { data: QuoteDocData;
         <tbody>
           {groups.length === 0 ? (
             <tr>
-              <td colSpan={6} style={{ textAlign: 'center', color: '#888' }}>本单尚未加入设备</td>
+              <td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>本单尚未加入设备</td>
             </tr>
           ) : groups.map((group) => (
             group.rows.map((item, index) => (
@@ -161,8 +162,8 @@ export function QuoteDocument({ data, flatRooms = false }: { data: QuoteDocData;
                 {index === 0 || flatRooms ? <td rowSpan={flatRooms ? undefined : group.rows.length}>{group.room}</td> : null}
                 <td>
                   <div>{item.name}</div>
-                  {item.spec ? <div style={{ color: '#666', fontSize: 10 }}>{item.spec}</div> : null}
-                  {item.note ? <div style={{ color: '#888', fontSize: 10 }}>备注：{item.note}</div> : null}
+                  {item.spec ? <div style={{ color: 'var(--color-text-secondary)', fontSize: 10 }}>{item.spec}</div> : null}
+                  {item.note ? <div style={{ color: 'var(--color-text-muted)', fontSize: 10 }}>备注：{item.note}</div> : null}
                 </td>
                 <td>{item.unit || '台'}</td>
                 <td style={{ textAlign: 'right' }}>{item.qty}</td>
@@ -237,17 +238,17 @@ export function QuoteDocument({ data, flatRooms = false }: { data: QuoteDocData;
       <div className="quote-doc-sign">
         <div>
           <div style={{ fontWeight: 600, marginBottom: 6 }}>客户确认</div>
-          <div style={{ color: '#666' }}>签字：</div>
-          <div style={{ color: '#666', marginTop: 6 }}>日期：</div>
+          <div style={{ color: 'var(--color-text-secondary)' }}>签字：</div>
+          <div style={{ color: 'var(--color-text-secondary)', marginTop: 6 }}>日期：</div>
         </div>
         <div>
           <div style={{ fontWeight: 600, marginBottom: 6 }}>门店盖章</div>
-          <div style={{ color: '#666' }}>盖章：</div>
-          <div style={{ color: '#666', marginTop: 6 }}>日期：</div>
+          <div style={{ color: 'var(--color-text-secondary)' }}>盖章：</div>
+          <div style={{ color: 'var(--color-text-secondary)', marginTop: 6 }}>日期：</div>
         </div>
       </div>
 
-      <div style={{ marginTop: 10, fontSize: 10, color: '#777', textAlign: 'center' }}>
+      <div style={{ marginTop: 10, fontSize: 10, color: 'var(--color-text-muted)', textAlign: 'center' }}>
         本报价由 {branding.name} 生成 · 价格与配置以现场确认为准，实际成交价以合同为准。
       </div>
     </div>

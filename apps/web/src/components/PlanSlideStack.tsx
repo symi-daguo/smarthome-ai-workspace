@@ -6,6 +6,7 @@ import { POINT_ROWS_PER_PAGE, QUOTE_ROWS_PER_PAGE, deliverPointCount } from '../
 import { customerPage } from '../lib/planSanitize';
 import { useFloorplanVisual, type SlidePlan } from './PlanSlide';
 
+import { FIXED_COLOR, blackAlpha } from '../theme/tokens';
 /**
  * 手机竖屏用的「纵向卡片」方案页（1.7.15）。
  *
@@ -64,7 +65,7 @@ export function PlanSlideStack({
   return (
     <section
       data-stack-page={index}
-      style={{ background: t.bg, color: t.text, borderRadius: 14, padding: '18px 16px 20px', boxShadow: '0 2px 16px rgba(0,0,0,.08)', textAlign: 'left' }}
+      style={{ background: t.bg, color: t.text, borderRadius: 14, padding: '18px 16px 20px', boxShadow: `0 2px 16px ${blackAlpha(0.08)}`, textAlign: 'left' }}
     >
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
         <span style={{ fontSize: 13, fontWeight: 800, color: t.accent, letterSpacing: '0.08em' }}>{String(index + 1).padStart(2, '0')}</span>
@@ -109,7 +110,7 @@ export function PlanSlideStack({
         <ul style={{ margin: '0 0 4px', padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
           {bullets.map((b, i) => (
             <li key={i} style={{ display: 'flex', gap: 10, background: t.surface, borderRadius: 10, padding: '10px 12px', fontSize: 14, lineHeight: 1.7, color: t.text }}>
-              <span style={{ flex: 'none', width: 22, height: 22, borderRadius: '50%', background: t.accent, color: '#fff', fontSize: 11, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              <span style={{ flex: 'none', width: 22, height: 22, borderRadius: '50%', background: t.accent, color: FIXED_COLOR.onDark, fontSize: 11, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
                 {i + 1}
               </span>
               <span>{b}</span>
@@ -134,7 +135,7 @@ export function PlanSlideStack({
       {isQuote ? (
         quoteRows.length ? (
           <div style={{ marginTop: 6 }}>
-            <div style={{ display: 'flex', fontSize: 12, fontWeight: 800, color: '#fff', background: t.accent, borderRadius: '8px 8px 0 0', padding: '8px 10px' }}>
+            <div style={{ display: 'flex', fontSize: 12, fontWeight: 800, color: FIXED_COLOR.onDark, background: t.accent, borderRadius: '8px 8px 0 0', padding: '8px 10px' }}>
               <span style={{ width: '48%' }}>设备</span>
               <span style={{ width: '18%', textAlign: 'right' }}>数量</span>
               <span style={{ width: '34%', textAlign: 'right' }}>小计</span>

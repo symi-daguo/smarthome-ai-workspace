@@ -1254,13 +1254,13 @@ html[data-theme='dark'] .warroom-store-radar-ring {
   display: flex;
   align-items: center;
   gap: 2px;
-  max-width: calc(100% - 160px);
+  max-width: calc(100% - 16px);
+  flex-wrap: wrap;
   padding: 3px 6px;
   border-radius: 8px;
   border: 1px solid var(--app-line);
   background: var(--app-surface-elevated);
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow-x: hidden;
 }
 
 .warroom-map-legend::-webkit-scrollbar {
@@ -1277,10 +1277,18 @@ html[data-theme='dark'] .warroom-store-radar-ring {
   border-radius: 6px;
   background: transparent;
   color: var(--app-ink);
-  font-size: 11px;
+  font-size: var(--text-xs);
+  min-height: 26px;
   line-height: 1.5;
   cursor: pointer;
   white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .warroom-map-legend button {
+    min-height: var(--touch-target);
+    padding: 4px 8px;
+  }
 }
 
 .warroom-map-legend button:hover {
@@ -1304,32 +1312,17 @@ html[data-theme='dark'] .warroom-store-radar-ring {
 }
 
 .warroom-map-legend .warroom-legend-note {
-  flex: none;
-  padding-left: 6px;
-  font-size: 10px;
+  flex: 1 1 100%;
+  padding: 2px 2px 0;
+  font-size: var(--text-xs);
   color: var(--app-ink-muted);
-  white-space: nowrap;
 }
 
 @media (max-width: 767px) {
   .warroom-map-legend {
-    /* 底线留给署名条，避免两块浮层在 390 上互相压住 */
-    bottom: 30px;
+    bottom: 8px;
     max-width: calc(100% - 16px);
   }
-}
-
-/*
- * 聚合数量（1.7.20）：DOM 标记叠在聚合圈中心，圈的大小之外再给一个确切数字。
- * pointer-events: none —— 点数字要能穿透到下面的聚合圈，走同一条「点开聚合」逻辑。
- */
-.warroom-cluster-count {
-  pointer-events: none;
-  font-size: 11px;
-  font-weight: 650;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  user-select: none;
 }
 
 /*

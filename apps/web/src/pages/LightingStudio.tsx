@@ -6,7 +6,7 @@ import { api, fileUrl, VIDEO_TIMEOUT_MS } from '../lib/api';
 import { downloadCsv } from '../lib/download';
 import { compressImage } from '../lib/compress';
 import { PageHeader } from '../components/PageHeader';
-import { BRAND_PRIMARY, fillHeightContainerStyle } from '../theme/tokens';
+import { BRAND_PRIMARY, fillHeightContainerStyle, FIXED_COLOR, blackAlpha } from '../theme/tokens';
 import { PAGE_TITLES } from '../data/pageTitles';
 
 const { Text } = Typography;
@@ -769,7 +769,7 @@ export function LightingStudio(): ReactNode {
                       />
                     );
                   })}
-                  <div style={{ position: 'absolute', right: 8, bottom: 8, background: 'rgba(0,0,0,.62)', color: '#fff', borderRadius: 6, padding: '2px 8px', fontSize: 12 }}>
+                  <div style={{ position: 'absolute', right: 8, bottom: 8, background: blackAlpha(0.62), color: FIXED_COLOR.onDark, borderRadius: 6, padding: '2px 8px', fontSize: 12 }}>
                     {(playhead * durationSec).toFixed(1)}s / {durationSec}s
                   </div>
                 </div>
@@ -865,7 +865,7 @@ export function LightingStudio(): ReactNode {
                           </Button>
                         </div>
                       ))}
-                      <Text type="secondary" style={{ fontSize: 11 }}>
+                      <Text type="secondary" style={{ fontSize: 12 }}>
                         未归组：{fixtures.filter((f) => !f.circuit).length} 盏
                       </Text>
                     </Space>
@@ -1023,7 +1023,7 @@ export function LightingStudio(): ReactNode {
 
                 </Space>
                 {videoUrl && (
-                  <video src={videoUrl} controls style={{ width: '100%', borderRadius: 12, background: '#000' }} />
+                  <video src={videoUrl} controls style={{ width: '100%', borderRadius: 12, background: FIXED_COLOR.mediaBlack }} />
                 )}
               </Space>
             </Card>

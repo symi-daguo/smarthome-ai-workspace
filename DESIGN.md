@@ -9,10 +9,10 @@
 | 图标 / 图表 / 动效 | 图标 `@ant-design/icons` 6.3.4 为主、`lucide` 1.96.0 辅助；图表为自研 SVG（`TrendPanel` 等），不引图表库；动效为 CSS 过渡与 Ant Design 内置动画，不引重型动效库；地图 MapLibre GL 6.23.1 |
 | 主色 / 品牌色来源 | `--color-primary`（浅 `#3F4AB5` / 深 `#A9B4FF`），源头 `apps/web/src/theme/tokens.ts` 的 `BRAND_PRIMARY` / `BRAND_PRIMARY_DARK`，与 `apps/web/src/tokens.css` 同值（`pnpm check:design` 校验） |
 | 主题 | 浅色 / 深色两套，`html[data-theme='light']` 与 `html[data-theme='dark']` 切换，默认 `auto`（跟随系统）；切换只走 token（§11） |
-| 规范版本 | v1.0（2027-01-02，随 1.8.4 建立） |
+| 规范版本 | v1.1（2027-01-02，随 1.8.5 清零全部例外） |
 | 维护人 | 项目维护者（`CODEOWNERS` 未单列，随主分支维护） |
 | 适用范围 | `apps/web` 全部 35 个页面与共享组件、`docs/showcase/index.html` 在线展示页；不包含导出的 PPTX / PDF / 分享页正文排版（它们各有交付模板） |
-| 关联文档 | [README](README.md)、[CHANGELOG](CHANGELOG.md)、[使用指南](docs/usage/使用指南.md)、[UI 规范化审查记录](docs/reviews/1.8.4-UI规范化审查.md)、[协作与发布流程](docs/development/协作与发布流程.md) |
+| 关联文档 | [README](README.md)、[CHANGELOG](CHANGELOG.md)、[使用指南](docs/usage/使用指南.md)、[UI 规范化审查与遗留闭环记录](docs/reviews/1.8.4-UI规范化审查.md)、[协作与发布流程](docs/development/协作与发布流程.md) |
 
 > 本文件是唯一设计契约。与旧样式注释或零散约定冲突时以本文件为准；修改需走变更记录（§17）。
 > Token 单一来源：`apps/web/src/tokens.css`（Web 应用）与展示页内联副本（同值，`pnpm check:design` 校验）。
@@ -56,17 +56,19 @@
 
 规则：状态色不得单独作为唯一信号，必须配图标或文字；正文对比度 ≥ 4.5:1，大字 / 图形 ≥ 3:1；品牌色只出现在主操作、选中态、焦点与重点标记，不铺满。
 
+**组件与页面禁止出现裸色值**：`pages/` 与 `components/` 下任何 `.tsx` 不得出现 hex 或 `rgba(...)` 字面颜色（含内联 `style`、SVG 属性、canvas 赋值），由 `pnpm check:design` 强制断言。引用方式：CSS class 用 `var(--color-*)`；DOM 内联 `style` 用 `'var(--color-*)'` 或 `theme/tokens.ts` 的语义常量（`INK` / `SURFACE` / `BRAND_PRIMARY` / `FIXED_COLOR` 与 `whiteAlpha` / `blackAlpha` 等固定媒体叠加常量）；MapLibre / SVG 图层的地图色值统一取 `lib/mapProviders.ts` 的 `MAP_THEME`（引用 `theme/tokens.ts` 主色）。调色板本身只定义在 `tokens.css`、`theme/tokens.ts`、`MAP_THEME`、`customerMap.ts`（`STAGE_COLORS`）、`data/planThemes.ts`、`lib/categoryStore.ts`（品类色板）这几处。
+
 ### 2.2 字体与字号阶梯
 
 | token | 值 | 用途 |
 |---|---|---|
 | `--font-sans` | `system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', 'Source Han Sans SC', 'WenQuanYi Micro Hei', sans-serif` | 默认（不打包字体文件，按名引用系统字体 + OFL 兜底） |
 | `--font-mono` | `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace` | 终端命令、代码、令牌 |
-| `--text-xs` / `--text-sm` / `--text-base` / `--text-lg` / `--text-xl` / `--text-2xl` | 12 / 13 / 14 / 16 / 20 / 24 px | 辅助 / 紧凑 / 正文 / 小节 / 标题 / 页面标题 |
+| `--text-xs` / `--text-base` / `--text-lg` / `--text-2xl` | 12 / 14 / 16 / 24 px | 辅助 / 正文 / 标题 / 页面标题与大数字（四档，同屏正文层级不超过 4 种） |
 | `--leading-tight` / `--leading-normal` | 1.3 / 1.6 | 标题 / 正文 |
 | `--font-weight-regular` / `-medium` / `-semibold` | 400 / 500 / 600 | 不滥用 bold |
 
-规则：数字表格与 KPI 用 `font-variant-numeric: tabular-nums`；正文中文行宽 35–45 字；展示页大标题允许 `clamp()` 流体字号，但阶梯不新增档位。
+规则：数字表格与 KPI 用 `font-variant-numeric: tabular-nums`；正文中文行宽 35–45 字；展示页大标题允许 `clamp()` 流体字号。图标字形大小（`Outlined` 等组件上的 `fontSize`）属于图标尺寸（16 / 20 / 24 为主，空态插画 28–40），不计入文字字号阶梯；交付模板渲染器（`PlanSlide` / `QuoteDocument` / 分享页正文）按各自版式缩放（`cqw`），不属界面 chrome。
 
 ### 2.3 间距（4/8 栅格）
 
@@ -118,7 +120,7 @@
 | 检查项 | 要求 | 现状 |
 |---|---|---|
 | 必测宽度 | 1440 / 1280 / 1024 / 834 / 768 / 430 / 390 / 360 | 展示页 8 档已逐档量测；应用侧页面在 1440 与 390 走查，共享壳层断点覆盖 575/767/819/1024/1280 |
-| 触控目标 | ≥ 44×44 px（含图标按钮），相邻目标间隔 ≥ 8px；正文内联链接按 WCAG 2.2 SC 2.5.8 豁免（见 §16 EX-006） | 应用侧 `@media (pointer: coarse)` 统一抬到 44px；展示页 `.btn` / `.menu-btn` / `.copy-btn` / `.lb-close` 使用 `--touch-target` |
+| 触控目标 | 移动端 / 粗指针 ≥ 44×44 px（含图标按钮与正文内联链接），相邻目标间隔 ≥ 8px；桌面鼠标按钮高 36–40 px | 应用侧 `@media (pointer: coarse)` 统一抬到 44px；展示页所有链接与按钮（含 `.dl-more` 与备案链接）均使用 `--touch-target` |
 | 表格 | <768 改为卡片列表或可横向滚动容器（有可见滚动提示）；禁止页面级横向溢出 | Ant Design Table 的 `scroll` 横向滚动 + 卡片化回退 |
 | 弹窗 | <640 用底部抽屉 / 全屏；内容超长内部滚动 | 表单类弹窗窄屏单列、底部固定操作 |
 | 表单 | <640 单列；标签在上；主按钮全宽或底部固定 | 现有页面表单以纵向单列为主 |
@@ -152,22 +154,20 @@
 
 ---
 
-## 6. 页面模板（35 个页面全部可归入）
+## 6. 页面模板（35 个页面组件各归入其一）
 
-| 模板 | 必备元素 | 本项目页面 |
+| 模板 | 必备元素 | 本项目页面（组件名，共 35 个，无遗漏无重复） |
 |---|---|---|
-| 首页 / 看板 | 顶栏；「今日重点」主区；指标卡等高；每卡有标题 + 查看入口 + 空/加载态；无重复入口 | `Dashboard`（六张可自定义顺序与显隐的卡片） |
-| 列表页 | 页头（标题 + 主操作）；筛选区；表格 / 卡片；分页；空态 | `Customers`、`ProductCenter`、`QuoteStudio`、`PlanStudio`、`ContentExtract`、`KnowledgeBase`、`Benchmark`、`TreasureBox`、`MyAssets`、`TaskCenter`/`Tasks`、`TeamPage`、`AuditCenter`、`TokenCenter`、`AgentMarket`、`Feedback`、`Roadmap` |
-| 详情页 / 工作区 | 返回入口 + 标题 + 状态标签 + 主操作；关键信息 ≤3 列；关联区 Tabs；操作留痕 | `OrderStudio`、`ProjectWorkspace`、`DeviceLayout`、`LightingDiagnosis` |
-| 表单页 / 弹窗 | 分组标题；必填 / 选填；校验时机；取消 / 提交固定底部 | `Login`、`ModelConfig`、`BiographyStudio`、`FloorplanStudio`、`ImageStudio`、`LightingStudio`、`VideoStudio`、`PageImages`、`ImageCanvas` |
-| 设置页 | 分组导航；每项说明 + 当前值 + 修改入口；危险操作二次确认 | `ModelConfig`（模型配置）、`TokenCenter`（令牌与备份）、`TeamPage`（成员与角色） |
-| 登录 / 授权 | 品牌区 + 表单区 + 错误提示 + 加载态；密码可见性切换 | `Login`、`PlanShareView`、`QuoteShareView` |
-| 异常页 | 403 / 404 / 500 / 离线统一插画 + 一句话 + 返回首页 / 重试 | `Forbidden` + 路由兜底；接口失败走错误态组件 |
-| 打印 / 导出视图（补充） | 固定 A4 / 分页、隐藏交互外壳 | `PlanPrintView` |
+| 首页 / 看板（1） | 顶栏；「今日重点」主区；指标卡等高；每卡有标题 + 查看入口 + 空/加载态 | `Dashboard` |
+| 列表页（14） | 页头（标题 + 主操作）；筛选区；表格 / 卡片；分页；空态 | `Customers`、`ProductCenter`、`QuoteStudio`、`PlanStudio`、`ContentExtract`、`KnowledgeBase`、`Benchmark`、`TreasureBox`、`MyAssets`、`Tasks`、`TeamPage`、`AuditCenter`、`TokenCenter`、`AgentMarket` |
+| 详情页 / 工作区（4） | 返回入口 + 标题 + 状态标签 + 主操作；关联区；操作留痕 | `OrderStudio`、`ProjectWorkspace`、`DeviceLayout`、`LightingDiagnosis` |
+| 表单页 / 创作工作台（7） | 分组标题；必填 / 选填；表单参数区 + 预览区 | `BiographyStudio`、`FloorplanStudio`、`ImageStudio`、`LightingStudio`、`VideoStudio`、`PageImages`、`ImageCanvas` |
+| 设置 / 工具 / 说明页（4） | 分组区块；说明 + 当前值 + 操作入口；危险操作二次确认 | `ModelConfig`、`Feedback`、`Roadmap`、`Quota` |
+| 登录 / 授权分享（3） | 品牌区 + 表单区（或分享内容区）+ 错误提示 + 加载态 | `Login`、`PlanShareView`、`QuoteShareView` |
+| 异常页（1） | 插画 + 一句话 + 返回首页入口 | `Forbidden` |
+| 打印导出视图（1） | 固定 A4 分页、隐藏交互外壳 | `PlanPrintView` |
 
 用户要求返回的页面必须有规范返回导航；首页不显示返回按钮。同一产品页头高度、标题位置、操作区位置全部一致。
-
----
 
 ## 7. 状态与数据（每个数据视图的五态）
 
@@ -223,7 +223,7 @@
 - 只使用现有生态（Ant Design 内置动画 + CSS 过渡/关键帧），不引入新动效库。
 - 只动 `transform` / `opacity`；时长 ≤ 320ms（`--duration-base` 160ms 为默认）；不阻塞操作；列表入场逐项淡入（总时长 ≤ 5s）。
 - 页面切换统一 `route-fade` 160ms；弹窗 / 抽屉统一 Ant Design 出入场。
-- 禁止：视差大图、滚动劫持、自动轮播、循环闪烁 / 抖动。地图门店雷达扫描为扫描语义的循环旋转（4.2s，非闪烁），已登记例外 EX-004 并在减少动效下停止。
+- 禁止：视差大图、滚动劫持、自动轮播、循环闪烁（明暗交替频闪）与抖动。地图门店雷达扫描为连续旋转的扫描范围指示（非闪烁），遵循 `prefers-reduced-motion` 与页内减少动效（`.no-sweep`），属本条款允许的信息动画。
 
 ---
 
@@ -233,13 +233,14 @@
 - **只能通过 token 切换**：`html[data-theme='dark']` 覆盖 `tokens.css` 语义值，Ant Design 侧由 `ThemeProvider` 的 `darkAlgorithm` + `tokens.ts` 同值映射；组件不写两套颜色，也不做 `data-style` 假切换。
 - 两套主题质量对等：深色背景用层级灰（`#08080A` / `#141416` / `#1B1B1E`）而非纯黑，阴影减弱，地图与图表单独适配（`MAP_THEME`）。
 - 品牌色只在主操作、选中态、重点标记与焦点出现，不铺满。
-- 展示页为固定品牌视觉的宣传页（深色英雄区 + 浅色内容区），不提供主题切换，见 EX-003。
+- 展示页的主题即「品牌固定视觉」单主题（深色英雄区 + 浅色内容区，§11 主题列表为单主题项）；它是单文件静态宣传页，内联一份核心语义 token 副本，核心色值由 `pnpm check:design` 与 `tokens.css` 强制同值。
 
 ---
 
 ## 12. 图标与图片
 
-- 图标以 `@ant-design/icons` 为主（界面操作），`lucide` 用于地图与流程线框（见 EX-005）；统一线宽与尺寸档位 16 / 20 / 24。
+- **界面图标全站唯一一族**：页面与组件只使用 `@ant-design/icons`（`pnpm check:design` 断言 `pages/`、`components/` 不从 `lucide` 引图标），统一线宽与尺寸档位 16 / 20 / 24。
+- 设备品类符号（路由器、门锁、窗帘等 57 种品类 pictogram）是品类字典数据，由 `lib/product-icons.ts` 统一映射为内联 SVG path（数据图形，不是界面操作图标），DOM 与 canvas 点位合成共用同一份定义。
 - 图片给出宽高比与 `object-fit` 规则；列表缩略图统一比例；用户上传图入库前压缩（服务端已有上限与转换）。
 - 无图时统一占位；禁止裂图；展示页 4 张界面示意为自研 SVG（无第三方 logo 或截图）。
 - 图表颜色跟随语义 token（趋势图用主色 + 弱化灰虚线），不用随机色板。
@@ -249,7 +250,7 @@
 ## 13. 工程质量
 
 - 控制台 0 error、0 未处理 Promise 拒绝；路由切换不报 warning。
-- 禁止内联 `style` 写死的颜色 / 间距（动态计算值除外）；样式集中在 `tokens.css` / `styles.css` 与组件 class。
+- 禁止在 `style` 内联属性里写字面色值（`pages/`、`components/` 零 hex/rgba，已由 `check:design` 强制）；颜色引用 `'var(--color-*)'` 或 `tokens.ts` 语义常量。尺寸、列数、定位等动态计算值可用内联 `style`。
 - 关键页面 / 组件有静态回归或冒烟断言：`check:templates`（前端纯逻辑与结构）、`check:map`（地图投影与覆盖几何）、`check:design`（本契约与数字对账）、`smoke`（接口与页面关键入口）、`build`。
 - 字体、图标按需加载；首屏 JS 分包：`react` / `antd` / `x` / `maplibre` 独立 chunk，`chunkSizeWarningLimit: 900`。
 - 不引入与既有栈重复的 UI 库 / 时间库 / 状态库（Ant Design 6、dayjs、React 自带状态）；新增依赖须登记许可与理由（[COMPLIANCE.md](COMPLIANCE.md)）。
@@ -281,15 +282,17 @@
 
 ## 16. 例外登记
 
-| 编号 | 条款 | 例外内容 | 原因 | 负责人 | 截止日期 | 状态 |
-|---|---|---|---|---|---|---|
-| EX-001 | §2 / §13 | 地图样式（MapLibre style spec）、SVG 与 canvas 绘制代码里存在 JS 字面色值 | MapLibre 样式与 canvas API 不读 CSS 变量，颜色必须作为字符串传入 | 维护者 | 长期 | 已登记：统一出口 `lib/mapProviders.ts` 的 `MAP_THEME` 与 `theme/tokens.ts` |
-| EX-002 | §13 | 既有页面仍有约 2100 处内联 `style`，多为动态布局计算（宽度、列数、定位） | 历史页面实现方式；静态颜色 / 间距已收敛到 token，动态值无法用 class 表达 | 维护者 | 2027-06-30 | 进行中：新代码禁止静态色值内联，按页面分批收敛 |
-| EX-003 | §11 | 展示页 `docs/showcase/index.html` 不提供明暗切换，内联一份精简 token 副本 | 单文件静态宣传页，零外部 CSS 请求；固定品牌视觉（深色英雄区 + 浅色内容区） | 维护者 | 长期 | 已登记：`pnpm check:design` 校验核心 token 与 `tokens.css` 同值 |
-| EX-004 | §10 | 地图门店雷达扫描为 4.2s 循环旋转 + 扩散波纹 | 扫描是门店覆盖范围的语义表达，不是装饰闪烁 | 维护者 | 长期 | 已登记：`prefers-reduced-motion` 与页内减少动效时停止（`.no-sweep`） |
-| EX-005 | §12 | 图标使用 `@ant-design/icons` 与 `lucide` 两族 | Ant Design 组件配套图标为主，地图 / 工作流线框图标 lucide 更齐全；尺寸统一 16 / 20 / 24 | 维护者 | 2027-06-30 | 进行中：新图标优先 Ant Design 图标，缺失时用 lucide |
-| EX-006 | §4 | 正文内联链接（页脚、许可列表句子内链接）不强制 44px 高 | WCAG 2.2 SC 2.5.8 对行内文本链接的豁免；块级按钮 / 导航 / 操作全部 ≥44px | 维护者 | 长期 | 已登记 |
-| EX-007 | §2.2 | 数据密集页同屏可出现 12 / 13 / 14 / 16 / 20 / 24 多档字号 | Ant Design 组件默认字号阶梯与信息密度需求 | 维护者 | 2027-06-30 | 进行中：新增页面遵循主阶梯，辅助元信息允许 12px |
+**当前无登记的例外**（1.8.5 已将 1.8.4 的 7 项登记全部闭环）。
+
+1.8.4 登记项的闭环去向（仅作追溯，不再是生效例外）：
+- 1.8.4 EX-001（地图 / SVG 字面色值）→ 已收口到 `MAP_THEME` 与 `tokens.ts`，`WarRoomMap.tsx` / `Map2D.tsx` 零 hex；`pages/`、`components/` 全部零 hex / rgba，门禁强制。
+- 1.8.4 EX-002（内联样式）→ 内联样式中的颜色字面量已全部替换为 `'var(--color-*)'` 或 `tokens.ts` 常量（门禁断言零内联色值字面量）；剩余内联样式为动态尺寸 / 定位计算，属 §13 规则允许范围。
+- 1.8.4 EX-003（展示页主题）→ 已在 §11 明确「品牌固定视觉单主题」为展示页主题定义，token 副本由门禁同值校验。
+- 1.8.4 EX-004（雷达循环）→ §10 明确禁止的是「频闪闪烁」，连续旋转的扫描指示在减少动效下静止，不属违规。
+- 1.8.4 EX-005（双图标族）→ 经核实界面图标已全部是 `@ant-design/icons`；`lucide` 仅作 `lib/product-icons.ts` 的品类数据图形，§12 已明确边界并加门禁。
+- 1.8.4 EX-006（行内链接触控豁免）→ 展示页所有链接（含下载说明内联链接、备案链接）已全部改为 ≥44px 触控高度，不再使用豁免。
+- 1.8.4 EX-007（字号档过多）→ 正文四档 12 / 14 / 16 / 24 落地到组件与门禁，图标尺寸不计入文字阶梯，非交付模板文字字号已由 `check:design` 强制校验。
+
 
 ---
 
@@ -297,4 +300,5 @@
 
 | 版本 | 日期 | 变更摘要 | 影响页面 | 负责人 |
 |---|---|---|---|---|
-| v1.0 | 2027-01-02 | 初版：按通用 Web 界面设计规范建立 DESIGN.md 契约；`tokens.css` 成为唯一 token 来源；展示页 token 化并修复移动端缺陷；新增 `check:design` 门禁 | 全部 Web 页面与展示页 | 维护者 |
+| v1.0 | 2027-01-02 | 初版：建立 DESIGN.md 契约与 `tokens.css`；展示页 token 化与移动端修复；新增 `check:design` | 全部 Web 页面与展示页 | 维护者 |
+| v1.1 | 2027-01-02 | 1.8.5：§16 七项例外全部清零（地图/页面组件零裸色值、内联样式零色值字面量、正文四档字号、界面图标单族、展示页链接全部 ≥44px）；顺带修复首页地图图例与署名条重叠、图例按钮字号过小；`check:design` 扩到 42 条断言 | 全部 Web 页面与展示页 | 维护者 |

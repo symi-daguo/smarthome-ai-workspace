@@ -11,6 +11,7 @@ import { downloadPlanHtml, offlineDemoOf } from '../lib/planHtmlExport';
 import { deliverPages, floorplanListPageNo, quoteListPageNo, type QuoteSummary } from '../lib/planPages';
 import { useBranding } from '../lib/branding';
 
+import { FIXED_COLOR, blackAlpha } from '../theme/tokens';
 const { Text, Title } = Typography;
 
 interface SharePlan {
@@ -250,7 +251,7 @@ export function PlanShareView(): ReactNode {
           </button>
           <button
             onClick={() => window.print()}
-            style={{ fontSize: 13, minHeight: 44, padding: '6px 16px', borderRadius: 9999, border: 'none', background: t.accent, color: '#fff', cursor: 'pointer' }}
+            style={{ fontSize: 13, minHeight: 44, padding: '6px 16px', borderRadius: 9999, border: 'none', background: t.accent, color: FIXED_COLOR.onDark, cursor: 'pointer' }}
           >
             保存为 PDF / 打印
           </button>
@@ -265,14 +266,14 @@ export function PlanShareView(): ReactNode {
         {videos.length > 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {videos.map((v, vi) => (
-              <div key={vi} style={{ boxShadow: '0 2px 16px rgba(0,0,0,.08)', background: t.surface, overflow: 'hidden' }}>
+              <div key={vi} style={{ boxShadow: `0 2px 16px ${blackAlpha(0.08)}`, background: t.surface, overflow: 'hidden' }}>
                 {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
                 <video
                   src={v.url}
                   controls
                   preload="metadata"
                   playsInline
-                  style={{ display: 'block', width: '100%', maxHeight: '56vh', background: '#000' }}
+                  style={{ display: 'block', width: '100%', maxHeight: '56vh', background: FIXED_COLOR.mediaBlack }}
                 />
                 {v.title ? (
                   <div style={{ padding: '10px 16px', fontSize: 13, color: t.sub }}>{v.title}</div>
@@ -287,7 +288,7 @@ export function PlanShareView(): ReactNode {
           <PlanInteractiveViewer pages={shown.pages} slidePlan={slidePlan} t={t} demo={demo} title={plan.title} />
         ) : (
           shown.pages.map((p, i) => (
-            <div key={i} style={{ boxShadow: dense ? 'none' : '0 2px 16px rgba(0,0,0,.08)' }}>
+            <div key={i} style={{ boxShadow: dense ? 'none' : `0 2px 16px ${blackAlpha(0.08)}` }}>
               {dense ? (
                 <PlanSlideStack page={p} index={i} plan={slidePlan} t={t} listNo={floorplanListPageNo(shown.pages, i)} quoteNo={quoteListPageNo(shown.pages, i)} />
               ) : (
@@ -308,7 +309,7 @@ export function PlanShareView(): ReactNode {
           className="plan-present-overlay"
           role="dialog"
           aria-label="方案放映"
-          style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#0b0c0e', overflowY: 'auto', padding: 12 }}
+          style={{ position: 'fixed', inset: 0, zIndex: 1000, background: FIXED_COLOR.surfaceDark, overflowY: 'auto', padding: 12 }}
         >
           <div style={{ maxWidth: 1400, margin: '0 auto' }}>
             <PlanInteractiveViewer pages={shown.pages} slidePlan={slidePlan} t={t} demo={null} title={plan.title} onClose={stopPresent} />

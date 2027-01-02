@@ -609,12 +609,12 @@ export function TokenCenter(): ReactNode {
           <UserAvatar user={user} size={56} shape="square" fontSize={24} allowUpload />
           <div>
             <Space size={8}>
-              <Text strong style={{ fontSize: 17 }}>{user?.displayName ?? '未命名'}</Text>
+              <Text strong style={{ fontSize: 16 }}>{user?.displayName ?? '未命名'}</Text>
               {membership ? <Tag>{PLAN_META[membership.plan]?.label ?? membership.plan}</Tag> : null}
             </Space>
             <div>
               <Space size={8} wrap>
-                <Text type="secondary" style={{ fontSize: 13 }}>
+                <Text type="secondary" style={{ fontSize: 12 }}>
                   {user?.phone ? `${user.phone.slice(0, 3)}****${user.phone.slice(7)}` : ''}
                   {membership ? ` · 公司 ${membership.tenantName}` : ''}
                 </Text>
@@ -651,7 +651,7 @@ export function TokenCenter(): ReactNode {
       >
         <Space orientation="vertical" size={6} style={{ width: '100%' }}>
           <Space align="center" wrap>
-            <Text style={{ fontSize: 13 }}>安装调试费率</Text>
+            <Text style={{ fontSize: 12 }}>安装调试费率</Text>
             <InputNumber
               min={0}
               max={100}
@@ -705,7 +705,7 @@ export function TokenCenter(): ReactNode {
           </Text>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 560 }}>
             <div>
-              <Text style={{ fontSize: 13 }}>品牌名（产品名）</Text>
+              <Text style={{ fontSize: 12 }}>品牌名（产品名）</Text>
               <Input
                 value={desktopForm.brandName}
                 onChange={(e) => setDesktopForm((prev) => ({ ...prev, brandName: e.target.value }))}
@@ -714,7 +714,7 @@ export function TokenCenter(): ReactNode {
               />
             </div>
             <div>
-              <Text style={{ fontSize: 13 }}>品牌图标地址</Text>
+              <Text style={{ fontSize: 12 }}>品牌图标地址</Text>
               <Input
                 value={desktopForm.brandLogoUrl}
                 onChange={(e) => setDesktopForm((prev) => ({ ...prev, brandLogoUrl: e.target.value }))}
@@ -723,7 +723,7 @@ export function TokenCenter(): ReactNode {
               />
             </div>
             <div>
-              <Text style={{ fontSize: 13 }}>语音合成服务地址</Text>
+              <Text style={{ fontSize: 12 }}>语音合成服务地址</Text>
               <Input
                 value={desktopForm.narrationTtsUrl}
                 onChange={(e) => setDesktopForm((prev) => ({ ...prev, narrationTtsUrl: e.target.value }))}
@@ -732,7 +732,7 @@ export function TokenCenter(): ReactNode {
               />
             </div>
             <div>
-              <Text style={{ fontSize: 13 }}>语音合成服务令牌</Text>
+              <Text style={{ fontSize: 12 }}>语音合成服务令牌</Text>
               <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
                 <Input.Password
                   value={desktopForm.narrationTtsToken}
@@ -784,7 +784,7 @@ export function TokenCenter(): ReactNode {
           if (items.length === 0) return null;
           return (
             <div key={group} style={{ marginBottom: 14 }}>
-              <Text strong style={{ fontSize: 13 }}>{group}</Text>
+              <Text strong style={{ fontSize: 12 }}>{group}</Text>
               <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {items.map((e) => {
                   const on = !hiddenSidebarKeys.has(e.key);
@@ -794,7 +794,7 @@ export function TokenCenter(): ReactNode {
                       style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
                     >
                       <div style={{ minWidth: 0 }}>
-                        <Text style={{ fontSize: 13 }}>{e.label}</Text>
+                        <Text style={{ fontSize: 12 }}>{e.label}</Text>
                         <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>{e.desc}</Text>
                       </div>
                       <Switch
@@ -817,7 +817,7 @@ export function TokenCenter(): ReactNode {
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={12}>
           <Card style={{ height: '100%' }} styles={{ body: { padding: 20 } }}>
-            <Text strong style={{ fontSize: 15 }}>资料与偏好</Text>
+            <Text strong style={{ fontSize: 14 }}>资料与偏好</Text>
             <Form
               form={profileForm}
               layout="vertical"
@@ -865,7 +865,7 @@ export function TokenCenter(): ReactNode {
               />
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 0 2px' }}>
                 <Space orientation="vertical" size={0}>
-                  <Text style={{ fontSize: 13 }}>界面显示额度与开源说明</Text>
+                  <Text style={{ fontSize: 12 }}>界面显示额度与开源说明</Text>
                   <Text type="secondary" style={{ fontSize: 12 }}>默认隐藏。关掉后顶栏额度胶囊、侧栏底部的「额度」入口与顶栏「开源说明」一并隐藏</Text>
                 </Space>
                 <Switch checked={showBilling} onChange={(v) => { setShowBillingState(v); setShowBilling(v); }} />
@@ -880,7 +880,7 @@ export function TokenCenter(): ReactNode {
         <Col xs={24} lg={12}>
           <Card style={{ height: '100%' }} styles={{ body: { padding: 20 } }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <Text strong style={{ fontSize: 15 }}>我的额度</Text>
+              <Text strong style={{ fontSize: 14 }}>我的额度</Text>
               {canGrantTokens ? (
                 <Button size="small" type="primary" onClick={() => setGrantOpen(true)}>
                   发放额度
@@ -898,18 +898,18 @@ export function TokenCenter(): ReactNode {
             />
             <Row gutter={[16, 16]} style={{ marginTop: 14 }}>
               <Col xs={24} md={10}>
-                <div style={{ fontSize: 34, fontWeight: 700, color: token.colorPrimary, lineHeight: 1.2 }}>
+                <div style={{ fontSize: 24, fontWeight: 700, color: token.colorPrimary, lineHeight: 1.2 }}>
                   {balance ? tokenToYuan(balance.tokenBalance) : '--'}
                 </div>
-                <Text type="secondary" style={{ fontSize: 13 }}>额度剩余</Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>额度剩余</Text>
               </Col>
               <Col xs={12} md={7}>
                 <Text type="secondary" style={{ fontSize: 12 }}>累计发放</Text>
-                <div style={{ fontSize: 18, fontWeight: 600 }}>{canViewBilling ? tokenToYuan(total) : '--'}</div>
+                <div style={{ fontSize: 16, fontWeight: 600 }}>{canViewBilling ? tokenToYuan(total) : '--'}</div>
               </Col>
               <Col xs={12} md={7}>
                 <Text type="secondary" style={{ fontSize: 12 }}>已使用</Text>
-                <div style={{ fontSize: 18, fontWeight: 600 }}>{canViewBilling ? tokenToYuan(consumed) : '--'}</div>
+                <div style={{ fontSize: 16, fontWeight: 600 }}>{canViewBilling ? tokenToYuan(consumed) : '--'}</div>
               </Col>
             </Row>
             <Progress percent={canViewBilling ? usedPct : 0} showInfo={false} strokeColor={token.colorPrimary} style={{ marginTop: 12 }} />
@@ -938,7 +938,7 @@ export function TokenCenter(): ReactNode {
         {isAdmin ? (
           <Col xs={24} lg={12}>
             <Card style={{ height: '100%' }} styles={{ body: { padding: 20 } }}>
-              <Text strong style={{ fontSize: 15 }}>数据备份与存储治理</Text>
+              <Text strong style={{ fontSize: 14 }}>数据备份与存储治理</Text>
               <Space orientation="vertical" size={8} style={{ width: '100%', marginTop: 12 }}>
                 <Button icon={<DownloadOutlined />} loading={backing} onClick={() => void downloadBackup()} block>
                   导出全库数据备份（JSON）
@@ -995,7 +995,7 @@ export function TokenCenter(): ReactNode {
           <Card style={{ height: '100%' }} styles={{ body: { padding: 20 } }}>
             <Space size={8} style={{ marginBottom: 12 }}>
               <LockOutlined />
-              <Text strong style={{ fontSize: 15 }}>修改登录密码</Text>
+              <Text strong style={{ fontSize: 14 }}>修改登录密码</Text>
             </Space>
             <Form form={pwdForm} layout="vertical" onFinish={changePassword} requiredMark={false}>
               <Form.Item name="oldPassword" rules={[{ required: true, message: '请输入原密码' }]}>
@@ -1015,7 +1015,7 @@ export function TokenCenter(): ReactNode {
         </Col>
         <Col xs={24} lg={12}>
           <Card style={{ height: '100%' }} styles={{ body: { padding: 20 } }}>
-            <Text strong style={{ fontSize: 15 }}>账号安全</Text>
+            <Text strong style={{ fontSize: 14 }}>账号安全</Text>
             <Text type="secondary" style={{ fontSize: 12, display: 'block', margin: '10px 0 12px' }}>
               登录令牌有效期 7 天，临期自动续期；也可手动刷新换取新令牌，避免过期丢会话。所有操作数据已持久化到数据库，退出不会丢失。
             </Text>

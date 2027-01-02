@@ -14,7 +14,7 @@ import {
   AUDIO_MODES, DEFAULT_EFFECTS, DEFAULT_MUSIC, MAX_EFFECTS_LEN, MAX_MUSIC_LEN,
   audioSupportHint, normalizeAudio, withAudioPrompt, type AudioMode,
 } from '../lib/videoAudio';
-import { pageContainerStyle } from '../theme/tokens';
+import { pageContainerStyle, FIXED_COLOR, blackAlpha } from '../theme/tokens';
 import { PageHeader } from '../components/PageHeader';
 import { PAGE_TITLES } from '../data/pageTitles';
 
@@ -168,7 +168,7 @@ export function VideoStudio(): ReactNode {
     }
   };
 
-  const labelStyle: CSSProperties = { fontSize: 13, color: token.colorTextSecondary, marginBottom: 6, display: 'block' };
+  const labelStyle: CSSProperties = { fontSize: 12, color: token.colorTextSecondary, marginBottom: 6, display: 'block' };
 
   return (
     <div style={pageContainerStyle}>
@@ -189,7 +189,7 @@ export function VideoStudio(): ReactNode {
               marginBottom: 12,
             }}
           >
-            <Text strong style={{ display: 'block', fontSize: 15, marginBottom: 10 }}>
+            <Text strong style={{ display: 'block', fontSize: 14, marginBottom: 10 }}>
               ① 首帧图（可选）：上传或用「我的作品」里的效果图，作为视频第一帧
             </Text>
             {firstFrame ? (
@@ -199,7 +199,7 @@ export function VideoStudio(): ReactNode {
                   alt="首帧预览"
                   style={{ width: 96, height: 64, objectFit: 'cover', borderRadius: 8, border: `1px solid ${token.colorBorderSecondary}` }}
                 />
-                <Text type="secondary" style={{ fontSize: 13, flex: 1 }}>已选择首帧，生成时自动切换图生视频模式</Text>
+                <Text type="secondary" style={{ fontSize: 12, flex: 1 }}>已选择首帧，生成时自动切换图生视频模式</Text>
                 <Button size="small" onClick={() => setFirstFrame(null)}>移除</Button>
               </div>
             ) : (
@@ -215,7 +215,7 @@ export function VideoStudio(): ReactNode {
 
           {/* ② 预设场景 */}
           <div style={{ marginBottom: 14 }}>
-            <Text strong style={{ display: 'block', fontSize: 15, marginBottom: 10 }}>② 预设智能场景</Text>
+            <Text strong style={{ display: 'block', fontSize: 14, marginBottom: 10 }}>② 预设智能场景</Text>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
               {SCENES.map((s) => {
                 const active = scene === s;
@@ -250,7 +250,7 @@ export function VideoStudio(): ReactNode {
 
           {/* 描述 */}
           <div style={{ marginBottom: 14 }}>
-            <Text strong style={{ display: 'block', fontSize: 15, marginBottom: 8 }}>画面说明（可改）</Text>
+            <Text strong style={{ display: 'block', fontSize: 14, marginBottom: 8 }}>画面说明（可改）</Text>
             <textarea
               value={desc}
               onChange={(e) => setDesc(e.target.value)}
@@ -363,7 +363,7 @@ export function VideoStudio(): ReactNode {
               生成视频
             </Button>
 
-            <Text type="secondary" style={{ fontSize: 13 }}>
+            <Text type="secondary" style={{ fontSize: 12 }}>
               用你自己配置的模型生成，约需 1-3 分钟
             </Text>
           </div>
@@ -388,7 +388,7 @@ export function VideoStudio(): ReactNode {
         >
           {videoUrl ? (
             <>
-              <video src={videoUrl} controls autoPlay style={{ width: '100%', borderRadius: 16, background: '#000' }} />
+              <video src={videoUrl} controls autoPlay style={{ width: '100%', borderRadius: 16, background: FIXED_COLOR.mediaBlack }} />
               {/* 工具与工程的连接点：这条片可以直接挂进正在做的方案 */}
               {videoAssetId ? <AttachToPlanButton assetId={videoAssetId} slot="video" label="挂到工程" /> : null}
             </>
@@ -405,7 +405,7 @@ export function VideoStudio(): ReactNode {
 
       {/* 视频案例：点击填入完整分镜描述 */}
       <div style={{ marginTop: 28 }}>
-        <Text strong style={{ display: 'block', fontSize: 15, marginBottom: 10 }}>视频案例（点击把分镜描述写入文本框，建议先在「AI 生图」出图再作首帧）</Text>
+        <Text strong style={{ display: 'block', fontSize: 14, marginBottom: 10 }}>视频案例（点击把分镜描述写入文本框，建议先在「AI 生图」出图再作首帧）</Text>
         <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 8 }}>
           {VIDEO_CASES.map((c) => (
             <div
@@ -421,7 +421,7 @@ export function VideoStudio(): ReactNode {
                 display: 'flex', alignItems: 'flex-end', padding: 12, cursor: 'pointer',
               }}
             >
-              <Text style={{ fontSize: 13, fontWeight: 600, color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,.6)' }}>{c.title}</Text>
+              <Text style={{ fontSize: 12, fontWeight: 600, color: FIXED_COLOR.onDark, textShadow: `0 1px 4px ${blackAlpha(0.6)}` }}>{c.title}</Text>
             </div>
           ))}
         </div>

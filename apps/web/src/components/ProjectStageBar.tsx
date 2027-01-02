@@ -89,7 +89,7 @@ export function ProjectStageBar({ stage, orderId, projectId, onSelect }: Project
     <nav className="stage-bar" aria-label="项目阶段" style={{ marginBottom: 14 }}>
       <div className="stage-bar__head">
         <Space size={8} wrap>
-          <Text strong style={{ fontSize: 13 }}>项目阶段</Text>
+          <Text strong style={{ fontSize: 12 }}>项目阶段</Text>
           <Text type="secondary" style={{ fontSize: 12 }}>
             第 {index + 1}/8 步 · {JOURNEY_LABELS[current]}
           </Text>

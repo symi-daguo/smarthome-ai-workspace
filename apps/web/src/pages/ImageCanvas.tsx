@@ -435,7 +435,7 @@ export function ImageCanvas(): ReactNode {
                           正在出图，可继续补充描述或切换到别的对话
                         </div>
                       ) : t.status === 'failed' ? (
-                        <div style={{ border: `1px solid ${token.colorErrorBorder}`, background: token.colorErrorBg, borderRadius: 12, padding: 16, fontSize: 13 }}>
+                        <div style={{ border: `1px solid ${token.colorErrorBorder}`, background: token.colorErrorBg, borderRadius: 12, padding: 16, fontSize: 12 }}>
                           出图失败：{t.error ?? '未配置模型 Key'}
                           <Button size="small" style={{ marginLeft: 12 }} onClick={() => void regenerate(t)}>重试</Button>
                         </div>
@@ -542,7 +542,7 @@ export function ImageCanvas(): ReactNode {
               <span
                 style={{
                   display: 'inline-flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px',
-                  border: `1px solid ${token.colorBorder}`, borderRadius: 8, cursor: 'pointer', fontSize: 13,
+                  border: `1px solid ${token.colorBorder}`, borderRadius: 8, cursor: 'pointer', fontSize: 12,
                 }}
               >
                 <AppstoreOutlined /> 参考图

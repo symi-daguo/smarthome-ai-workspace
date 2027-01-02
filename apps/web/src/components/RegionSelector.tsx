@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { App as AntApp, Button, Modal, Space, Tag, Typography, theme } from 'antd';
 import { HighlightOutlined } from '@ant-design/icons';
 
+import { FIXED_COLOR } from '../theme/tokens';
 const { Text } = Typography;
 
 export interface RegionSelection {
@@ -72,13 +73,13 @@ export function RegionSelector({ open, imageUrl, onCancel, onConfirm }: Props): 
     g.lineCap = 'round';
     g.lineJoin = 'round';
     g.lineWidth = Math.max(8, c.width * 0.012);
-    g.strokeStyle = 'rgba(79,70,229,.85)';
+    g.strokeStyle = FIXED_COLOR.brandOverlay85;
     for (const stroke of [...marksRef.current, ...(curRef.current ? [curRef.current] : [])]) {
       if (stroke.length < 2) {
         if (stroke.length === 1) {
           g.beginPath();
           g.arc(stroke[0].x, stroke[0].y, g.lineWidth / 2, 0, Math.PI * 2);
-          g.fillStyle = 'rgba(79,70,229,.85)';
+          g.fillStyle = FIXED_COLOR.brandOverlay85;
           g.fill();
         }
         continue;
@@ -140,13 +141,13 @@ export function RegionSelector({ open, imageUrl, onCancel, onConfirm }: Props): 
     mask.height = c.height;
     const mg = mask.getContext('2d');
     if (!mg) return;
-    mg.fillStyle = '#ffffff';
+    mg.fillStyle = FIXED_COLOR.onDark;
     mg.fillRect(0, 0, mask.width, mask.height);
     mg.globalCompositeOperation = 'destination-out';
     mg.lineCap = 'round';
     mg.lineJoin = 'round';
     mg.lineWidth = Math.max(16, c.width * 0.03); // 比描边粗，确保圈得住
-    mg.strokeStyle = '#000';
+    mg.strokeStyle = FIXED_COLOR.mediaBlack;
     for (const stroke of marksRef.current) {
       if (stroke.length < 2) continue;
       mg.beginPath();

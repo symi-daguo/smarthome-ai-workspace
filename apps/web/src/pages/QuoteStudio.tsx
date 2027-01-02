@@ -19,7 +19,7 @@ import { ProjectStageBar } from '../components/ProjectStageBar';
 import { QuoteDocument, printQuoteDocument, type QuoteDocData } from '../components/QuoteDocument';
 import { ListFilterBar, useListFilters, useMemberOptions } from '../components/ListFilterBar';
 import { catMeta } from '../lib/pointOverlay';
-import { pageContainerStyle } from '../theme/tokens';
+import { pageContainerStyle, FIXED_COLOR, whiteAlpha } from '../theme/tokens';
 import { variantFamily, variantGroups, variantMeta, variantSiblings } from '../data/quoteVariants';
 import { FEE_TEMPLATES, type FeeItem } from '../lib/quoteFees';
 import { useAuth } from '../store/AuthContext';
@@ -541,7 +541,7 @@ function RoomGroup(p: RoomGroupProps): ReactNode {
               style={{
                 cursor: 'grab',
                 touchAction: 'none',
-                fontSize: 15,
+                fontSize: 14,
                 opacity: rowDrag.dragging === l.product.id ? 0.35 : 0.6,
               }}
             >
@@ -588,7 +588,7 @@ function RoomGroup(p: RoomGroupProps): ReactNode {
         <Text type="secondary" style={{ fontSize: 12 }}>
           {rows.length} 项 · {count} 件
         </Text>
-        <Text strong style={{ fontSize: 13 }}>¥{money(centsToYuan(subtotalCents))}</Text>
+        <Text strong style={{ fontSize: 12 }}>¥{money(centsToYuan(subtotalCents))}</Text>
         <Link onClick={p.onFilter} style={{ fontSize: 12 }}>只看此房间</Link>
         {narrow ? (
           <Space size={0}>
@@ -1581,11 +1581,11 @@ export function QuoteStudio(): ReactNode {
       const cy = l.y * h;
       const bw = ctx.measureText(l.room).width + fs * 0.9;
       const bh = fs * 1.9;
-      ctx.fillStyle = 'rgba(28, 27, 46, .82)';
+      ctx.fillStyle = FIXED_COLOR.modalScrimWarm;
       ctx.beginPath();
       ctx.roundRect(cx - bw / 2, cy - bh / 2, bw, bh, bh / 2);
       ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = FIXED_COLOR.onDark;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(l.room, cx, cy);
@@ -1644,8 +1644,8 @@ export function QuoteStudio(): ReactNode {
       title: '产品 / 规格',
       render: (_, l) => (
         <div>
-          <Text strong style={{ fontSize: 13 }}>{l.product.name}</Text>
-          {l.product.spec ? <div><Text type="secondary" style={{ fontSize: 11 }}>{l.product.spec}</Text></div> : null}
+          <Text strong style={{ fontSize: 12 }}>{l.product.name}</Text>
+          {l.product.spec ? <div><Text type="secondary" style={{ fontSize: 12 }}>{l.product.spec}</Text></div> : null}
         </div>
       ),
     },
@@ -1677,10 +1677,10 @@ export function QuoteStudio(): ReactNode {
             {it?.priceOverridden || l.unitPrice != null ? (
               <div>
                 <Tag style={{ marginInlineEnd: 6 }}>已改价</Tag>
-                {editable ? <Link onClick={() => resetUnitPrice(l.product.id)} style={{ fontSize: 11 }}>恢复标准价</Link> : null}
+                {editable ? <Link onClick={() => resetUnitPrice(l.product.id)} style={{ fontSize: 12 }}>恢复标准价</Link> : null}
               </div>
             ) : (
-              <div><Text type="secondary" style={{ fontSize: 11 }}>标准价 {it ? `¥${money(centsToYuan(it.listUnitPriceCents))}` : '—'}</Text></div>
+              <div><Text type="secondary" style={{ fontSize: 12 }}>标准价 {it ? `¥${money(centsToYuan(it.listUnitPriceCents))}` : '—'}</Text></div>
             )}
           </div>
         );
@@ -1815,10 +1815,10 @@ export function QuoteStudio(): ReactNode {
               {list.map((p) => (
                 <Button key={p.id} block size="small" style={{ textAlign: 'left', height: 'auto', padding: '5px 10px', whiteSpace: 'normal' }} onClick={() => addProduct(p)}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                    <span style={{ fontWeight: 600, fontSize: 13 }}>{p.name}</span>
-                    <span style={{ fontSize: 11, opacity: 0.7, flexShrink: 0 }}>¥{sellPrice(p, mode)}/{unitLabel(p)}</span>
+                    <span style={{ fontWeight: 600, fontSize: 12 }}>{p.name}</span>
+                    <span style={{ fontSize: 12, opacity: 0.7, flexShrink: 0 }}>¥{sellPrice(p, mode)}/{unitLabel(p)}</span>
                   </div>
-                  <div style={{ fontSize: 11, opacity: 0.6 }}>
+                  <div style={{ fontSize: 12, opacity: 0.6 }}>
                     {p.sku ? `SKU ${p.sku} · ` : ''}{p.perRoom || '按需布置'}
                     {variantCount.get(p.id) ? ` · ${variantCount.get(p.id)} 个规格` : ''}
                   </div>
@@ -1905,7 +1905,7 @@ export function QuoteStudio(): ReactNode {
         <Card size="small" style={{ marginBottom: 12 }} styles={{ body: { padding: '8px 14px' } }}>
           <Space size={12} wrap>
             <Text type="secondary" style={{ fontSize: 12 }}>单号</Text>
-            <Text style={{ fontSize: 13 }}>{quote?.quoteNo ?? '尚未保存'}</Text>
+            <Text style={{ fontSize: 12 }}>{quote?.quoteNo ?? '尚未保存'}</Text>
             <Tag color={QUOTE_STATUS_COLOR[quote?.status ?? 'draft']} style={{ marginInlineEnd: 0 }}>
               {QUOTE_STATUS_TEXT[quote?.status ?? 'draft']}
             </Tag>
@@ -1989,7 +1989,7 @@ export function QuoteStudio(): ReactNode {
               {/* 工具条：分组视图开关、房间快速筛选、自定义房间、户型图标注 */}
               <Space wrap size={8} style={{ marginBottom: 10 }}>
                 <Switch size="small" checked={view.grouped} onChange={() => dispatch({ type: 'grouped' })} />
-                <Text style={{ fontSize: 13 }}>按房间分组视图</Text>
+                <Text style={{ fontSize: 12 }}>按房间分组视图</Text>
                 {roomSequence.length ? (
                   <Space size={4} wrap>
                     {roomSequence.map((r) => (
@@ -2067,7 +2067,7 @@ export function QuoteStudio(): ReactNode {
               {/* 附加费用（服务及其他费用）：与设备行分开，因为计费基数和业务含义都不同 */}
               <div style={{ marginTop: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-                  <Text strong style={{ fontSize: 13 }}>服务及其他费用</Text>
+                  <Text strong style={{ fontSize: 12 }}>服务及其他费用</Text>
                   <Button size="small" icon={<PlusOutlined />} disabled={!editable} onClick={() => addFee()}>添加费用</Button>
                   {FEE_TEMPLATES.map((t) => (
                     <Button key={t.name} size="small" disabled={!editable || fees.some((f) => f.name === t.name)} onClick={() => addFee(t)}>
@@ -2121,7 +2121,7 @@ export function QuoteStudio(): ReactNode {
                           />
                         </Space.Compact>
                         {f.mode === 'percent' ? (
-                          <Text type="secondary" style={{ fontSize: 11 }}>
+                          <Text type="secondary" style={{ fontSize: 12 }}>
                             计费基数 ¥{preview ? money(centsToYuan(preview.totals.deviceSubtotalCents)) : '—'}（设备小计）→ 本项 ¥
                             {preview?.fees[i] ? money(centsToYuan(preview.fees[i].amountCents)) : '—'}
                           </Text>
@@ -2131,7 +2131,7 @@ export function QuoteStudio(): ReactNode {
                         </Popconfirm>
                       </div>
                     ))}
-                    <Text type="secondary" style={{ fontSize: 11 }}>
+                    <Text type="secondary" style={{ fontSize: 12 }}>
                       费用不参与返利计提（返点按进货额算，服务费没有进货额）；毛利已含费用。
                     </Text>
                   </div>
@@ -2158,7 +2158,7 @@ export function QuoteStudio(): ReactNode {
                   { label: '设计师返利（成交额计提）', value: preview ? `¥${money(centsToYuan(preview.totals.rebateDesignerCents))}` : '—' },
                 ].map((c) => (
                   <div key={c.label} style={{ border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 10, padding: '10px 12px' }}>
-                    <div style={{ fontSize: 11, color: token.colorTextSecondary, marginBottom: 4 }}>
+                    <div style={{ fontSize: 12, color: token.colorTextSecondary, marginBottom: 4 }}>
                       {c.label}{previewBusy ? '（计算中）' : ''}
                     </div>
                     <Text strong style={{ fontSize: c.strong ? 18 : 15 }}>{c.value}</Text>
@@ -2257,9 +2257,9 @@ export function QuoteStudio(): ReactNode {
                       whiteSpace: 'nowrap',
                       cursor: 'grab',
                       touchAction: 'none',
-                      background: view.activeRoom === l.room ? token.colorPrimary : 'rgba(28, 27, 46, .82)',
-                      color: '#FFFFFF',
-                      border: `1px solid ${view.activeRoom === l.room ? token.colorPrimary : 'rgba(255, 255, 255, .4)'}`,
+                      background: view.activeRoom === l.room ? token.colorPrimary : FIXED_COLOR.modalScrimWarm,
+                      color: FIXED_COLOR.onDark,
+                      border: `1px solid ${view.activeRoom === l.room ? token.colorPrimary : whiteAlpha(0.4)}`,
                     }}
                   >
                     {l.room}
@@ -2271,7 +2271,7 @@ export function QuoteStudio(): ReactNode {
                     {unannotated.map((r) => (
                       <Tag
                         key={r}
-                        style={{ marginInlineEnd: 0, cursor: 'pointer', borderStyle: 'dashed', background: 'rgba(255, 255, 255, .85)' }}
+                        style={{ marginInlineEnd: 0, cursor: 'pointer', borderStyle: 'dashed', background: whiteAlpha(0.85) }}
                         onClick={() => addLabelFor(r)}
                       >
                         ＋ {r}（该房间尚未在图上标注）
@@ -2364,10 +2364,10 @@ export function QuoteStudio(): ReactNode {
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                  <span style={{ fontWeight: 600, fontSize: 13 }}>{p.name}</span>
+                  <span style={{ fontWeight: 600, fontSize: 12 }}>{p.name}</span>
                   <span style={{ fontSize: 12, flexShrink: 0 }}>¥{sellPrice(p, mode)}/{unitLabel(p)}</span>
                 </div>
-                <div style={{ fontSize: 11, opacity: 0.65 }}>
+                <div style={{ fontSize: 12, opacity: 0.65 }}>
                   {[p.spec, p.sku ? `SKU ${p.sku}` : '', current ? '当前规格' : ''].filter(Boolean).join(' · ')}
                 </div>
               </Button>
@@ -2408,7 +2408,7 @@ export function QuoteStudio(): ReactNode {
                 style={{ width: '100%' }}
               />
             </Space.Compact>
-            <Text type="secondary" style={{ fontSize: 11 }}>逐项单价只写进这张报价单，不改产品库标准价。</Text>
+            <Text type="secondary" style={{ fontSize: 12 }}>逐项单价只写进这张报价单，不改产品库标准价。</Text>
           </Space>
         ) : null}
       </Modal>

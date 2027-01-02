@@ -381,7 +381,7 @@ export function LocationDialog({
         {project ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <Text style={{ fontSize: 12, color: token.colorTextSecondary }}>项目</Text>
-            <Text strong style={{ fontSize: 13 }}>{project.name}</Text>
+            <Text strong style={{ fontSize: 12 }}>{project.name}</Text>
             <Text type="secondary" style={{ fontSize: 12 }}>
               客户：{project.customerName}
               {project.houseId ? ` · 房屋：${project.houseName || '未命名房屋'}` : ' · 项目级坐标'}
@@ -440,7 +440,7 @@ export function LocationDialog({
                 notFoundContent={loading ? '读取中…' : '没有匹配的客户'}
               />
               {reachedLimit ? (
-                <Text type="secondary" style={{ fontSize: 11 }}>
+                <Text type="secondary" style={{ fontSize: 12 }}>
                   {keyword.trim()
                     ? '匹配结果较多，只显示前 100 位；再输入几个字缩小范围。'
                     : '默认显示前 100 位客户；输入姓名 / 手机号 / 小区可搜索全部。'}

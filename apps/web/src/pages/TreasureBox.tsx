@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useEffect, useState, type ReactNode } from 'react';
 import { CurrentPlanPicker } from '../components/CurrentPlanPicker';
 import { getCurrentPlanId, subscribeCurrentPlan } from '../lib/currentPlan';
-import { pageContainerStyle } from '../theme/tokens';
+import { pageContainerStyle, FIXED_COLOR, blackAlpha } from '../theme/tokens';
 import { PageHeader } from '../components/PageHeader';
 import { PAGE_TITLES } from '../data/pageTitles';
 
@@ -151,7 +151,7 @@ function StackedPreview({
             opacity: l.opacity,
             borderRadius: 10,
             transform: `rotate(${l.rot}deg)`,
-            boxShadow: i === 2 ? '0 4px 14px rgba(0,0,0,.18)' : 'none',
+            boxShadow: i === 2 ? `0 4px 14px ${blackAlpha(0.18)}` : 'none',
           }}
         />
       ))}
@@ -163,12 +163,12 @@ function StackedPreview({
             right: 10,
             bottom: 10,
             zIndex: 2,
-            fontSize: 11,
+            fontSize: 12,
             lineHeight: '16px',
             padding: '0 8px',
             borderRadius: 9999,
-            background: manual ? accentText : 'rgba(0,0,0,.55)',
-            color: manual ? accent : '#fff',
+            background: manual ? accentText : blackAlpha(0.55),
+            color: manual ? accent : FIXED_COLOR.onDark,
           }}
         >
           {badge}
@@ -222,7 +222,7 @@ export function TreasureBox(): ReactNode {
 
       {GROUPS.map((g) => (
         <div key={g.title} style={{ marginTop: 26 }}>
-          <Text strong style={{ fontSize: 15, display: 'block', marginBottom: 12 }}>{g.title}</Text>
+          <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 12 }}>{g.title}</Text>
           <div
             style={{
               display: 'grid',
@@ -248,7 +248,7 @@ export function TreasureBox(): ReactNode {
               >
                 <StackedPreview img={t.img} alt={t.name} badge={t.badge} manual={t.manual} accent={token.colorPrimaryBg} accentText={token.colorPrimary} />
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Text strong style={{ fontSize: 14.5 }}>{t.name}</Text>
+                  <Text strong style={{ fontSize: 14 }}>{t.name}</Text>
                   {t.attach && t.attach !== 'none' ? (
                     <Tag color={currentPlan ? 'blue' : 'default'} style={{ marginInlineEnd: 0 }}>
                       {currentPlan ? '入方案' : '可入方案'}

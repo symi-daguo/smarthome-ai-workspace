@@ -203,7 +203,7 @@ export function AssistantPanel({ embedded = false }: { embedded?: boolean }): Re
             {(user?.displayName ?? 'U').slice(0, 1)}
           </Avatar>
         ),
-        style: { background: token.colorPrimary, color: token.colorTextLightSolid, border: 'none', maxWidth: '86%', fontSize: 13 },
+        style: { background: token.colorPrimary, color: token.colorTextLightSolid, border: 'none', maxWidth: '86%', fontSize: 12 },
       },
       ai: {
         placement: 'start' as const,
@@ -213,7 +213,7 @@ export function AssistantPanel({ embedded = false }: { embedded?: boolean }): Re
           background: token.colorBgContainer,
           border: `1px solid ${token.colorBorderSecondary}`,
           boxShadow: token.boxShadowTertiary,
-          fontSize: 13,
+          fontSize: 12,
         },
       },
     }),
@@ -303,8 +303,8 @@ export function AssistantPanel({ embedded = false }: { embedded?: boolean }): Re
           key: o.id,
           label: (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 260 }}>
-              <span style={{ fontSize: 13 }}>{o.name} · {o.model}</span>
-              <span style={{ fontSize: 11, color: token.colorTextTertiary }}>{o.providerKey} · {o.baseUrlHost}{o.scope === 'local' ? ' · 本地' : ''}</span>
+              <span style={{ fontSize: 12 }}>{o.name} · {o.model}</span>
+              <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{o.providerKey} · {o.baseUrlHost}{o.scope === 'local' ? ' · 本地' : ''}</span>
             </div>
           ),
           onClick: () => {
@@ -417,7 +417,7 @@ export function AssistantPanel({ embedded = false }: { embedded?: boolean }): Re
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div>
-              <Title level={2} style={{ margin: 0, fontSize: 15 }}>今天要做什么？</Title>
+              <Title level={2} style={{ margin: 0, fontSize: 14 }}>今天要做什么？</Title>
               <Text type="secondary" style={{ fontSize: 12, lineHeight: 1.7 }}>
                 可以直接问客户跟进、方案与报价的问题；需要产出内容时，我会带着上下文起草。
               </Text>
@@ -449,7 +449,7 @@ export function AssistantPanel({ embedded = false }: { embedded?: boolean }): Re
                 </span>
               ))}
             </div>
-            <Text type="secondary" style={{ fontSize: 11 }}>
+            <Text type="secondary" style={{ fontSize: 12 }}>
               附件与语音只用于本次对话；文件不超过 4MB。
             </Text>
           </div>
@@ -518,7 +518,7 @@ export function AssistantPanel({ embedded = false }: { embedded?: boolean }): Re
                       }}
                       title={chip.helper}
                       style={{
-                        fontSize: 11,
+                        fontSize: 12,
                         padding: '2px 9px',
                         borderRadius: 9999,
                         background: token.colorFillTertiary,
@@ -551,7 +551,7 @@ export function AssistantPanel({ embedded = false }: { embedded?: boolean }): Re
               )}
               footer={(
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 4 }}>
-                  <Text type="secondary" style={{ fontSize: 11 }}>{COMPOSER_HINT}</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{COMPOSER_HINT}</Text>
                 </div>
               )}
             />

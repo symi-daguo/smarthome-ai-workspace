@@ -175,18 +175,18 @@ export function WelcomeHeader({
           {summary ? (
             <>
               <Tag style={{ marginInlineEnd: 0 }}>{summary.tenant.name}</Tag>
-              <Text type="secondary" style={{ fontSize: 13 }}>{summary.tenant.roleName}</Text>
+              <Text type="secondary" style={{ fontSize: 12 }}>{summary.tenant.roleName}</Text>
             </>
           ) : (
-            <Text type="secondary" style={{ fontSize: 13 }}>
+            <Text type="secondary" style={{ fontSize: 12 }}>
               {loading ? '正在读取门店信息…' : '门店信息暂不可用'}
             </Text>
           )}
-          <Text type="secondary" style={{ fontSize: 13 }}>今天先从哪件事开始？</Text>
+          <Text type="secondary" style={{ fontSize: 12 }}>今天先从哪件事开始？</Text>
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <Text type="secondary" style={{ fontSize: 13 }}>{todayText()}</Text>
+        <Text type="secondary" style={{ fontSize: 12 }}>{todayText()}</Text>
         <Text type="secondary" style={{ fontSize: 12 }}>
           {updatedAt ? `更新于 ${two(updatedAt.getHours())}:${two(updatedAt.getMinutes())}` : ''}
         </Text>
@@ -444,7 +444,7 @@ export function ActivityPanel({
             icon: a.ok ? undefined : <CloseCircleFilled style={{ color: token.colorError }} />,
             content: (
               <div style={{ marginBottom: 0 }}>
-                <Text style={{ fontSize: 13 }}>{activityLabel(a)}</Text>
+                <Text style={{ fontSize: 12 }}>{activityLabel(a)}</Text>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
                   <Text type="secondary" style={{ fontSize: 12 }}>{a.actorName ?? '系统'}</Text>
                   <Text type="secondary" style={{ fontSize: 12 }}>{whenText(a.createdAt)}</Text>

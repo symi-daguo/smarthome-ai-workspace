@@ -2,6 +2,32 @@
 
 本项目遵循语义化版本（SemVer）。**1.0.0 起对 API 生效稳定性承诺。**
 
+## [1.8.5] - 2027-01-02
+
+小版本迭代：把 1.8.4 在 `DESIGN.md` §16 登记的 7 项例外**全部闭环清零**，同时修复首页地图图例与署名条重叠、图例按钮字号过小两处真实界面缺陷；接口、数据库与业务逻辑无改动。
+
+### 例外全部清零（DESIGN.md §16 当前无例外）
+
+- **裸色值清零**：`pages/` 与 `components/` 下 70 个 `.tsx` 不再出现任何 hex 或 `rgba(...)` 字面颜色。地图组件改用 `MAP_THEME` 新增的 `brand` / `brandSoft` / `store` / `onStore` / `selectedRing` / `markerStroke`（`mapProviders.ts` 引用 `theme/tokens.ts` 主色）；其余组件颜色引用 `var(--color-*)` 或 `theme/tokens.ts` 的语义常量（新增 `FIXED_COLOR` 固定媒体叠加常量与 `whiteAlpha` / `blackAlpha` / `warmOverlayAlpha` 辅助函数、`PRODUCT_COLOR_CHOICES`、`TREND_SERIES_COLORS`、`WIFI_TIER_COLORS`）；`ThemeProvider` 表头色改取 `SURFACE.tableHeader`。
+- **内联样式色值清零**：内联 `style` 里的颜色字面量全部替换为 `'var(--color-*)'` 或上述常量；剩余内联 `style` 仅为尺寸/定位等动态计算值，符合 §13 规则。
+- **界面图标单族**：界面图标本就已全部使用 `@ant-design/icons`（核实 `pages/`、`components/` 无 `lucide` 导入）；`lucide` 仅作 `lib/product-icons.ts` 的 57 种设备品类 pictogram 数据图形（DOM 与 canvas 点位合成共用），§12 明确边界并加门禁。
+- **正文四档字号**：`tokens.css` 字号阶梯收敛为 `--text-xs` 12 / `--text-base` 14 / `--text-lg` 16 / `--text-2xl` 24（`tokens.ts` 的 `TYPE.sectionTitle` 同步为 16），非交付模板组件的文字字号统一映射到四档；图标尺寸不计入文字阶梯。
+- **展示页触控全达标**：`.dl-more` 内联下载链接与备案链接也改为 ≥44px 触控高度，移动端展示页不再有任何 <44px 的链接/按钮，不再使用 WCAG 内联豁免。
+- **不再列为例外的设计选择写入正文条款**：展示页「品牌固定视觉单主题」写入 §11；雷达连续旋转（非频闪）写入 §10。
+
+### 顺带修复的真实界面缺陷（走查截图发现）
+
+- 首页地图左下角图例浮层与右下角署名浮层原先 `max-width` 相加超出画布（`100%-160px` 与 `100%-120px` 同在 `bottom:8`）导致互相压住：现在署名条统一放在画布下方静态条（3D 与 2D 同形态），图例独占底部，说明文案精简且可换行。
+- 地图图例按钮字号从 11px 提到 12px（`var(--text-xs)`），触屏（`pointer: coarse`）下按钮最小高度 44px。
+- 清理已不再渲染的 `.warroom-cluster-count` 残留样式（1.8.2 去聚合后的死 CSS）。
+- 修正 DESIGN.md §6 页面模板表：35 个页面组件按真实组件名各归入一个模板，无重复、无遗漏（脚本核对）。
+
+### 门禁与验证
+
+- `check:design` 扩到 **42 条断言**：新增 `pages/`、`components/` 零 hex/rgba、非交付模板文字字号全在四档、`pages/`/`components/` 不从 `lucide` 引图标、DESIGN.md §16 无例外项。
+- 门禁全绿：`typecheck` / `check:docs` / `check:brand` / `check:design(42)` / `check:release-signing` / `check:templates(212)` / `check:pptx` / `check:plan-html(47)` / `check:map(59)` / `check:backup(61)` / `build`；`smoke` **1240/1240**（干净库基线，跑完还原为 1 租户 / 0 客户 / 0 偏好 / 24 产品）。
+- 有头 Chrome 真实鼠标点击（CDP `mouse move / down / up`）验收通过：登录勾选与登录、关闭引导、明暗主题切换、首页布局上移并保存、地图图例筛选开关、侧栏 12 页跳转全部正确路由且无横向溢出、分类色板 10 色渲染、移动端抽屉打开与菜单跳转；展示页菜单展开/收起、场景 Tab 切换、Lightbox 打开与 Esc 关闭、复制命令反馈均实测通过，控制台 0 报错。明细见 `docs/reviews/1.8.4-UI规范化审查.md` 第六节。
+
 ## [1.8.4] - 2027-01-02
 
 小版本迭代：按通用 Web 界面设计规范建立 DESIGN.md 设计契约与 token 单一来源，展示页完成 token 化与移动端缺陷修复；接口、数据库与业务逻辑无改动。

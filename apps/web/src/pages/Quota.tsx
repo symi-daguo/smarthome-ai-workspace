@@ -95,7 +95,7 @@ export function Quota(): ReactNode {
                 {c.items.map((item) => (
                   <Space key={item} align="start" size={8}>
                     <CheckCircleFilled style={{ color: token.colorTextTertiary, marginTop: 3 }} />
-                    <Text style={{ fontSize: 13, lineHeight: 1.7 }}>{item}</Text>
+                    <Text style={{ fontSize: 12, lineHeight: 1.7 }}>{item}</Text>
                   </Space>
                 ))}
               </Space>
@@ -121,7 +121,7 @@ export function Quota(): ReactNode {
                     <RocketOutlined style={{ marginInlineEnd: 6, color: token.colorPrimary }} />
                     {x.t}
                   </Title>
-                  <Text type="secondary" style={{ fontSize: 13 }}>{x.d}</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{x.d}</Text>
                 </Card>
               </Col>
             ))}
